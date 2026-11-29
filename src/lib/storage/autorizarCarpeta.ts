@@ -205,6 +205,30 @@ export async function autorizarCarpeta(
     return { ok: true };
   }
 
+  const contingenciaMatch = new RegExp(`^contingencias/(${UUID_RE})/gastos$`, "i").exec(carpeta);
+  if (contingenciaMatch) {
+    const mensajeContingencia =
+      accion === "eliminar"
+        ? "No tienes permiso para eliminar documentos de contingencias"
+        : "No tienes permiso para subir documentos de contingencias";
+    const rol = await rolUsuario(supabase, userId);
+    if (!["admin", "pablo", "asistente"].includes(rol ?? "")) {
+      return { ok: false, status: 403, error: mensajeContingencia };
+    }
+    const { data: contingencia, error } = await supabase
+      .from("contingencias")
+      .select("id")
+      .eq("id", contingenciaMatch[1])
+      .maybeSingle();
+    if (error) {
+      return { ok: false, status: 500, error: "No se pudo comprobar la contingencia" };
+    }
+    if (!contingencia) {
+      return { ok: false, status: 403, error: "Contingencia no encontrada o sin acceso" };
+    }
+    return { ok: true };
+  }
+
   if (carpeta === "planos") {
     const rol = await rolUsuario(supabase, userId);
     if (!["admin", "pablo"].includes(rol ?? "")) {

@@ -199,6 +199,20 @@ Migración: `supabase/migrations/20260924120000_fachadas.sql` (aplicada en prod 
   - Contenido bajo `trabajos/` es **público** vía `R2_PUBLIC_URL`.
   - Contenido bajo `protocolos/` y `legal/` es **privado**: se genera URL prefirmada de lectura cuando se necesita.
 
+### 4.7 Contingencias (gastos de eventos excepcionales)
+
+Módulo propio en `/contingencias` (usa el permiso de `trabajos`). No reutiliza `trabajos`, `eventos` ni `compras_materiales`.
+
+Migración: `supabase/migrations/20261128120000_contingencias.sql` (**escrita, sin aplicar**). Para el editor de Supabase: `scripts/aplicar-contingencias-editor-supabase.sql` (la misma migración entre `BEGIN`/`COMMIT`; un test exige que sean idénticas). Verificación: `scripts/verificar-contingencias.sql`. Rollback: `supabase/rollback/20261128120000_contingencias_down.sql`.
+
+- `contingencias`: nombre, `tipo` (`lluvia` | `sismo` | `corte_electrico` | `inundacion` | `incendio` | `otro`), fechas, descripción, aprendizajes, `evento_id` opcional.
+- `contingencia_gastos`: `tipo_gasto` (`contratista` | `insumo` | `servicio` | `personal`), empresa, documento, cotización, `cuota_numero`/`cuota_total` (ambas o ninguna), `quien_paga` (propuesta; `por_definir` por defecto), neto/IVA/total (`total = neto + iva`), PDFs en R2 (`contingencias/{id}/gastos/…`), `updated_by` (lo pone un trigger).
+- `contingencia_gasto_repartos`: monto **neto** por recinto o por destino sin recinto (`destino_texto`). La app exige que el reparto sume el neto (salvo personal).
+- `contingencia_gasto_historial`: lo escriben triggers `security definer` al crear, editar, adjuntar o borrar un gasto o su reparto. `authenticated` solo puede leerlo. Sin FK a `contingencia_gastos`: se conserva si el gasto se borra.
+- RLS: igual que `compras_materiales` (ver todos los roles; crear/editar admin, pablo, asistente; borrar admin, pablo).
+
+Lógica en `src/lib/contingencias/` (cálculos, alertas, lectura de PDF con pdf.js, informe PDF/Excel con jsPDF y ExcelJS). Demo con datos inventados en `/dev/contingencias` (404 en producción); si existe `data/DAÑOS LLUVIAS AGOSTO 2026_COTIZACIONES Y FACTURAS.xlsx` (solo local, fuera de git) la demo lo lee, con las correcciones de `data/correcciones-temporal-ago-2026.json`.
+
 ## 5. Variables de entorno
 
 | Variable | Público | Uso |

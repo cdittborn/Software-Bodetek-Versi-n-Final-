@@ -34,7 +34,7 @@ Fuente de verdad: esa tabla, no la carpeta `supabase/migrations/`. Al 2026-11-24
 
 Cinco archivos del repo no están registrados en la tabla, pero sus objetos sí existen en prod (revisado el 2026-11-24): `20260825190000_filtracion_problemas`, `20260826120000_filtracion_problemas_ejecucion`, `20260826140000_quitar_tipo_canaleta`, `20260901220000_estado_independiente_ejecutor` y `20260901233000_compras_materiales`. Se aplicaron con scripts que no los anotaron. No volver a correrlos.
 
-No hay migraciones escritas sin aplicar.
+Escrita **sin aplicar** (rama `constanza-contingencias`): `20261128120000_contingencias` (4 tablas nuevas de Contingencias). Se aplicaría con `scripts/aplicar-contingencias-editor-supabase.sql` en el editor de Supabase o con `scripts/aplicar-contingencias-commit.sh`; solo con OK explícito. Ver PROJECT.md §4.7.
 
 Rediseño (rama `rediseno-lluvias`, aplicadas **antes** del merge; el `main` actual funciona con ellas porque no escribe en el menú y nadie tiene la vista recortada):
 
