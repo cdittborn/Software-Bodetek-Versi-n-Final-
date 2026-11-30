@@ -1,0 +1,224 @@
+/**
+ * VISTA DE PRUEBA (solo `npm run dev`, solo con ?vista=pestanas): el evento real
+ * con la ficha propuesta en tres pestañas. Solo lectura: no guarda nada, no cambia
+ * el menú ni la base. Los gastos salen de la planilla local (data/), no de la base.
+ */
+import { Suspense } from "react";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { FichaContingencia } from "@/components/contingencias/FichaContingencia";
+import { EventoPestanas, claseAccionEvento, type PestanaEvento } from "@/components/emergencias/EventoPestanas";
+import { EventoFiltracionConsolidado } from "@/components/emergencias/evento-consolidado/EventoFiltracionConsolidado";
+import { InformeSeguroRuta } from "@/components/informe-seguro/InformeSeguroRuta";
+import { SeccionGastosInforme } from "@/components/informe-seguro/SeccionGastosInforme";
+import { rangoFechasGastos } from "@/lib/contingencias/gastos";
+import { datosInforme } from "@/lib/contingencias/informe";
+import { EVENTO_PLANILLA_ID, leerPlanillaLocal } from "@/lib/contingencias/planillaLocal";
+import type { cargarDatosEventoFiltracion } from "@/lib/filtracion/cargarDatosEventoFiltracion";
+import { enriquecerProyectos } from "@/lib/filtracion/completitud";
+import { hoyIsoChile } from "@/lib/informe-seguro/fechas";
+import { fuenteDesdeProyectos } from "@/lib/informe-seguro/fuente";
+import { leerInforme } from "@/lib/informe-seguro/persistir";
+import { combinarBorrador, type EncabezadoInforme } from "@/lib/informe-seguro/snapshot";
+import { armarVistaLiquidador } from "@/lib/informe-seguro/vista";
+import Link from "next/link";
+import { eventoDashboardHref, eventoHref, eventoMaterialesHref, subtipoHref } from "@/lib/trabajos";
+
+type DatosEvento = NonNullable<Awaited<ReturnType<typeof cargarDatosEventoFiltracion>>>;
+
+type Props = {
+  supabase: SupabaseClient;
+  datos: DatosEvento;
+  rol: string | null;
+  pestana: PestanaEvento;
+};
+
+export function esVistaPestanasPrueba(vista: string | string[] | undefined): boolean {
+  return process.env.NODE_ENV !== "production" && vista === "pestanas";
+}
+
+export function pestanaDesdeParametro(p: string | string[] | undefined): PestanaEvento {
+  return p === "gastos" || p === "informe" ? p : "filtraciones";
+}
+
+function previewsDe(datos: DatosEvento): Record<string, string> {
+  const urls: Record<string, string> = {};
+  for (const e of datos.emergencias) {
+    for (const m of [...e.media.antes, ...e.media.despues]) {
+      if (m.url && m.publicUrl) urls[m.url] = m.publicUrl;
+      if (m.thumbnail_key && m.thumbnailPublicUrl) urls[m.thumbnail_key] = m.thumbnailPublicUrl;
+    }
+  }
+  return urls;
+}
+
+function Aviso({ children }: { children: React.ReactNode }) {
+  return <p className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">{children}</p>;
+}
+
+export async function VistaPestanasPrueba({ supabase, datos, rol, pestana }: Props) {
+  const { categoriaId, subtipoId, eventoId } = datos;
+  const base = eventoHref(categoriaId, subtipoId, eventoId);
+  const href = (p: PestanaEvento) => `${base}?vista=pestanas${p === "filtraciones" ? "" : `&pestana=${p}`}`;
+
+  const [{ data: evento }, planilla] = await Promise.all([
+    supabase.from("eventos").select("fecha").eq("id", eventoId).maybeSingle(),
+    eventoId === EVENTO_PLANILLA_ID
+      ? leerPlanillaLocal({ subtipoId, subcategoria: "Lluvias", evento: null })
+      : Promise.resolve({ excel: null, excelOriginal: null, error: null }),
+  ]);
+  const fechaEvento = (evento?.fecha as string | null) ?? "";
+  const gastos = planilla.excel ? { ...planilla.excel.contingencia, nombre: datos.eventoNombre } : null;
+  const rango = gastos ? rangoFechasGastos(gastos.gastos) : null;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="rounded-xl border-2 border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <p>
+          <strong>Vista de prueba en tu computador · solo lectura.</strong> Así se vería este evento dentro de
+          Contingencias › Lluvias, con tres pestañas. No se guarda nada y el menú y la base no cambian.
+        </p>
+        <p className="mt-1">
+          Filtraciones, recintos y fotos son los reales. Los gastos salen de la planilla corregida de este computador. Con
+          el SQL, el evento pasaría a llamarse &ldquo;Lluvias · Agosto 2026&rdquo;.{" "}
+          <Link href={base} className="inline-flex min-h-[44px] items-center font-medium underline">
+            Volver a la vista actual
+          </Link>
+        </p>
+      </div>
+
+      <EventoPestanas
+        categoria="Contingencias"
+        subcategoria="Lluvias"
+        hrefSubcategoria={subtipoHref(categoriaId, subtipoId)}
+        nombre={datos.eventoNombre}
+        fechaEvento={fechaEvento}
+        primerGasto={rango?.desde ?? null}
+        ultimoGasto={rango?.hasta ?? null}
+        activa={pestana}
+        hrefs={{ filtraciones: href("filtraciones"), gastos: href("gastos"), informe: href("informe") }}
+        contadores={{ filtraciones: datos.emergencias.length, ...(gastos ? { gastos: gastos.gastos.length } : {}) }}
+        acciones={
+          <>
+            <Link href={eventoDashboardHref(categoriaId, subtipoId, eventoId)} className={claseAccionEvento}>
+              Dashboard general
+            </Link>
+            <Link href={eventoMaterialesHref(categoriaId, subtipoId, eventoId)} className={claseAccionEvento}>
+              Materiales comprados
+            </Link>
+          </>
+        }
+      />
+
+      {pestana === "filtraciones" ? (
+        <EventoFiltracionConsolidado
+          emergencias={datos.emergencias}
+          recintos={datos.recintos}
+          proveedores={datos.proveedores}
+          categoriaId={categoriaId}
+          subtipoId={subtipoId}
+          eventoId={eventoId}
+          eventoNombre={datos.eventoNombre}
+          puedeEditar={false}
+          sinEncabezado
+        />
+      ) : null}
+
+      {pestana === "gastos" ? (
+        gastos ? (
+          <FichaContingencia
+            contingencia={gastos}
+            destinos={planilla.excel!.destinos}
+            hrefLista={subtipoHref(categoriaId, subtipoId)}
+            puedeEditar={false}
+            enPestana
+          />
+        ) : (
+          <Aviso>
+            {planilla.error
+              ? `No se pudo leer la planilla: ${planilla.error}`
+              : "Esta vista de prueba solo tiene la planilla de gastos del Temporal 16 ago 2026, guardada en este computador."}
+          </Aviso>
+        )
+      ) : null}
+
+      {pestana === "informe" ? (
+        <PestanaInforme supabase={supabase} datos={datos} rol={rol} fechaEvento={fechaEvento} gastos={gastos} />
+      ) : null}
+    </div>
+  );
+}
+
+async function PestanaInforme({
+  supabase,
+  datos,
+  rol,
+  fechaEvento,
+  gastos,
+}: {
+  supabase: SupabaseClient;
+  datos: DatosEvento;
+  rol: string | null;
+  fechaEvento: string;
+  gastos: Parameters<typeof datosInforme>[0] | null;
+}) {
+  // Igual que la página del informe: solo Gerente General y Administrador.
+  if (rol !== "admin" && rol !== "pablo") {
+    return <Aviso>El informe lo ven solo el Gerente General y el Administrador.</Aviso>;
+  }
+  const leido = await leerInforme(supabase, datos.eventoId);
+  if (leido.pendiente) return <Aviso>La tabla del informe todavía no está en la base.</Aviso>;
+
+  const fuente = fuenteDesdeProyectos(enriquecerProyectos(datos.emergencias), datos.proveedores);
+  const encabezado: EncabezadoInforme = {
+    nombre: `Informe para seguro — ${datos.eventoNombre}`,
+    nombreEvento: datos.eventoNombre,
+    fechaEvento: fechaEvento || null,
+    direccionCentro: "",
+    numeroSiniestro: null,
+    numeroPoliza: null,
+    contactoBodetek: "",
+    fechaEmision: hoyIsoChile(),
+  };
+  const borrador = combinarBorrador(fuente, leido.informe?.borrador ?? null, encabezado);
+  // Lo que vería el liquidador con el borrador guardado hoy: solo recintos validados y archivos incluidos.
+  const vista = armarVistaLiquidador(fuente, borrador);
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+        <p>
+          <strong>Un solo informe:</strong> recintos y fotos de antes y después (del borrador del informe guardado hoy) y,
+          debajo, los gastos. Así lo vería el liquidador.
+        </p>
+        <p className="mt-1">
+          El link que ya tiene el liquidador no cambia con esta vista: sigue mostrando la versión que se publicó.
+        </p>
+      </div>
+      {vista.fuente.length === 0 ? (
+        <Aviso>
+          El borrador del informe todavía no tiene recintos validados, así que el liquidador no vería recintos ni fotos.
+          Se validan en la página &ldquo;Informe para seguro&rdquo; de hoy.
+        </Aviso>
+      ) : (
+        <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
+          <Suspense>
+            <InformeSeguroRuta
+              modoInicial="liquidador"
+              controles={false}
+              fuente={vista.fuente}
+              inicial={vista.borrador}
+              urls={previewsDe(datos)}
+            />
+          </Suspense>
+        </div>
+      )}
+      {gastos ? (
+        <div className="rounded-xl border border-zinc-200 bg-white p-4 md:p-6">
+          <SeccionGastosInforme datos={datosInforme(gastos, { detallePersonal: false })} />
+        </div>
+      ) : (
+        <Aviso>Sin planilla de gastos para este evento en este computador.</Aviso>
+      )}
+    </div>
+  );
+}
