@@ -85,7 +85,7 @@ function encabezado(doc: jsPDF, d: DatosInforme): number {
 
   // Datos de la contingencia en tres columnas
   const datos: [string, string][] = [
-    ["Tipo", d.contingencia.tipo],
+    ["Subcategoría", d.contingencia.subcategoria],
     ["Período", d.contingencia.periodo],
     ["Emitido", d.emitido],
   ];

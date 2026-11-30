@@ -5,7 +5,6 @@
 import { createClient } from "@/lib/supabase/client";
 import type { ArchivosGasto, GastoNuevo } from "@/components/contingencias/FormularioGasto";
 import { filasReparto } from "@/lib/contingencias/filas";
-import type { TipoContingencia } from "@/lib/contingencias/gastos";
 
 export function carpetaContingencia(contingenciaId: string): string {
   return `contingencias/${contingenciaId}/gastos`;
@@ -41,25 +40,42 @@ async function subirArchivo(
 }
 
 export type NuevaContingencia = {
+  /** Subcategoría del menú Contingencias donde se crea (Lluvias, Robos…). */
+  subtipoId: string;
+  /** Nombre automático (ver nombre.ts). */
   nombre: string;
-  tipo: TipoContingencia;
   fechaInicio: string;
   fechaFin: string | null;
   descripcion: string;
+  /** Evento de Lluvias y temporales enlazado (opcional). */
+  eventoId: string | null;
 };
+
+/** Mensaje en simple para los rechazos esperables de la base. */
+export function mensajeErrorCrear(error: { code?: string; message?: string }): string {
+  const m = error.message ?? "";
+  if (error.code === "23505" && m.includes("contingencias_nombre_unico")) {
+    return "Ya existe una contingencia con ese nombre en esta subcategoría. Recarga la página e intenta de nuevo.";
+  }
+  if (error.code === "23505" && m.includes("evento_id")) {
+    return "Ese evento ya está enlazado a otra contingencia. Elige otro o deja el campo vacío.";
+  }
+  return `No se pudo crear la contingencia: ${m}`;
+}
 
 export async function crearContingencia(input: NuevaContingencia): Promise<string> {
   const supabase = createClient();
   const id = crypto.randomUUID();
   const { error } = await supabase.from("contingencias").insert({
     id,
+    subtipo_id: input.subtipoId,
     nombre: input.nombre.trim(),
-    tipo: input.tipo,
     fecha_inicio: input.fechaInicio,
     fecha_fin: input.fechaFin || null,
     descripcion: input.descripcion.trim(),
+    evento_id: input.eventoId || null,
   });
-  if (error) throw new Error(`No se pudo crear la contingencia: ${error.message}`);
+  if (error) throw new Error(mensajeErrorCrear(error));
   return id;
 }
 

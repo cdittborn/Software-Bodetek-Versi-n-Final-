@@ -5,18 +5,25 @@
  */
 import {
   TIPOS_GASTO,
-  TIPO_CONTINGENCIA_LABEL,
   type Contingencia,
+  type EventoEnlazado,
   type GastoContingencia,
   type OpcionDestino,
-  type TipoContingencia,
   type TipoDocumento,
   type TipoGasto,
 } from "@/lib/contingencias/gastos";
 import { cambioDesdeBase, type AccionHistorial, type EntradaHistorial } from "@/lib/contingencias/historial";
+import { eventoHref } from "@/lib/trabajos";
 
+// Las relaciones van con nombre (!…_fkey): eventos y trabajo_subtipos también se
+// unen a través de trabajos y de la propia tabla contingencias.
 export const SELECT_CONTINGENCIA = `
-  id, nombre, tipo, fecha_inicio, fecha_fin, descripcion, aprendizajes, evento_id,
+  id, nombre, subtipo_id, fecha_inicio, fecha_fin, descripcion, aprendizajes, evento_id,
+  subtipo:trabajo_subtipos!contingencias_subtipo_id_fkey ( id, nombre, categoria_id ),
+  evento:eventos!contingencias_evento_id_fkey (
+    id, nombre, fecha, subtipo_id,
+    evento_subtipo:trabajo_subtipos!eventos_subtipo_id_fkey ( categoria_id )
+  ),
   contingencia_gastos (
     id, tipo_gasto, empresa, fecha, detalle, tipo_documento, numero_documento,
     numero_cotizacion, monto_cotizacion, cuota_numero, cuota_total, quien_paga,
@@ -58,10 +65,27 @@ export type FilaGasto = {
   contingencia_gasto_repartos?: FilaReparto[] | null;
 };
 
+type Relacion<T> = T | T[] | null | undefined;
+
+function una<T>(v: Relacion<T>): T | null {
+  if (!v) return null;
+  return Array.isArray(v) ? (v[0] ?? null) : v;
+}
+
+export type FilaEventoEnlazado = {
+  id: string;
+  nombre: string;
+  fecha: string | null;
+  subtipo_id: string;
+  evento_subtipo?: Relacion<{ categoria_id: string }>;
+};
+
 export type FilaContingencia = {
   id: string;
   nombre: string;
-  tipo: string;
+  subtipo_id: string;
+  subtipo?: Relacion<{ id: string; nombre: string; categoria_id: string }>;
+  evento?: Relacion<FilaEventoEnlazado>;
   fecha_inicio: string;
   fecha_fin: string | null;
   descripcion: string | null;
@@ -112,8 +136,15 @@ function tipoGasto(v: string): TipoGasto {
   return (TIPOS_GASTO as string[]).includes(v) ? (v as TipoGasto) : "servicio";
 }
 
-function tipoContingencia(v: string): TipoContingencia {
-  return v in TIPO_CONTINGENCIA_LABEL ? (v as TipoContingencia) : "otro";
+export function mapearEvento(fila: FilaEventoEnlazado | null): EventoEnlazado | null {
+  if (!fila) return null;
+  const categoriaId = una(fila.evento_subtipo)?.categoria_id;
+  return {
+    id: fila.id,
+    nombre: fila.nombre,
+    fecha: fila.fecha,
+    href: categoriaId ? eventoHref(categoriaId, fila.subtipo_id, fila.id) : null,
+  };
 }
 
 function tipoDocumento(v: string): TipoDocumento {
@@ -178,7 +209,9 @@ export function mapearContingencia(
   return {
     id: fila.id,
     nombre: fila.nombre,
-    tipo: tipoContingencia(fila.tipo),
+    subtipoId: fila.subtipo_id,
+    subcategoria: una(fila.subtipo)?.nombre ?? "Contingencia",
+    evento: mapearEvento(una(fila.evento)),
     fechaInicio: fila.fecha_inicio,
     fechaFin: fila.fecha_fin,
     descripcion: fila.descripcion ?? "",

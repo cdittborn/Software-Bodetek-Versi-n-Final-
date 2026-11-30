@@ -2,30 +2,46 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { TIPO_CONTINGENCIA_LABEL, type TipoContingencia } from "@/lib/contingencias/gastos";
+import type { OpcionEvento } from "@/lib/contingencias/cargar";
 import type { NuevaContingencia } from "@/lib/contingencias/guardar";
+import { nombreContingencia } from "@/lib/contingencias/nombre";
+import { formatFechaCl } from "@/lib/trabajos";
 import { cn } from "@/lib/utils";
 
 const CAMPO =
   "h-11 w-full rounded-md border border-zinc-300 bg-white px-3 text-base outline-none md:text-sm focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10";
 
 type Props = {
+  /** Subcategoría donde se crea (nombre visible y id). */
+  subcategoria: string;
+  subtipoId: string;
+  /** Nombres de las contingencias que ya existen en esta subcategoría. */
+  nombresExistentes: string[];
+  /** Eventos de Lluvias y temporales que se pueden enlazar. */
+  eventos: OpcionEvento[];
   onCrear: (input: NuevaContingencia) => Promise<void>;
   onCancelar: () => void;
 };
 
-/** Formulario "Nueva contingencia". */
-export function FormularioContingencia({ onCrear, onCancelar }: Props) {
-  const [nombre, setNombre] = useState("");
-  const [tipo, setTipo] = useState<TipoContingencia>("lluvia");
+/** Formulario "Nueva contingencia". El nombre se arma solo con la subcategoría y la fecha. */
+export function FormularioContingencia({
+  subcategoria,
+  subtipoId,
+  nombresExistentes,
+  eventos,
+  onCrear,
+  onCancelar,
+}: Props) {
+  const [eventoId, setEventoId] = useState("");
   const [fechaInicio, setFechaInicio] = useState("");
   const [fechaFin, setFechaFin] = useState("");
   const [descripcion, setDescripcion] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const nombre = fechaInicio ? nombreContingencia(subcategoria, fechaInicio, nombresExistentes) : "";
+
   const faltan: string[] = [];
-  if (!nombre.trim()) faltan.push("nombre");
   if (!fechaInicio) faltan.push("fecha de inicio");
   if (fechaFin && fechaInicio && fechaFin < fechaInicio) faltan.push("fecha de término posterior al inicio");
 
@@ -34,7 +50,14 @@ export function FormularioContingencia({ onCrear, onCancelar }: Props) {
     setError(null);
     setGuardando(true);
     try {
-      await onCrear({ nombre, tipo, fechaInicio, fechaFin: fechaFin || null, descripcion });
+      await onCrear({
+        subtipoId,
+        nombre,
+        fechaInicio,
+        fechaFin: fechaFin || null,
+        descripcion,
+        eventoId: eventoId || null,
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo crear la contingencia");
       setGuardando(false);
@@ -49,28 +72,19 @@ export function FormularioContingencia({ onCrear, onCancelar }: Props) {
         void crear();
       }}
     >
-      <h2 className="text-base font-semibold">Nueva contingencia</h2>
+      <div>
+        <h2 className="text-base font-semibold">Nueva contingencia · {subcategoria}</h2>
+        <p className="mt-1 text-sm text-muted-foreground" aria-live="polite">
+          Nombre:{" "}
+          {nombre ? (
+            <span className="font-semibold text-zinc-900">{nombre}</span>
+          ) : (
+            <span>se arma solo al elegir la fecha de inicio</span>
+          )}
+        </p>
+      </div>
       <div className="grid gap-4 md:grid-cols-2">
-        <label className="flex flex-col gap-1.5 text-sm md:col-span-2">
-          <span className="font-medium">Nombre</span>
-          <input
-            className={CAMPO}
-            value={nombre}
-            onChange={(e) => setNombre(e.target.value)}
-            placeholder="Ej: Temporal 16 ago 2026"
-          />
-        </label>
-        <label className="flex flex-col gap-1.5 text-sm">
-          <span className="font-medium">Tipo</span>
-          <select className={CAMPO} value={tipo} onChange={(e) => setTipo(e.target.value as TipoContingencia)}>
-            {(Object.keys(TIPO_CONTINGENCIA_LABEL) as TipoContingencia[]).map((t) => (
-              <option key={t} value={t}>
-                {TIPO_CONTINGENCIA_LABEL[t]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-3 md:col-span-2 md:max-w-md">
           <label className="flex flex-col gap-1.5 text-sm">
             <span className="font-medium">Inicio</span>
             <input type="date" className={CAMPO} value={fechaInicio} onChange={(e) => setFechaInicio(e.target.value)} />
@@ -80,6 +94,24 @@ export function FormularioContingencia({ onCrear, onCancelar }: Props) {
             <input type="date" className={CAMPO} value={fechaFin} onChange={(e) => setFechaFin(e.target.value)} />
           </label>
         </div>
+        {eventos.length > 0 ? (
+          <label className="flex flex-col gap-1.5 text-sm md:col-span-2 md:max-w-md">
+            <span className="font-medium">Evento de Lluvias y temporales (opcional)</span>
+            <select className={CAMPO} value={eventoId} onChange={(e) => setEventoId(e.target.value)}>
+              <option value="">Sin evento</option>
+              {eventos.map((ev) => (
+                <option key={ev.id} value={ev.id} disabled={ev.ocupado}>
+                  {ev.nombre}
+                  {ev.fecha ? ` (${formatFechaCl(ev.fecha)})` : ""}
+                  {ev.ocupado ? " · ya enlazado" : ""}
+                </option>
+              ))}
+            </select>
+            <span className="text-xs text-muted-foreground">
+              Enlaza los gastos con las filtraciones del evento: desde cada uno se puede ir al otro.
+            </span>
+          </label>
+        ) : null}
         <label className="flex flex-col gap-1.5 text-sm md:col-span-2">
           <span className="font-medium">Qué pasó (opcional)</span>
           <textarea

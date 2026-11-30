@@ -4,21 +4,43 @@ import { useState } from "react";
 import Link from "next/link";
 import { ContingenciasListado } from "@/components/contingencias/ContingenciasListado";
 import { FichaContingencia } from "@/components/contingencias/FichaContingencia";
+import { FormularioContingencia } from "@/components/contingencias/FormularioContingencia";
 import { FormularioGasto, type GastoNuevo } from "@/components/contingencias/FormularioGasto";
-import { CONTINGENCIAS_DEMO, DESTINOS_DEMO } from "@/app/dev/contingencias/datos";
+import {
+  CONTINGENCIAS_DEMO,
+  DESTINOS_DEMO,
+  EVENTO_DEMO,
+  OTROS_EVENTOS_DEMO,
+  SUBCATEGORIAS_DEMO,
+  SUB_LLUVIAS,
+} from "@/app/dev/contingencias/datos";
 import { conHistorialDeEjemplo } from "@/app/dev/contingencias/historialDemo";
 import { entradaEdicion, type EntradaHistorial } from "@/lib/contingencias/historial";
 import { TIPO_GASTO_LABEL, type Contingencia } from "@/lib/contingencias/gastos";
+import { nombreContingencia } from "@/lib/contingencias/nombre";
 import type { ContingenciaDesdeExcel } from "@/lib/contingencias/excelGastos";
 import { formatMontoClp } from "@/lib/trabajos";
 import { cn } from "@/lib/utils";
 
 export type VistaDemo =
-  | { nombre: "lista" }
+  | { nombre: "lista"; subtipoId: string }
   | { nombre: "ficha"; id: string }
-  | { nombre: "formulario" };
+  | { nombre: "formulario" }
+  | { nombre: "evento" };
 
 const BASE = "/dev/contingencias";
+const hrefSub = (subtipoId: string) => (subtipoId === SUB_LLUVIAS.id ? BASE : `${BASE}/robos`);
+
+/** Pone a cada contingencia su nombre automático, en orden, como lo haría la app al crearlas. */
+function conNombresAutomaticos(cs: Contingencia[]): Contingencia[] {
+  const usados = new Map<string, string[]>();
+  return cs.map((c) => {
+    const previos = usados.get(c.subtipoId) ?? [];
+    const nombre = nombreContingencia(c.subcategoria, c.fechaInicio, previos);
+    usados.set(c.subtipoId, [...previos, nombre]);
+    return { ...c, nombre };
+  });
+}
 
 type Props = {
   vista: VistaDemo;
@@ -39,12 +61,16 @@ function entradaDemo(accion: EntradaHistorial["accion"], cambios: EntradaHistori
 
 export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: Props) {
   const [contingencias, setContingencias] = useState<Contingencia[]>(() =>
-    [
-      ...(excel ? [excel.contingencia] : []),
-      ...(excelOriginal ? [excelOriginal.contingencia] : []),
-      ...CONTINGENCIAS_DEMO,
-    ].map(conHistorialDeEjemplo),
+    conNombresAutomaticos(
+      [
+        ...(excel ? [excel.contingencia] : []),
+        ...(excelOriginal ? [excelOriginal.contingencia] : []),
+        // Sin planilla, la contingencia inventada es la que se enlaza al evento.
+        ...CONTINGENCIAS_DEMO.map((c) => (!excel && c.id === "demo-temporal" ? { ...c, evento: EVENTO_DEMO } : c)),
+      ].map(conHistorialDeEjemplo),
+    ),
   );
+  const [creando, setCreando] = useState(false);
   const idPrincipal = excel?.contingencia.id ?? "demo-temporal";
   const destinosDe = (id: string) =>
     (excel && id === excel.contingencia.id) || (excelOriginal && id === excelOriginal.contingencia.id)
@@ -128,6 +154,16 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
   }
 
   const ficha = vista.nombre === "ficha" ? contingencias.find((c) => c.id === vista.id) : undefined;
+  const subActiva = vista.nombre === "lista" ? vista.subtipoId : ficha ? ficha.subtipoId : SUB_LLUVIAS.id;
+  const sub = SUBCATEGORIAS_DEMO.find((x) => x.id === subActiva) ?? SUB_LLUVIAS;
+  const deLaSub = contingencias.filter((c) => c.subtipoId === sub.id);
+  const conEvento = contingencias.find((c) => c.evento?.id === EVENTO_DEMO.id);
+  const eventosDemo = [EVENTO_DEMO, ...OTROS_EVENTOS_DEMO].map((e) => ({
+    id: e.id,
+    nombre: e.nombre,
+    fecha: e.fecha,
+    ocupado: contingencias.some((c) => c.evento?.id === e.id),
+  }));
 
   return (
     <main className="min-h-screen w-full bg-[#f6f7f8] text-neutral-900">
@@ -152,6 +188,9 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
             <EnlaceVista href={BASE} activo={vista.nombre === "lista"}>
               Lista
             </EnlaceVista>
+            <EnlaceVista href={`${BASE}/evento`} activo={vista.nombre === "evento"}>
+              Evento
+            </EnlaceVista>
             <EnlaceVista href={`${BASE}/ficha/${idPrincipal}`} activo={vista.nombre === "ficha"}>
               Ficha
             </EnlaceVista>
@@ -162,7 +201,9 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
         </div>
       </div>
 
-      <div className="mx-auto w-full max-w-6xl px-4 py-6 md:py-8">
+      <div className="mx-auto grid w-full max-w-6xl gap-6 px-4 py-6 md:grid-cols-[210px_minmax(0,1fr)] md:py-8">
+        <MenuDemo activa={vista.nombre === "evento" ? null : sub.id} />
+        <div className="min-w-0">
         {excel?.avisosCorrecciones.length ? (
           <div role="alert" className="mb-6 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
             {excel.avisosCorrecciones.map((a, i) => (
@@ -192,27 +233,66 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
           </div>
         ) : null}
 
+        {vista.nombre === "lista" && creando ? (
+          <div className="mb-6">
+            <FormularioContingencia
+              subcategoria={sub.nombre}
+              subtipoId={sub.id}
+              nombresExistentes={deLaSub.map((c) => c.nombre)}
+              eventos={eventosDemo}
+              onCancelar={() => setCreando(false)}
+              onCrear={async (input) => {
+                const evento = [EVENTO_DEMO, ...OTROS_EVENTOS_DEMO].find((e) => e.id === input.eventoId);
+                setContingencias((cs) => [
+                  ...cs,
+                  {
+                    id: `demo-nueva-${Date.now()}`,
+                    nombre: input.nombre,
+                    subtipoId: sub.id,
+                    subcategoria: sub.nombre,
+                    evento: evento ? { ...evento, href: evento.id === EVENTO_DEMO.id ? EVENTO_DEMO.href : null } : null,
+                    fechaInicio: input.fechaInicio,
+                    fechaFin: input.fechaFin,
+                    descripcion: input.descripcion,
+                    aprendizajes: "",
+                    gastos: [],
+                  },
+                ]);
+                setCreando(false);
+                setAviso(`Demo: se creó “${input.nombre}” solo en esta pestaña. Al recargar desaparece.`);
+              }}
+            />
+          </div>
+        ) : null}
+
         {vista.nombre === "lista" ? (
           <ContingenciasListado
-            contingencias={contingencias}
+            subcategoria={sub.nombre}
+            contingencias={deLaSub}
             hrefFicha={(id) => `${BASE}/ficha/${id}`}
             accion={
-              <button
-                type="button"
-                className="min-h-[48px] w-full rounded-md bg-[#c8102e] px-4 text-sm font-medium text-white hover:bg-[#a4131f] sm:w-auto"
-                onClick={() => setAviso("En la demo no se crean contingencias. En la versión final este botón abre el formulario de una nueva.")}
-              >
-                + Nueva contingencia
-              </button>
+              creando ? null : (
+                <button
+                  type="button"
+                  className="min-h-[48px] w-full rounded-md bg-[#c8102e] px-4 text-sm font-medium text-white hover:bg-[#a4131f] sm:w-auto"
+                  onClick={() => setCreando(true)}
+                >
+                  + Nueva contingencia
+                </button>
+              )
             }
           />
+        ) : null}
+
+        {vista.nombre === "evento" ? (
+          <EventoDemo hrefGastos={conEvento ? `${BASE}/ficha/${conEvento.id}` : null} />
         ) : null}
 
         {vista.nombre === "ficha" && ficha ? (
           <FichaContingencia
             contingencia={ficha}
             destinos={destinosDe(ficha.id)}
-            hrefLista={BASE}
+            hrefLista={hrefSub(ficha.subtipoId)}
             puedeEditar
             textoGuardar="Guardar (demo)"
             onGuardarGasto={(g) => agregarGasto(ficha.id, g)}
@@ -228,7 +308,7 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
         {vista.nombre === "formulario" ? (
           <div className="mx-auto flex max-w-3xl flex-col gap-4">
             <Link href={BASE} className="inline-flex min-h-[44px] w-fit items-center text-sm font-medium text-muted-foreground hover:text-zinc-900">
-              ← Contingencias
+              ← Contingencias · Lluvias
             </Link>
             <FormularioGasto
               destinos={destinosDe(idPrincipal)}
@@ -241,8 +321,83 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
             />
           </div>
         ) : null}
+        </div>
       </div>
     </main>
+  );
+}
+
+/** Maqueta del menú lateral: Contingencias es una categoría más, con sus subcategorías. */
+function MenuDemo({ activa }: { activa: string | null }) {
+  return (
+    <aside aria-label="Menú (maqueta)" className="rounded-xl border border-zinc-200 bg-white p-3 text-sm md:self-start">
+      <p className="px-2 pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Menú (maqueta)</p>
+      <p className="px-2 py-1.5 text-muted-foreground">Techumbres y canales</p>
+      <p className="px-2 py-1.5 text-muted-foreground">Imagen</p>
+      <p className="mt-1 flex items-center gap-2 px-2 py-1.5 font-semibold">
+        <span aria-hidden className="size-2.5 rounded-full bg-[#C7707D]" />
+        Contingencias
+      </p>
+      <ul className="flex flex-col gap-0.5 pl-4">
+        {SUBCATEGORIAS_DEMO.map((s) => (
+          <li key={s.id}>
+            <Link
+              href={hrefSub(s.id)}
+              aria-current={activa === s.id ? "page" : undefined}
+              className={cn(
+                "flex min-h-[44px] items-center rounded-md px-2",
+                activa === s.id ? "bg-zinc-100 font-medium" : "hover:bg-zinc-50",
+              )}
+            >
+              {s.nombre}
+              {s.id !== SUB_LLUVIAS.id ? <span className="ml-1 text-xs text-muted-foreground">(ejemplo)</span> : null}
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 px-2 text-xs text-muted-foreground">
+        De partida solo existe Lluvias. El Gerente General agrega otras (como Robos) con el lápiz del menú, y
+        funcionan igual.
+      </p>
+    </aside>
+  );
+}
+
+/** Maqueta de la cabecera del evento de Lluvias y temporales, con el enlace a sus gastos. */
+function EventoDemo({ hrefGastos }: { hrefGastos: string | null }) {
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-white p-4 md:flex-row md:items-start md:justify-between">
+        <div>
+          <p className="text-xs text-muted-foreground">Lluvias y temporales / Eventos</p>
+          <h1 className="mt-1 text-[26px] font-bold tracking-tight">{EVENTO_DEMO.nombre}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Filtración-proyectos del evento (maqueta)</p>
+        </div>
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
+          {["Dashboard general", "Ver consolidado", "Materiales comprados", "Informe para seguro"].map((t) => (
+            <span
+              key={t}
+              className="inline-flex h-11 items-center justify-center rounded-md border border-zinc-200 px-4 text-sm text-muted-foreground"
+            >
+              {t}
+            </span>
+          ))}
+          {hrefGastos ? (
+            <Link
+              href={hrefGastos}
+              className="inline-flex h-11 min-h-[44px] items-center justify-center rounded-md border-2 border-[#c8102e] bg-white px-4 text-sm font-medium text-[#c8102e] hover:bg-[#fdeced]"
+            >
+              Ver gastos de la contingencia
+            </Link>
+          ) : null}
+        </div>
+      </div>
+      <p className="text-sm text-muted-foreground">
+        Así se vería la cabecera del evento en Techumbres y canales › Lluvias y temporales: el botón nuevo
+        &ldquo;Ver gastos de la contingencia&rdquo; lleva a la ficha de gastos, y la ficha tiene &ldquo;Ver
+        evento&rdquo; para volver.
+      </p>
+    </div>
   );
 }
 

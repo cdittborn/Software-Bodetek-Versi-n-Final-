@@ -13,6 +13,8 @@ export const CLAVE_SUBTIPO = {
 
 export const CLAVE_CATEGORIA = {
   otrosTrabajosCD: "otros_trabajos_cd",
+  /** Contingencias: cada subcategoría (Lluvias, Robos…) muestra su lista de contingencias. */
+  contingencias: "contingencias",
 } as const;
 
 type Clave = string | null | undefined;
@@ -43,6 +45,10 @@ export function isSubtipoFachadas(clave: Clave): boolean {
 
 export function isCategoriaOtrosTrabajosCD(clave: Clave): boolean {
   return clave === CLAVE_CATEGORIA.otrosTrabajosCD;
+}
+
+export function isCategoriaContingencias(clave: Clave): boolean {
+  return clave === CLAVE_CATEGORIA.contingencias;
 }
 
 /** Título corto desde la primera línea de la descripción (tareas privadas). */
@@ -515,6 +521,11 @@ export function isEstadoEmergencia(value: string): value is EstadoEmergencia {
 
 export function subtipoHref(categoriaId: string, subtipoId: string) {
   return `/trabajos/c/${categoriaId}/s/${subtipoId}`;
+}
+
+/** Ficha de una contingencia, dentro de su subcategoría del menú. */
+export function contingenciaHref(categoriaId: string, subtipoId: string, contingenciaId: string) {
+  return `${subtipoHref(categoriaId, subtipoId)}/contingencia/${contingenciaId}`;
 }
 
 export function eventoHref(

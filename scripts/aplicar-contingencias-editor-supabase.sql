@@ -1,9 +1,11 @@
 -- =============================================================================
 -- CONTINGENCIAS · SQL para el editor de Supabase (opción 1)
 -- =============================================================================
--- Qué hace: crea 4 tablas nuevas (contingencias, contingencia_gastos,
--- contingencia_gasto_repartos y contingencia_gasto_historial) y sus permisos.
--- Qué NO hace: no modifica ni borra filas de ninguna tabla existente.
+-- Qué hace: agrega al menú la categoría "Contingencias" con su subcategoría
+-- "Lluvias", crea 4 tablas nuevas (contingencias, contingencia_gastos,
+-- contingencia_gasto_repartos y contingencia_gasto_historial) con sus permisos
+-- y amplía la regla que impide borrar subcategorías con datos.
+-- Qué NO hace: no modifica ni borra filas existentes.
 --
 -- Cómo usarlo (solo con OK explícito, idealmente después de un respaldo):
 --   1. Supabase → SQL Editor → New query.
@@ -40,6 +42,9 @@ begin
   if to_regprocedure('public.mi_rol()') is null then
     raise exception 'Falta la función mi_rol()';
   end if;
+  if to_regprocedure('public.ve_categoria_o_subtipo(uuid,uuid)') is null then
+    raise exception 'Falta la función ve_categoria_o_subtipo (migración de visibilidad)';
+  end if;
 end $$;
 
 -- ----- INICIO de supabase/migrations/20261128120000_contingencias.sql -----
@@ -49,24 +54,54 @@ end $$;
 -- Tablas nuevas. No modifica trabajos, eventos, recintos, proveedores ni compras_materiales.
 -- Permisos por rol, igual que compras_materiales: ver todos los roles;
 -- crear y editar admin, pablo y asistente; borrar admin y pablo.
--- No lleva política de visibilidad restrictiva: una contingencia no pertenece
--- a una categoría, subtipo ni trabajo.
+-- Visibilidad por persona: igual que el resto del menú (ve_categoria_o_subtipo),
+-- según la subcategoría de cada contingencia.
 --
 -- Incluye:
---   * contingencias, contingencia_gastos (con cuota, ¿quién paga?, quién editó)
---     y contingencia_gasto_repartos.
+--   * En el menú: categoría "Contingencias" con su subcategoría "Lluvias"
+--     (cada subcategoría que el Gerente General agregue después funciona igual).
+--   * contingencias (cada una dentro de una subcategoría), contingencia_gastos
+--     (con cuota, ¿quién paga?, quién editó) y contingencia_gasto_repartos.
 --   * contingencia_gasto_historial: la base de datos anota sola cada cambio
 --     (trigger). Solo se puede leer: nadie la edita ni la borra desde la app.
+
+-- ---------------------------------------------------------------------------
+-- Menú: categoría "Contingencias" con su subcategoría "Lluvias"
+-- ---------------------------------------------------------------------------
+-- Se crean aquí porque la app no puede poner claves (lo impide un trigger).
+-- Solo agrega filas nuevas: no cambia ninguna categoría ni subcategoría existente.
+do $$
+begin
+  if exists (
+    select 1 from public.trabajo_categorias
+    where clave = 'contingencias' or lower(btrim(nombre)) = 'contingencias'
+  ) then
+    raise exception 'Ya existe una categoría «Contingencias» en el menú';
+  end if;
+end $$;
+
+insert into public.trabajo_categorias (nombre, clave, protegida, color, orden)
+select
+  'Contingencias',
+  'contingencias',
+  true,
+  '#C7707D',
+  coalesce((select max(orden) from public.trabajo_categorias), -1) + 1;
+
+insert into public.trabajo_subtipos (categoria_id, nombre, clave, protegida, orden)
+select c.id, 'Lluvias', 'contingencias_lluvias', true, 0
+from public.trabajo_categorias c
+where c.clave = 'contingencias';
 
 -- ---------------------------------------------------------------------------
 -- contingencias
 -- ---------------------------------------------------------------------------
 create table public.contingencias (
   id uuid primary key default gen_random_uuid(),
+  -- Subcategoría del menú (Lluvias, y las que agregue el Gerente General).
+  subtipo_id uuid not null references public.trabajo_subtipos (id) on delete restrict,
+  -- Lo arma la app: "Lluvias · Agosto 2026" (si se repite el mes, con el día).
   nombre text not null check (length(btrim(nombre)) > 0),
-  tipo text not null check (
-    tipo in ('lluvia', 'sismo', 'corte_electrico', 'inundacion', 'incendio', 'otro')
-  ),
   fecha_inicio date not null,
   fecha_fin date,
   descripcion text not null default '',
@@ -75,7 +110,8 @@ create table public.contingencias (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   created_by uuid references public.perfiles (id) default auth.uid(),
-  constraint contingencias_fechas_check check (fecha_fin is null or fecha_fin >= fecha_inicio)
+  constraint contingencias_fechas_check check (fecha_fin is null or fecha_fin >= fecha_inicio),
+  constraint contingencias_nombre_unico unique (subtipo_id, nombre)
 );
 
 comment on table public.contingencias is
@@ -84,6 +120,7 @@ comment on column public.contingencias.evento_id is
   'Evento de Lluvias vinculado (opcional). Null = contingencia sin filtraciones.';
 
 create index contingencias_fecha_inicio_idx on public.contingencias (fecha_inicio desc);
+create index contingencias_subtipo_idx on public.contingencias (subtipo_id, fecha_inicio desc);
 
 create trigger contingencias_set_updated_at
   before update on public.contingencias
@@ -340,6 +377,66 @@ revoke all on function public.contingencia_repartos_registrar_historial() from p
 revoke all on function public.contingencia_gastos_set_updated_by() from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
+-- Una subcategoría con contingencias no se puede borrar
+-- ---------------------------------------------------------------------------
+-- Misma función que en 20261103230000_menu_categorias.sql, más el conteo de
+-- contingencias (la referencia on delete restrict también lo impide; esto da
+-- un mensaje claro). Para trabajos y eventos funciona igual que antes.
+create or replace function public.menu_bloquear_borrado_subtipo()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  n integer;
+begin
+  if old.protegida then
+    raise exception 'No se puede eliminar «%»: es una subcategoría protegida.', old.nombre;
+  end if;
+  if exists (
+    select 1 from public.trabajo_categorias c
+    where c.id = old.categoria_id and c.archivada
+  ) then
+    raise exception 'No se puede eliminar «%»: su categoría está archivada.', old.nombre;
+  end if;
+  select count(*) into n from public.trabajos t where t.subtipo_id = old.id;
+  if n > 0 then
+    raise exception 'Tiene % trabajos; muévelos antes de eliminar.', n;
+  end if;
+  select count(*) into n from public.eventos e where e.subtipo_id = old.id;
+  if n > 0 then
+    raise exception 'Tiene % eventos; no se puede eliminar.', n;
+  end if;
+  select count(*) into n from public.contingencias ct where ct.subtipo_id = old.id;
+  if n > 0 then
+    raise exception 'Tiene % contingencias; no se puede eliminar.', n;
+  end if;
+  return old;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Visibilidad por persona (igual que eventos, trabajos y compras)
+-- ---------------------------------------------------------------------------
+create function public.ve_contingencia(p_contingencia_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+set row_security = off
+as $$
+  select public.ve_categoria_o_subtipo(s.categoria_id, s.id)
+  from public.contingencias c
+  join public.trabajo_subtipos s on s.id = c.subtipo_id
+  where c.id = p_contingencia_id;
+$$;
+
+revoke all on function public.ve_contingencia(uuid) from public, anon;
+grant execute on function public.ve_contingencia(uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------
 -- RLS y permisos
 -- ---------------------------------------------------------------------------
 do $$
@@ -398,6 +495,24 @@ create policy "Roles can select contingencia_gasto_historial"
   using (public.mi_rol() in ('admin', 'pablo', 'asistente', 'socio', 'cliente'));
 grant select on table public.contingencia_gasto_historial to authenticated;
 grant all on table public.contingencia_gasto_historial to service_role;
+
+-- Visibilidad por persona: restrictivas (se suman con AND a las de rol).
+create policy "Visibilidad contingencias"
+  on public.contingencias as restrictive for select to authenticated
+  using (public.ve_contingencia(id));
+create policy "Visibilidad contingencia_gastos"
+  on public.contingencia_gastos as restrictive for select to authenticated
+  using (public.ve_contingencia(contingencia_id));
+create policy "Visibilidad contingencia_gasto_repartos"
+  on public.contingencia_gasto_repartos as restrictive for select to authenticated
+  using (
+    public.ve_contingencia(
+      (select g.contingencia_id from public.contingencia_gastos g where g.id = gasto_id)
+    )
+  );
+create policy "Visibilidad contingencia_gasto_historial"
+  on public.contingencia_gasto_historial as restrictive for select to authenticated
+  using (public.ve_contingencia(contingencia_id));
 -- ----- FIN de supabase/migrations/20261128120000_contingencias.sql -----
 
 insert into supabase_migrations.schema_migrations (version, name, statements)

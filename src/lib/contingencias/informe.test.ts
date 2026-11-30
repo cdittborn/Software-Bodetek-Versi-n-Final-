@@ -26,8 +26,10 @@ function gasto(extra: Partial<GastoContingencia> & Pick<GastoContingencia, "id" 
 
 const c: Contingencia = {
   id: "c",
-  nombre: "Temporal de prueba (agosto)",
-  tipo: "lluvia",
+  nombre: "Lluvias · Agosto 2026",
+  subtipoId: "sub",
+  subcategoria: "Lluvias",
+  evento: null,
   fechaInicio: "2026-08-16",
   fechaFin: "2026-08-18",
   descripcion: "Prueba",

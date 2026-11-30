@@ -4,10 +4,27 @@
  */
 import type {
   Contingencia,
+  EventoEnlazado,
   GastoContingencia,
   OpcionDestino,
   RepartoGasto,
 } from "@/lib/contingencias/gastos";
+
+/** Subcategorías del menú Contingencias en la demo. "Robos" es solo un ejemplo de una que agregue el Gerente General. */
+export const SUB_LLUVIAS = { id: "demo-lluvias", nombre: "Lluvias" };
+export const SUB_ROBOS = { id: "demo-robos", nombre: "Robos" };
+export const SUBCATEGORIAS_DEMO = [SUB_LLUVIAS, SUB_ROBOS];
+
+/** Evento de Lluvias y temporales de la demo (la página del evento es una maqueta). */
+export const EVENTO_DEMO: EventoEnlazado = {
+  id: "demo-evento",
+  nombre: "Temporal 16 ago 2026",
+  fecha: "2026-08-16",
+  href: "/dev/contingencias/evento",
+};
+
+/** Otros eventos que aparecen en el formulario "Nueva contingencia" de la demo. */
+export const OTROS_EVENTOS_DEMO = [{ id: "demo-evento-2", nombre: "Temporal de prueba 2 jun 2025", fecha: "2025-06-02" }];
 
 const NORTE = { recintoId: "demo-r1", destino: "Bodega Norte Ltda." };
 const FRIO = { recintoId: "demo-r2", destino: "Frigorífico Sur" };
@@ -275,12 +292,15 @@ const GASTOS_TEMPORAL: GastoContingencia[] = [
 export const CONTINGENCIAS_DEMO: Contingencia[] = [
   {
     id: "demo-temporal",
-    nombre: "Temporal de prueba (agosto)",
-    tipo: "lluvia",
+    // El nombre lo pone la demo con la regla automática (nombre.ts).
+    nombre: "",
+    subtipoId: SUB_LLUVIAS.id,
+    subcategoria: SUB_LLUVIAS.nombre,
+    evento: null,
     fechaInicio: "2026-08-16",
     fechaFin: "2026-08-18",
     descripcion:
-      "Lluvia intensa durante tres días. Filtraciones en techumbres, canaletas colapsadas y cortes eléctricos.",
+      "Datos inventados. Lluvia intensa durante tres días: filtraciones en techumbres, canaletas colapsadas y cortes eléctricos.",
     aprendizajes:
       "Lo primero fue cortar la luz en las bodegas con agua y sacar el lodo de las calles.\n" +
       "Los maestros no alcanzaron para todo: conviene tener dos contratistas de techumbre acordados antes del invierno.\n" +
@@ -288,20 +308,22 @@ export const CONTINGENCIAS_DEMO: Contingencia[] = [
     gastos: GASTOS_TEMPORAL,
   },
   {
-    id: "demo-corte",
-    nombre: "Corte eléctrico de prueba",
-    tipo: "corte_electrico",
+    id: "demo-robo",
+    nombre: "",
+    subtipoId: SUB_ROBOS.id,
+    subcategoria: SUB_ROBOS.nombre,
+    evento: null,
     fechaInicio: "2025-06-03",
     fechaFin: "2025-06-03",
-    descripcion: "Corte general por falla del transformador.",
-    aprendizajes: "Tener el contacto directo del técnico de la distribuidora.",
+    descripcion: "Datos inventados. Ejemplo de una subcategoría nueva: funciona igual que Lluvias.",
+    aprendizajes: "Revisar los candados de las cortinas cada tres meses.",
     gastos: [
       g({
         id: "x1",
         tipo: "servicio",
-        empresa: "Electricidad Volta",
+        empresa: "Cerrajería Llave Segura",
         fecha: "2025-06-03",
-        detalle: "Reposición de empalme y revisión de tableros",
+        detalle: "Reposición de candados y reparación de cortina",
         tipoDocumento: "factura",
         numeroDocumento: "88",
         numeroCotizacion: null,

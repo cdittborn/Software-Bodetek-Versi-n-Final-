@@ -19,8 +19,8 @@ import { FUNCION_QUIEN_PAGA, type Pagador } from "@/lib/contingencias/quienPaga"
 import { alertasContingencia } from "@/lib/contingencias/alertas";
 import { TotalPorBodega } from "@/components/contingencias/TotalPorBodega";
 import {
-  TIPO_CONTINGENCIA_LABEL,
   contarGastosConFaltantes,
+  rangoFechasGastos,
   resumenContingencia,
   totalPorBodega,
   type Contingencia,
@@ -84,6 +84,7 @@ export function FichaContingencia({
   const resumen = useMemo(() => resumenContingencia(gastos), [gastos]);
   const porBodega = useMemo(() => totalPorBodega(gastos), [gastos]);
   const conFaltantes = useMemo(() => contarGastosConFaltantes(gastos), [gastos]);
+  const rangoGastos = rangoFechasGastos(gastos);
   const nombresBodegas = useMemo(() => destinos.map((d) => d.destino), [destinos]);
   const alertas = useMemo(
     () => alertasContingencia(gastos, { nombresBodegas }),
@@ -117,20 +118,45 @@ export function FichaContingencia({
           href={hrefLista}
           className="inline-flex min-h-[44px] w-fit items-center text-sm font-medium text-muted-foreground hover:text-zinc-900"
         >
-          ← Contingencias
+          ← Contingencias · {contingencia.subcategoria}
         </Link>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <span className="inline-flex rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-medium">
-              {TIPO_CONTINGENCIA_LABEL[contingencia.tipo]}
+              Contingencias › {contingencia.subcategoria}
             </span>
             <h1 className="mt-2 text-xl font-semibold md:text-2xl">{contingencia.nombre}</h1>
-            <p className="text-sm text-muted-foreground">
-              {formatFechaCl(contingencia.fechaInicio)}
-              {contingencia.fechaFin && contingencia.fechaFin !== contingencia.fechaInicio
-                ? ` al ${formatFechaCl(contingencia.fechaFin)}`
-                : ""}
-            </p>
+            <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
+              <dt className="text-muted-foreground">Inicio</dt>
+              <dd>{formatFechaCl(contingencia.fechaInicio)}</dd>
+              <dt className="text-muted-foreground">Término</dt>
+              <dd>{contingencia.fechaFin ? formatFechaCl(contingencia.fechaFin) : "Sin fecha de término"}</dd>
+              {rangoGastos ? (
+                <>
+                  <dt className="text-muted-foreground">Gastos</dt>
+                  <dd>
+                    {rangoGastos.desde === rangoGastos.hasta
+                      ? `del ${formatFechaCl(rangoGastos.desde)}`
+                      : `del ${formatFechaCl(rangoGastos.desde)} al ${formatFechaCl(rangoGastos.hasta)}`}
+                  </dd>
+                </>
+              ) : null}
+            </dl>
+            {contingencia.evento ? (
+              <p className="mt-2 text-sm">
+                <span className="text-muted-foreground">Evento: </span>
+                {contingencia.evento.href ? (
+                  <Link
+                    href={contingencia.evento.href}
+                    className="inline-flex min-h-[44px] items-center font-medium text-[#c8102e] underline-offset-2 hover:underline"
+                  >
+                    {contingencia.evento.nombre} · Ver evento →
+                  </Link>
+                ) : (
+                  <span className="font-medium">{contingencia.evento.nombre}</span>
+                )}
+              </p>
+            ) : null}
             {contingencia.descripcion ? (
               <p className="mt-2 max-w-2xl text-sm">{contingencia.descripcion}</p>
             ) : null}

@@ -15,11 +15,23 @@ import {
   type FilaContingencia,
 } from "./filas";
 import { isProtectedDashboardPath, moduloFromPathname } from "@/lib/modulos";
+import { contingenciaHref, isCategoriaContingencias } from "@/lib/trabajos";
 
 const fila: FilaContingencia = {
   id: "c1",
-  nombre: "Temporal de prueba",
-  tipo: "lluvia",
+  nombre: "Lluvias · Agosto 2026",
+  subtipo_id: "sub-lluvias",
+  subtipo: { id: "sub-lluvias", nombre: "Lluvias", categoria_id: "cat-contingencias" },
+  evento_id: "ev-1",
+  evento: [
+    {
+      id: "ev-1",
+      nombre: "Temporal 16 ago 2026",
+      fecha: "2026-08-16",
+      subtipo_id: "sub-lluvias-temporales",
+      evento_subtipo: { categoria_id: "cat-techumbres" },
+    },
+  ],
   fecha_inicio: "2026-08-16",
   fecha_fin: null,
   descripcion: null,
@@ -127,7 +139,7 @@ describe("migración pendiente", () => {
 });
 
 describe("ruta /contingencias", () => {
-  it("es protegida y usa el permiso de Trabajos", () => {
+  it("sigue protegida y con el permiso de Trabajos (ahora redirige al menú)", () => {
     assert.equal(moduloFromPathname("/contingencias"), "trabajos");
     assert.equal(moduloFromPathname("/contingencias/abc"), "trabajos");
     assert.equal(isProtectedDashboardPath("/contingencias"), true);
@@ -215,5 +227,31 @@ describe("la app y la migración calzan", () => {
     assert.match(editor, /^BEGIN;$/m);
     assert.match(editor, /^COMMIT;$/m);
     assert.doesNotMatch(editor, /^\s*ROLLBACK\s*;/m);
+  });
+});
+
+describe("subcategoría y evento enlazado", () => {
+  it("lee la subcategoría y arma el enlace al evento de Lluvias", () => {
+    const c = mapearContingencia(fila, () => null);
+    assert.equal(c.subtipoId, "sub-lluvias");
+    assert.equal(c.subcategoria, "Lluvias");
+    assert.deepEqual(c.evento, {
+      id: "ev-1",
+      nombre: "Temporal 16 ago 2026",
+      fecha: "2026-08-16",
+      href: "/trabajos/c/cat-techumbres/s/sub-lluvias-temporales/e/ev-1",
+    });
+  });
+
+  it("sin evento queda en null; sin datos de la subcategoría muestra 'Contingencia'", () => {
+    const c = mapearContingencia({ ...fila, evento: null, evento_id: null, subtipo: null }, () => null);
+    assert.equal(c.evento, null);
+    assert.equal(c.subcategoria, "Contingencia");
+  });
+
+  it("el enlace a la ficha queda dentro de la subcategoría del menú", () => {
+    assert.equal(contingenciaHref("cat", "sub", "c1"), "/trabajos/c/cat/s/sub/contingencia/c1");
+    assert.equal(isCategoriaContingencias("contingencias"), true);
+    assert.equal(isCategoriaContingencias("techumbres"), false);
   });
 });

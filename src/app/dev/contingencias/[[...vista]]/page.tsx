@@ -7,6 +7,7 @@ import {
   type ContingenciaDesdeExcel,
   type Correccion,
 } from "@/lib/contingencias/excelGastos";
+import { EVENTO_DEMO, SUB_LLUVIAS } from "@/app/dev/contingencias/datos";
 
 type PageProps = {
   params: Promise<{ vista?: string[] }>;
@@ -51,8 +52,10 @@ async function leerExcelLocal(): Promise<{
   try {
     const excel = contingenciaDesdeExcel(buf, {
       id: ID_EXCEL,
-      nombre: "Temporal 16 ago 2026 (planilla de gastos)",
-      tipo: "lluvia",
+      nombre: "",
+      subtipoId: SUB_LLUVIAS.id,
+      subcategoria: SUB_LLUVIAS.nombre,
+      evento: EVENTO_DEMO,
       fechaInicio: "2026-08-16",
       fechaFin: null,
       descripcion:
@@ -62,12 +65,14 @@ async function leerExcelLocal(): Promise<{
     // La misma planilla sin ninguna corrección, para comparar qué detectan las alertas.
     const excelOriginal = contingenciaDesdeExcel(buf, {
       id: `${ID_EXCEL}-original`,
-      nombre: "Temporal 16 ago 2026 (planilla original, sin corregir)",
-      tipo: "lluvia",
+      nombre: "",
+      subtipoId: SUB_LLUVIAS.id,
+      subcategoria: SUB_LLUVIAS.nombre,
+      evento: null,
       fechaInicio: "2026-08-16",
       fechaFin: null,
       descripcion:
-        "La planilla tal como viene, sin aplicar ninguna corrección. Sirve para ver qué errores detectan solas las alertas automáticas.",
+        "Solo para la demo: la misma planilla tal como viene, sin aplicar ninguna corrección, para ver qué errores detectan solas las alertas. Como es del mismo mes, su nombre lleva el día.",
     });
     return { excel, excelOriginal, error: null };
   } catch (e) {
@@ -79,9 +84,11 @@ async function leerExcelLocal(): Promise<{
  * Demo de Contingencias (sin claves ni base de datos).
  * Solo existe con `npm run dev`. En producción y en las vistas previas responde 404.
  *
- *   /dev/contingencias               → lista
+ *   /dev/contingencias               → Contingencias › Lluvias (lista)
+ *   /dev/contingencias/robos         → Contingencias › Robos (subcategoría de ejemplo)
  *   /dev/contingencias/ficha/[id]    → ficha de una contingencia
  *   /dev/contingencias/formulario    → registrar gasto
+ *   /dev/contingencias/evento        → maqueta del evento de Lluvias con "Ver gastos de la contingencia"
  */
 export default async function ContingenciasDevPage({ params }: PageProps) {
   if (process.env.NODE_ENV === "production") notFound();
@@ -91,7 +98,11 @@ export default async function ContingenciasDevPage({ params }: PageProps) {
 
   let actual: VistaDemo;
   if (vista.length === 0) {
-    actual = { nombre: "lista" };
+    actual = { nombre: "lista", subtipoId: SUB_LLUVIAS.id };
+  } else if (vista[0] === "robos" && vista.length === 1) {
+    actual = { nombre: "lista", subtipoId: "demo-robos" };
+  } else if (vista[0] === "evento" && vista.length === 1) {
+    actual = { nombre: "evento" };
   } else if (vista[0] === "ficha" && vista.length <= 2) {
     actual = { nombre: "ficha", id: vista[1] ?? fichaPorDefecto };
   } else if (vista[0] === "formulario" && vista.length === 1) {

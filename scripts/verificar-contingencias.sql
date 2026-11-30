@@ -5,6 +5,11 @@ select version, name
 from supabase_migrations.schema_migrations
 where version = '20261128120000';
 
+select c.nombre as categoria, c.clave, c.protegida, s.nombre as subcategoria, s.clave as clave_subcategoria
+from public.trabajo_categorias c
+left join public.trabajo_subtipos s on s.categoria_id = c.id
+where c.clave = 'contingencias';
+
 select c.relname as tabla, c.relrowsecurity as rls
 from pg_class c
 join pg_namespace n on n.oid = c.relnamespace
@@ -44,8 +49,8 @@ begin
       raise exception 'Falta la tabla %', t;
     end if;
     select count(*) into n from pg_policies where schemaname = 'public' and tablename = t;
-    if n <> 4 then
-      raise exception 'La tabla % tiene % políticas (se esperaban 4)', t, n;
+    if n <> 5 then
+      raise exception 'La tabla % tiene % políticas (se esperaban 5: 4 por rol y 1 de visibilidad)', t, n;
     end if;
   end loop;
 
@@ -55,8 +60,8 @@ begin
   end if;
   select count(*) into n from pg_policies
   where schemaname = 'public' and tablename = 'contingencia_gasto_historial';
-  if n <> 1 then
-    raise exception 'El historial tiene % políticas (se esperaba 1, solo lectura)', n;
+  if n <> 2 then
+    raise exception 'El historial tiene % políticas (se esperaban 2: lectura por rol y visibilidad)', n;
   end if;
   if exists (
     select 1 from information_schema.role_table_grants
@@ -84,5 +89,16 @@ begin
     end if;
   end loop;
 
-  raise notice 'Contingencias OK: 4 tablas, permisos correctos, historial de solo lectura y triggers creados.';
+  if not exists (
+    select 1 from public.trabajo_categorias c
+    join public.trabajo_subtipos s on s.categoria_id = c.id
+    where c.clave = 'contingencias' and s.clave = 'contingencias_lluvias'
+  ) then
+    raise exception 'Falta la categoría Contingencias con su subcategoría Lluvias en el menú';
+  end if;
+  if to_regprocedure('public.ve_contingencia(uuid)') is null then
+    raise exception 'Falta la función ve_contingencia';
+  end if;
+
+  raise notice 'Contingencias OK: categoría en el menú, 4 tablas, permisos, visibilidad, historial de solo lectura y triggers.';
 end $$;

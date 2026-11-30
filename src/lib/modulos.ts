@@ -14,8 +14,6 @@ export const MODULOS_NAVEGABLES: {
   label: string;
 }[] = [
   { modulo: "trabajos", href: "/trabajos", label: "Trabajos" },
-  // Contingencias usa el permiso de Trabajos (no tiene fila propia en modulo_permisos).
-  { modulo: "trabajos", href: "/contingencias", label: "Contingencias" },
   { modulo: "recintos", href: "/recintos", label: "Recintos" },
   { modulo: "proveedores", href: "/proveedores", label: "Proveedores" },
   { modulo: "usuarios", href: "/usuarios", label: "Usuarios" },
@@ -37,6 +35,7 @@ export function moduloFromPathname(pathname: string): ModuloKey | null {
   if (pathname === "/trabajos" || pathname.startsWith("/trabajos/")) {
     return "trabajos";
   }
+  // /contingencias redirige a la categoría Contingencias del menú (permiso de Trabajos).
   if (pathname === "/contingencias" || pathname.startsWith("/contingencias/")) {
     return "trabajos";
   }

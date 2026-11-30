@@ -473,7 +473,10 @@ export type ContingenciaDesdeExcel = {
 
 export function contingenciaDesdeExcel(
   buf: Buffer,
-  datos: Pick<Contingencia, "id" | "nombre" | "tipo" | "fechaInicio" | "fechaFin" | "descripcion">,
+  datos: Pick<
+    Contingencia,
+    "id" | "nombre" | "subtipoId" | "subcategoria" | "evento" | "fechaInicio" | "fechaFin" | "descripcion"
+  >,
   correcciones: Correccion[] = [],
 ): ContingenciaDesdeExcel {
   const hojas = leerHojas(buf);

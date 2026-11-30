@@ -1,5 +1,5 @@
 /**
- * Gastos de una contingencia (lluvias, sismo, corte eléctrico…):
+ * Gastos de una contingencia (Lluvias, y cada subcategoría de Contingencias):
  * resumen por tipo, total por bodega y validación del reparto.
  *
  * Todo en pesos enteros. Los montos del reparto son NETOS (sin IVA),
@@ -7,21 +7,13 @@
  */
 import { ivaDesdeNeto, repartirEntero } from "@/lib/filtracion/materiales";
 
-export type TipoContingencia =
-  | "lluvia"
-  | "sismo"
-  | "corte_electrico"
-  | "inundacion"
-  | "incendio"
-  | "otro";
-
-export const TIPO_CONTINGENCIA_LABEL: Record<TipoContingencia, string> = {
-  lluvia: "Lluvias y temporales",
-  sismo: "Sismo",
-  corte_electrico: "Corte eléctrico",
-  inundacion: "Inundación",
-  incendio: "Incendio",
-  otro: "Otra contingencia",
+/** Evento de Lluvias y temporales enlazado a una contingencia. */
+export type EventoEnlazado = {
+  id: string;
+  nombre: string;
+  fecha: string | null;
+  /** Enlace a la página del evento; null si no se pudo armar. */
+  href: string | null;
 };
 
 export type TipoGasto = "contratista" | "insumo" | "servicio" | "personal";
@@ -91,7 +83,11 @@ export type GastoContingencia = {
 export type Contingencia = {
   id: string;
   nombre: string;
-  tipo: TipoContingencia;
+  /** Subcategoría del menú Contingencias (Lluvias, Robos…). */
+  subtipoId: string;
+  subcategoria: string;
+  /** Evento de Lluvias y temporales enlazado (opcional). */
+  evento: EventoEnlazado | null;
   fechaInicio: string;
   fechaFin: string | null;
   descripcion: string;
@@ -369,4 +365,14 @@ export function gastosSinFactura(gastos: GastoContingencia[]): GastoContingencia
 
 export function contarGastosConFaltantes(gastos: GastoContingencia[]): number {
   return gastos.filter((g) => faltantesGasto(g).length > 0).length;
+}
+
+/** Primera y última fecha de los gastos (para "Fechas registradas"). Null si ninguno tiene fecha. */
+export function rangoFechasGastos(gastos: GastoContingencia[]): { desde: string; hasta: string } | null {
+  const fechas = gastos
+    .map((g) => g.fecha)
+    .filter((f): f is string => !!f)
+    .sort();
+  if (fechas.length === 0) return null;
+  return { desde: fechas[0]!, hasta: fechas[fechas.length - 1]! };
 }

@@ -4,7 +4,6 @@
  */
 import { textoCuota } from "@/lib/contingencias/alertas";
 import {
-  TIPO_CONTINGENCIA_LABEL,
   TIPO_DOCUMENTO_LABEL,
   TIPO_GASTO_LABEL,
   TIPOS_GASTO,
@@ -60,7 +59,7 @@ export type DatosInforme = {
   titulo: string;
   /** true si el informe incluye nombres y sueldos del personal. */
   detallePersonal: boolean;
-  contingencia: { nombre: string; tipo: string; periodo: string; descripcion: string };
+  contingencia: { nombre: string; subcategoria: string; periodo: string; descripcion: string };
   emitido: string;
   totales: { neto: number; iva: number; total: number; n: number };
   resumen: { tipo: string; n: number; neto: number; iva: number; total: number }[];
@@ -203,7 +202,7 @@ export function datosInforme(c: Contingencia, opciones: OpcionesInforme | Date =
     detallePersonal,
     contingencia: {
       nombre: c.nombre,
-      tipo: TIPO_CONTINGENCIA_LABEL[c.tipo],
+      subcategoria: `Contingencias › ${c.subcategoria}`,
       periodo,
       descripcion: c.descripcion.trim(),
     },

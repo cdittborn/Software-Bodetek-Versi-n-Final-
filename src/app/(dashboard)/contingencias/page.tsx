@@ -1,33 +1,19 @@
 import { redirect } from "next/navigation";
-import { ContingenciasVista } from "@/components/contingencias/ContingenciasVista";
-import { cargarContingencias, permisoContingencias } from "@/lib/contingencias/cargar";
+import { AvisoTablasPendientes } from "@/components/contingencias/AvisoTablasPendientes";
+import { hrefCategoriaContingencias } from "@/lib/contingencias/cargar";
 import { createClient } from "@/lib/supabase/server";
-import { getAuthUser, getPerfil } from "@/lib/supabase/sesion";
+import { getAuthUser } from "@/lib/supabase/sesion";
 
+/** Dirección antigua: Contingencias ahora es una categoría del menú. */
 export default async function ContingenciasPage() {
-  const supabase = await createClient();
   const user = await getAuthUser();
   if (!user) redirect("/login");
-  const perfil = await getPerfil(user.id);
-  if (!perfil?.rol) redirect("/login");
-
-  const [permiso, listado] = await Promise.all([
-    permisoContingencias(supabase, perfil.rol),
-    cargarContingencias(supabase),
-  ]);
-  if (!permiso.puedeVer) redirect("/login");
+  const destino = await hrefCategoriaContingencias(await createClient());
+  if (destino) redirect(destino);
 
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-10">
-      {listado.error ? (
-        <p className="text-sm text-destructive">{listado.error}</p>
-      ) : (
-        <ContingenciasVista
-          contingencias={listado.contingencias}
-          puedeEditar={permiso.puedeEditar}
-          tablasPendientes={listado.tablasPendientes}
-        />
-      )}
+      <AvisoTablasPendientes />
     </main>
   );
 }

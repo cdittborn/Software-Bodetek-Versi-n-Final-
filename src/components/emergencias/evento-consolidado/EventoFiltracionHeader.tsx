@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { formatHace } from "@/lib/filtracion/filtrosEvento";
 import { EventoPantallasNav } from "@/components/emergencias/EventoPantallasNav";
 
@@ -8,6 +9,8 @@ type EventoFiltracionHeaderProps = {
   subtipoId: string;
   eventoId: string;
   eventoNombre: string;
+  /** "Ver gastos de la contingencia" (si el evento tiene una enlazada). */
+  hrefGastosContingencia?: string | null;
   totalProyectos: number;
   ultimaActividad: string | null;
   puedeEditar: boolean;
@@ -19,6 +22,7 @@ export function EventoFiltracionHeader({
   subtipoId,
   eventoId,
   eventoNombre,
+  hrefGastosContingencia = null,
   totalProyectos,
   ultimaActividad,
   puedeEditar,
@@ -51,6 +55,14 @@ export function EventoFiltracionHeader({
           subtipoId={subtipoId}
           eventoId={eventoId}
         />
+        {hrefGastosContingencia ? (
+          <Link
+            href={hrefGastosContingencia}
+            className={cn(buttonVariants({ variant: "outline" }), "h-11 min-h-[44px] justify-center")}
+          >
+            Ver gastos de la contingencia
+          </Link>
+        ) : null}
         {puedeEditar ? (
           <Button
             type="button"

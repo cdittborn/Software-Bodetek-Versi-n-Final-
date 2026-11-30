@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { cargarDatosEventoFiltracion } from "@/lib/filtracion/cargarDatosEventoFiltracion";
+import { hrefContingenciaDeEvento } from "@/lib/contingencias/cargar";
 import { EventoFiltracionConsolidado } from "@/components/emergencias/evento-consolidado/EventoFiltracionConsolidado";
 
 type PageProps = {
@@ -10,11 +11,15 @@ type PageProps = {
 export default async function EventoProyectosPage({ params }: PageProps) {
   const { categoriaId, subtipoId, eventoId } = await params;
   const supabase = await createClient();
-  const datos = await cargarDatosEventoFiltracion(supabase, {
-    categoriaId,
-    subtipoId,
-    eventoId,
-  });
+  const [datos, hrefGastosContingencia] = await Promise.all([
+    cargarDatosEventoFiltracion(supabase, {
+      categoriaId,
+      subtipoId,
+      eventoId,
+    }),
+    // Contingencia enlazada a este evento (si existe y la persona la puede ver).
+    hrefContingenciaDeEvento(supabase, eventoId),
+  ]);
 
   if (!datos) notFound();
 
@@ -28,6 +33,7 @@ export default async function EventoProyectosPage({ params }: PageProps) {
         subtipoId={datos.subtipoId}
         eventoId={datos.eventoId}
         eventoNombre={datos.eventoNombre}
+        hrefGastosContingencia={hrefGastosContingencia}
         puedeEditar={datos.puedeEditar}
       />
     </main>

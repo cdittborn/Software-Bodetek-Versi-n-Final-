@@ -10,7 +10,6 @@ import {
   House,
   Menu,
   Pencil,
-  Siren,
   Users,
   X,
   type LucideIcon,
@@ -39,11 +38,6 @@ const ICONO_MODULO: Partial<Record<ModuloKey, LucideIcon>> = {
   recintos: House,
   proveedores: ArrowRightLeft,
   usuarios: Users,
-};
-
-/** Íconos de entradas que comparten módulo con otra (ej. Contingencias usa el permiso de Trabajos). */
-const ICONO_HREF: Record<string, LucideIcon> = {
-  "/contingencias": Siren,
 };
 
 function LogoB({ size }: { size: "sm" | "md" }) {
@@ -128,7 +122,7 @@ export function MenuLateralCliente({
       >
         <nav aria-label="Módulos" className="flex flex-col gap-px px-2 py-1 max-[759px]:pt-2">
           {modulos.map((m) => {
-            const Icono = ICONO_HREF[m.href] ?? ICONO_MODULO[m.modulo];
+            const Icono = ICONO_MODULO[m.modulo];
             const activo = moduloActivo(pathname, m.href);
             return (
               <Link

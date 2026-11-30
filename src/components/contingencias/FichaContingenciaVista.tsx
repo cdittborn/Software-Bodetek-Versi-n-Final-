@@ -14,18 +14,20 @@ import type { Contingencia, OpcionDestino } from "@/lib/contingencias/gastos";
 type Props = {
   contingencia: Contingencia;
   destinos: OpcionDestino[];
+  /** Lista de la subcategoría (para volver). */
+  hrefLista: string;
   puedeEditar: boolean;
 };
 
-/** Ficha /contingencias/[id] con guardado real. */
-export function FichaContingenciaVista({ contingencia, destinos, puedeEditar }: Props) {
+/** Ficha de una contingencia (Contingencias › subcategoría) con guardado real. */
+export function FichaContingenciaVista({ contingencia, destinos, hrefLista, puedeEditar }: Props) {
   const router = useRouter();
 
   return (
     <FichaContingencia
       contingencia={contingencia}
       destinos={destinos}
-      hrefLista="/contingencias"
+      hrefLista={hrefLista}
       puedeEditar={puedeEditar}
       onGuardarGasto={async (gasto, archivos) => {
         await guardarGasto(contingencia.id, gasto, archivos);

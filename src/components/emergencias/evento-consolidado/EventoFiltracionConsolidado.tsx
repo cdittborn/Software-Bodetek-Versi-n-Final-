@@ -36,6 +36,8 @@ type EventoFiltracionConsolidadoProps = {
   eventoId: string;
   eventoNombre: string;
   puedeEditar: boolean;
+  /** "Ver gastos de la contingencia" (si el evento tiene una enlazada). */
+  hrefGastosContingencia?: string | null;
 };
 
 export function EventoFiltracionConsolidado({
@@ -47,6 +49,7 @@ export function EventoFiltracionConsolidado({
   eventoId,
   eventoNombre,
   puedeEditar,
+  hrefGastosContingencia = null,
 }: EventoFiltracionConsolidadoProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -113,6 +116,7 @@ export function EventoFiltracionConsolidado({
           subtipoId={subtipoId}
           eventoId={eventoId}
           eventoNombre={eventoNombre}
+          hrefGastosContingencia={hrefGastosContingencia}
           totalProyectos={0}
           ultimaActividad={null}
           puedeEditar={puedeEditar}
@@ -154,6 +158,7 @@ export function EventoFiltracionConsolidado({
         subtipoId={subtipoId}
         eventoId={eventoId}
         eventoNombre={eventoNombre}
+        hrefGastosContingencia={hrefGastosContingencia}
         totalProyectos={proyectos.length}
         ultimaActividad={ultimaActividad}
         puedeEditar={puedeEditar}

@@ -1,4 +1,4 @@
--- Aplica Contingencias (20261128120000): crea 4 tablas nuevas.
+-- Aplica Contingencias (20261128120000): categoría del menú + 4 tablas nuevas.
 -- UNA sesión: BEGIN → COMMIT. No usar salvo OK explícito.
 -- No modifica ni borra filas de ninguna tabla existente.
 
@@ -23,6 +23,9 @@ begin
   end if;
   if to_regprocedure('public.mi_rol()') is null then
     raise exception 'Falta la función mi_rol()';
+  end if;
+  if to_regprocedure('public.ve_categoria_o_subtipo(uuid,uuid)') is null then
+    raise exception 'Falta la función ve_categoria_o_subtipo (migración de visibilidad)';
   end if;
 end $$;
 

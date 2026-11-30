@@ -61,7 +61,7 @@ export async function crearExcelInforme(d: DatosInforme): Promise<ArrayBuffer> {
   res.getCell("A2").value = d.contingencia.nombre;
   res.getCell("A2").font = { size: 13 };
   const info: [string, string][] = [
-    ["Tipo", d.contingencia.tipo],
+    ["Subcategoría", d.contingencia.subcategoria],
     ["Período", d.contingencia.periodo],
     ["Emitido", d.emitido],
     ["Personal", d.detallePersonal ? "Incluye detalle por persona" : "Solo costo total (sin nombres ni sueldos)"],
