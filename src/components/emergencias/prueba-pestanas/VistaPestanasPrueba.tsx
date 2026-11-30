@@ -30,6 +30,13 @@ type Props = {
   datos: DatosEvento;
   rol: string | null;
   pestana: PestanaEvento;
+  /** Direcciones de las pestañas y de la lista (por defecto, la página real con ?vista=pestanas). */
+  hrefPestana?: (p: PestanaEvento) => string;
+  hrefLista?: string;
+  /** Nombre a mostrar (la demo muestra el que quedaría con el SQL). */
+  nombre?: string;
+  /** Aviso de arriba; null para no mostrarlo (la demo tiene el suyo). */
+  aviso?: React.ReactNode | null;
 };
 
 export function esVistaPestanasPrueba(vista: string | string[] | undefined): boolean {
@@ -55,10 +62,20 @@ function Aviso({ children }: { children: React.ReactNode }) {
   return <p className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">{children}</p>;
 }
 
-export async function VistaPestanasPrueba({ supabase, datos, rol, pestana }: Props) {
+export async function VistaPestanasPrueba({
+  supabase,
+  datos,
+  rol,
+  pestana,
+  hrefPestana,
+  hrefLista,
+  nombre,
+  aviso,
+}: Props) {
   const { categoriaId, subtipoId, eventoId } = datos;
   const base = eventoHref(categoriaId, subtipoId, eventoId);
-  const href = (p: PestanaEvento) => `${base}?vista=pestanas${p === "filtraciones" ? "" : `&pestana=${p}`}`;
+  const href =
+    hrefPestana ?? ((p: PestanaEvento) => `${base}?vista=pestanas${p === "filtraciones" ? "" : `&pestana=${p}`}`);
 
   const [{ data: evento }, planilla] = await Promise.all([
     supabase.from("eventos").select("fecha").eq("id", eventoId).maybeSingle(),
@@ -67,11 +84,13 @@ export async function VistaPestanasPrueba({ supabase, datos, rol, pestana }: Pro
       : Promise.resolve({ excel: null, excelOriginal: null, error: null }),
   ]);
   const fechaEvento = (evento?.fecha as string | null) ?? "";
-  const gastos = planilla.excel ? { ...planilla.excel.contingencia, nombre: datos.eventoNombre } : null;
+  const nombreVisible = nombre ?? datos.eventoNombre;
+  const gastos = planilla.excel ? { ...planilla.excel.contingencia, nombre: nombreVisible } : null;
   const rango = gastos ? rangoFechasGastos(gastos.gastos) : null;
 
   return (
     <div className="flex flex-col gap-6">
+      {aviso !== undefined ? aviso : (
       <div className="rounded-xl border-2 border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-900">
         <p>
           <strong>Vista de prueba en tu computador · solo lectura.</strong> Así se vería este evento dentro de
@@ -85,12 +104,13 @@ export async function VistaPestanasPrueba({ supabase, datos, rol, pestana }: Pro
           </Link>
         </p>
       </div>
+      )}
 
       <EventoPestanas
         categoria="Contingencias"
         subcategoria="Lluvias"
-        hrefSubcategoria={subtipoHref(categoriaId, subtipoId)}
-        nombre={datos.eventoNombre}
+        hrefSubcategoria={hrefLista ?? subtipoHref(categoriaId, subtipoId)}
+        nombre={nombreVisible}
         fechaEvento={fechaEvento}
         primerGasto={rango?.desde ?? null}
         ultimoGasto={rango?.hasta ?? null}

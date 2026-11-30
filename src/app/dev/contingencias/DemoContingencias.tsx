@@ -18,6 +18,7 @@ import {
   SUBTIPO_DEMO,
 } from "@/app/dev/contingencias/filtracionesDemo";
 import { conHistorialDeEjemplo } from "@/app/dev/contingencias/historialDemo";
+import { MenuDemo } from "@/app/dev/contingencias/MenuDemo";
 import { entradaEdicion, type EntradaHistorial } from "@/lib/contingencias/historial";
 import { TIPO_GASTO_LABEL, rangoFechasGastos, resumenContingencia, type Contingencia } from "@/lib/contingencias/gastos";
 import type { ContingenciaDesdeExcel } from "@/lib/contingencias/excelGastos";
@@ -181,13 +182,16 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
             <EnlaceVista href={hrefEvento(idPrincipal)} activo={vista.nombre === "evento"}>
               Evento
             </EnlaceVista>
+            <EnlaceVista href={`${BASE}/real`} activo={false}>
+              Demo con datos reales →
+            </EnlaceVista>
           </nav>
         </div>
       </div>
 
       <div className="mx-auto grid w-full max-w-6xl gap-6 px-4 py-6 md:grid-cols-[210px_minmax(0,1fr)] md:py-8">
         <div className={vista.nombre === "lista" ? undefined : "hidden md:block"}>
-          <MenuDemo />
+          <MenuDemo hrefLluvias={BASE} />
         </div>
         <div className="min-w-0">
           {errorExcel ? (
@@ -420,33 +424,6 @@ function ListaLluvias({
         </section>
       ) : null}
     </div>
-  );
-}
-
-/** Maqueta del menú lateral después del cambio. */
-function MenuDemo() {
-  return (
-    <aside aria-label="Menú (maqueta)" className="rounded-xl border border-zinc-200 bg-white p-3 text-sm md:self-start">
-      <p className="px-2 pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Menú (maqueta)</p>
-      <p className="px-2 py-1.5 font-semibold text-muted-foreground">Techumbres y canales</p>
-      <p className="py-1.5 pl-6 pr-2 text-muted-foreground">Revisiones y mantenciones periódicas</p>
-      <p className="px-2 py-1.5 text-muted-foreground">Imagen</p>
-      <p className="mt-1 flex items-center gap-2 px-2 py-1.5 font-semibold">
-        <span aria-hidden className="size-2.5 rounded-full bg-[#C7707D]" />
-        Contingencias
-      </p>
-      <ul className="pl-4">
-        <li>
-          <Link href={BASE} className="flex min-h-[44px] items-center rounded-md bg-zinc-100 px-2 font-medium">
-            Lluvias
-          </Link>
-        </li>
-      </ul>
-      <p className="mt-2 px-2 text-xs text-muted-foreground">
-        &ldquo;Lluvias y temporales&rdquo; salió de Techumbres y canales y ahora es Contingencias › Lluvias, con todo
-        lo que tenía.
-      </p>
-    </aside>
   );
 }
 
