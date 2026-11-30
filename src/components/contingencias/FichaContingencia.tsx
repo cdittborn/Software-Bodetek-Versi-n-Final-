@@ -126,19 +126,23 @@ export function FichaContingencia({
               Contingencias › {contingencia.subcategoria}
             </span>
             <h1 className="mt-2 text-xl font-semibold md:text-2xl">{contingencia.nombre}</h1>
-            <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
-              <dt className="text-muted-foreground">Inicio</dt>
-              <dd>{formatFechaCl(contingencia.fechaInicio)}</dd>
-              <dt className="text-muted-foreground">Término</dt>
-              <dd>{contingencia.fechaFin ? formatFechaCl(contingencia.fechaFin) : "Sin fecha de término"}</dd>
+            {/* Período: fecha del evento y primera/última fecha de gasto (la fecha de cada gasto está en la tabla). */}
+            <p className="mt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Período</p>
+            <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
+              <dt className="text-muted-foreground">{contingencia.evento?.fecha ? "Fecha del evento" : "Inicio"}</dt>
+              <dd>{formatFechaCl(contingencia.evento?.fecha ?? contingencia.fechaInicio)}</dd>
+              {contingencia.fechaFin && contingencia.fechaFin !== contingencia.fechaInicio ? (
+                <>
+                  <dt className="text-muted-foreground">Término</dt>
+                  <dd>{formatFechaCl(contingencia.fechaFin)}</dd>
+                </>
+              ) : null}
+              <dt className="text-muted-foreground">Primer gasto</dt>
+              <dd>{rangoGastos ? formatFechaCl(rangoGastos.desde) : "Sin gastos con fecha"}</dd>
               {rangoGastos ? (
                 <>
-                  <dt className="text-muted-foreground">Gastos</dt>
-                  <dd>
-                    {rangoGastos.desde === rangoGastos.hasta
-                      ? `del ${formatFechaCl(rangoGastos.desde)}`
-                      : `del ${formatFechaCl(rangoGastos.desde)} al ${formatFechaCl(rangoGastos.hasta)}`}
-                  </dd>
+                  <dt className="text-muted-foreground">Último gasto</dt>
+                  <dd>{formatFechaCl(rangoGastos.hasta)}</dd>
                 </>
               ) : null}
             </dl>

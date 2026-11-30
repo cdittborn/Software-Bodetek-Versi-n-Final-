@@ -60,16 +60,27 @@ function entradaDemo(accion: EntradaHistorial["accion"], cambios: EntradaHistori
 }
 
 export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: Props) {
-  const [contingencias, setContingencias] = useState<Contingencia[]>(() =>
-    conNombresAutomaticos(
-      [
-        ...(excel ? [excel.contingencia] : []),
-        ...(excelOriginal ? [excelOriginal.contingencia] : []),
-        // Sin planilla, la contingencia inventada es la que se enlaza al evento.
-        ...CONTINGENCIAS_DEMO.map((c) => (!excel && c.id === "demo-temporal" ? { ...c, evento: EVENTO_DEMO } : c)),
-      ].map(conHistorialDeEjemplo),
-    ),
-  );
+  // Una sola contingencia "real": Lluvias · Agosto 2026, con la planilla corregida y enlazada al evento.
+  // (Sin planilla en este computador, la reemplaza la de datos inventados.)
+  // Todo lo demás va aparte, en "Ejemplos de la demo", para que no parezcan contingencias reales.
+  const [{ iniciales, idsEjemplo }] = useState(() => {
+    const inventada = CONTINGENCIAS_DEMO.find((c) => c.id === "demo-temporal")!;
+    const principal = excel ? { ...excel.contingencia, evento: EVENTO_DEMO } : { ...inventada, evento: EVENTO_DEMO };
+    const ejemplos: Contingencia[] = [
+      ...(excelOriginal ? [{ ...excelOriginal.contingencia, nombre: "Planilla original, sin corregir" }] : []),
+      ...(excel ? [{ ...inventada, nombre: "Temporal con datos inventados" }] : []),
+      ...CONTINGENCIAS_DEMO.filter((c) => c.id !== "demo-temporal").map((c) => ({
+        ...c,
+        nombre: `${c.subcategoria} con datos inventados`,
+      })),
+    ];
+    return {
+      iniciales: [...conNombresAutomaticos([principal]), ...ejemplos].map(conHistorialDeEjemplo),
+      idsEjemplo: new Set(ejemplos.map((c) => c.id)),
+    };
+  });
+  const esEjemplo = (id: string) => idsEjemplo.has(id);
+  const [contingencias, setContingencias] = useState<Contingencia[]>(iniciales);
   const [creando, setCreando] = useState(false);
   const idPrincipal = excel?.contingencia.id ?? "demo-temporal";
   const destinosDe = (id: string) =>
@@ -156,7 +167,8 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
   const ficha = vista.nombre === "ficha" ? contingencias.find((c) => c.id === vista.id) : undefined;
   const subActiva = vista.nombre === "lista" ? vista.subtipoId : ficha ? ficha.subtipoId : SUB_LLUVIAS.id;
   const sub = SUBCATEGORIAS_DEMO.find((x) => x.id === subActiva) ?? SUB_LLUVIAS;
-  const deLaSub = contingencias.filter((c) => c.subtipoId === sub.id);
+  const deLaSub = contingencias.filter((c) => c.subtipoId === sub.id && !esEjemplo(c.id));
+  const ejemplos = contingencias.filter((c) => esEjemplo(c.id));
   const conEvento = contingencias.find((c) => c.evento?.id === EVENTO_DEMO.id);
   const eventosDemo = [EVENTO_DEMO, ...OTROS_EVENTOS_DEMO].map((e) => ({
     id: e.id,
@@ -284,6 +296,14 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
           />
         ) : null}
 
+        {vista.nombre === "lista" && ejemplos.length > 0 ? <EjemplosDemo ejemplos={ejemplos} /> : null}
+
+        {vista.nombre === "ficha" && ficha && esEjemplo(ficha.id) ? (
+          <p role="note" className="mb-6 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <strong>Ejemplo de la demo:</strong> no es una contingencia real. Sirve para ver cómo funciona la ficha.
+          </p>
+        ) : null}
+
         {vista.nombre === "evento" ? (
           <EventoDemo hrefGastos={conEvento ? `${BASE}/ficha/${conEvento.id}` : null} />
         ) : null}
@@ -324,6 +344,36 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
         </div>
       </div>
     </main>
+  );
+}
+
+/** Sección aparte con la planilla sin corregir y los datos inventados: no son contingencias reales. */
+function EjemplosDemo({ ejemplos }: { ejemplos: Contingencia[] }) {
+  return (
+    <section aria-labelledby="ejemplos-titulo" className="mt-10 rounded-xl border-2 border-dashed border-zinc-300 p-4">
+      <h2 id="ejemplos-titulo" className="text-base font-semibold">
+        Ejemplos de la demo
+      </h2>
+      <p className="text-sm text-muted-foreground">
+        No son contingencias reales y no estarán en la versión final. Sirven para mostrar las alertas con la planilla
+        sin corregir y cómo se ve una ficha con datos inventados.
+      </p>
+      <ul className="mt-3 grid gap-2 md:grid-cols-2">
+        {ejemplos.map((c) => (
+          <li key={c.id}>
+            <Link
+              href={`${BASE}/ficha/${c.id}`}
+              className="flex min-h-[44px] flex-col rounded-lg border border-zinc-200 bg-white px-3 py-2 hover:border-zinc-400"
+            >
+              <span className="text-sm font-medium">{c.nombre}</span>
+              <span className="text-xs text-muted-foreground">
+                Ejemplo · {c.subcategoria} · {c.gastos.length} gasto{c.gastos.length === 1 ? "" : "s"}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

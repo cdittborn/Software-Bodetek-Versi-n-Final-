@@ -40,6 +40,8 @@ export function FormularioContingencia({
   const [error, setError] = useState<string | null>(null);
 
   const nombre = fechaInicio ? nombreContingencia(subcategoria, fechaInicio, nombresExistentes) : "";
+  // Lo normal es una contingencia por mes: si ese mes ya tiene una, el nombre lleva el día.
+  const mesRepetido = !!fechaInicio && nombre !== nombreContingencia(subcategoria, fechaInicio, []);
 
   const faltan: string[] = [];
   if (!fechaInicio) faltan.push("fecha de inicio");
@@ -82,6 +84,12 @@ export function FormularioContingencia({
             <span>se arma solo al elegir la fecha de inicio</span>
           )}
         </p>
+        {mesRepetido ? (
+          <p className="mt-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            Ya hay una contingencia de {subcategoria} este mes. Si es el mismo evento, registra los gastos
+            ahí. Crea otra solo si es un evento distinto: por eso su nombre lleva el día.
+          </p>
+        ) : null}
       </div>
       <div className="grid gap-4 md:grid-cols-2">
         <div className="grid grid-cols-2 gap-3 md:col-span-2 md:max-w-md">

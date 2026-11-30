@@ -72,7 +72,7 @@ async function leerExcelLocal(): Promise<{
       fechaInicio: "2026-08-16",
       fechaFin: null,
       descripcion:
-        "Solo para la demo: la misma planilla tal como viene, sin aplicar ninguna corrección, para ver qué errores detectan solas las alertas. Como es del mismo mes, su nombre lleva el día.",
+        "Solo para la demo: la misma planilla tal como viene, sin aplicar ninguna corrección, para ver qué errores detectan solas las alertas. No es una contingencia real.",
     });
     return { excel, excelOriginal, error: null };
   } catch (e) {
