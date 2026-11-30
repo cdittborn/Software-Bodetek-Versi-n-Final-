@@ -84,29 +84,27 @@ async function leerExcelLocal(): Promise<{
  * Demo de Contingencias (sin claves ni base de datos).
  * Solo existe con `npm run dev`. En producción y en las vistas previas responde 404.
  *
- *   /dev/contingencias               → Contingencias › Lluvias (lista)
- *   /dev/contingencias/robos         → Contingencias › Robos (subcategoría de ejemplo)
- *   /dev/contingencias/ficha/[id]    → ficha de una contingencia
- *   /dev/contingencias/formulario    → registrar gasto
- *   /dev/contingencias/evento        → maqueta del evento de Lluvias con "Ver gastos de la contingencia"
+ *   /dev/contingencias                 → Contingencias › Lluvias (lista de eventos)
+ *   /dev/contingencias/e/[id]          → evento, pestaña Filtraciones
+ *   /dev/contingencias/e/[id]/gastos   → pestaña Gastos
+ *   /dev/contingencias/e/[id]/informe  → pestaña Informe (uno solo)
  */
 export default async function ContingenciasDevPage({ params }: PageProps) {
   if (process.env.NODE_ENV === "production") notFound();
   const { vista = [] } = await params;
   const { excel, excelOriginal, error } = await leerExcelLocal();
-  const fichaPorDefecto = excel ? ID_EXCEL : "demo-temporal";
+  const eventoPorDefecto = excel ? ID_EXCEL : "demo-temporal";
 
   let actual: VistaDemo;
   if (vista.length === 0) {
-    actual = { nombre: "lista", subtipoId: SUB_LLUVIAS.id };
-  } else if (vista[0] === "robos" && vista.length === 1) {
-    actual = { nombre: "lista", subtipoId: "demo-robos" };
-  } else if (vista[0] === "evento" && vista.length === 1) {
-    actual = { nombre: "evento" };
+    actual = { nombre: "lista" };
+  } else if (vista[0] === "e" && vista.length === 2) {
+    actual = { nombre: "evento", id: vista[1]!, pestana: "filtraciones" };
+  } else if (vista[0] === "e" && vista.length === 3 && (vista[2] === "gastos" || vista[2] === "informe")) {
+    actual = { nombre: "evento", id: vista[1]!, pestana: vista[2] };
   } else if (vista[0] === "ficha" && vista.length <= 2) {
-    actual = { nombre: "ficha", id: vista[1] ?? fichaPorDefecto };
-  } else if (vista[0] === "formulario" && vista.length === 1) {
-    actual = { nombre: "formulario" };
+    // Dirección antigua de la demo: abre la pestaña Gastos.
+    actual = { nombre: "evento", id: vista[1] ?? eventoPorDefecto, pestana: "gastos" };
   } else {
     notFound();
   }

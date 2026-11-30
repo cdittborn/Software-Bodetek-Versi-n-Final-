@@ -1,46 +1,41 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
-import { ContingenciasListado } from "@/components/contingencias/ContingenciasListado";
+import { BotonesInforme } from "@/components/contingencias/BotonesInforme";
 import { FichaContingencia } from "@/components/contingencias/FichaContingencia";
-import { FormularioContingencia } from "@/components/contingencias/FormularioContingencia";
-import { FormularioGasto, type GastoNuevo } from "@/components/contingencias/FormularioGasto";
+import type { GastoNuevo } from "@/components/contingencias/FormularioGasto";
+import { EventoPestanas, claseAccionEvento, type PestanaEvento } from "@/components/emergencias/EventoPestanas";
+import { EventoFiltracionConsolidado } from "@/components/emergencias/evento-consolidado/EventoFiltracionConsolidado";
+import { InformeSeguroRuta } from "@/components/informe-seguro/InformeSeguroRuta";
+import { SeccionGastosInforme } from "@/components/informe-seguro/SeccionGastosInforme";
+import { CONTINGENCIAS_DEMO, DESTINOS_DEMO, SUB_LLUVIAS } from "@/app/dev/contingencias/datos";
 import {
-  CONTINGENCIAS_DEMO,
-  DESTINOS_DEMO,
-  EVENTO_DEMO,
-  OTROS_EVENTOS_DEMO,
-  SUBCATEGORIAS_DEMO,
-  SUB_LLUVIAS,
-} from "@/app/dev/contingencias/datos";
+  CATEGORIA_DEMO,
+  EVENTO_ID_DEMO,
+  FILTRACIONES_DEMO,
+  RECINTOS_DEMO,
+  SUBTIPO_DEMO,
+} from "@/app/dev/contingencias/filtracionesDemo";
 import { conHistorialDeEjemplo } from "@/app/dev/contingencias/historialDemo";
 import { entradaEdicion, type EntradaHistorial } from "@/lib/contingencias/historial";
-import { TIPO_GASTO_LABEL, type Contingencia } from "@/lib/contingencias/gastos";
-import { nombreContingencia } from "@/lib/contingencias/nombre";
+import { TIPO_GASTO_LABEL, rangoFechasGastos, resumenContingencia, type Contingencia } from "@/lib/contingencias/gastos";
 import type { ContingenciaDesdeExcel } from "@/lib/contingencias/excelGastos";
-import { formatMontoClp } from "@/lib/trabajos";
+import { datosInforme } from "@/lib/contingencias/informe";
+import { borradorDemo, fuenteDemo, previewsDemo } from "@/lib/informe-seguro/demo-datos";
+import { armarVistaLiquidador } from "@/lib/informe-seguro/vista";
+import { formatFechaCl, formatMontoClp } from "@/lib/trabajos";
 import { cn } from "@/lib/utils";
 
-export type VistaDemo =
-  | { nombre: "lista"; subtipoId: string }
-  | { nombre: "ficha"; id: string }
-  | { nombre: "formulario" }
-  | { nombre: "evento" };
+export type VistaDemo = { nombre: "lista" } | { nombre: "evento"; id: string; pestana: PestanaEvento };
 
 const BASE = "/dev/contingencias";
-const hrefSub = (subtipoId: string) => (subtipoId === SUB_LLUVIAS.id ? BASE : `${BASE}/robos`);
+/** Nombre del evento después de la migración (hoy se llama "Temporal 16 ago 2026"). */
+const NOMBRE_EVENTO = "Lluvias · Agosto 2026";
+const FECHA_EVENTO = "2026-08-16";
 
-/** Pone a cada contingencia su nombre automático, en orden, como lo haría la app al crearlas. */
-function conNombresAutomaticos(cs: Contingencia[]): Contingencia[] {
-  const usados = new Map<string, string[]>();
-  return cs.map((c) => {
-    const previos = usados.get(c.subtipoId) ?? [];
-    const nombre = nombreContingencia(c.subcategoria, c.fechaInicio, previos);
-    usados.set(c.subtipoId, [...previos, nombre]);
-    return { ...c, nombre };
-  });
-}
+const hrefEvento = (id: string, p: PestanaEvento = "filtraciones") =>
+  p === "filtraciones" ? `${BASE}/e/${id}` : `${BASE}/e/${id}/${p}`;
 
 type Props = {
   vista: VistaDemo;
@@ -51,7 +46,6 @@ type Props = {
   errorExcel: string | null;
 };
 
-/** Demo sin base de datos. Nada se guarda: los cambios viven solo en esta pestaña. */
 /** Quien hace los cambios en la demo. */
 const AUTOR_DEMO = "Tú (demo)";
 
@@ -59,30 +53,35 @@ function entradaDemo(accion: EntradaHistorial["accion"], cambios: EntradaHistori
   return { id: `demo-${accion}-${Date.now()}`, fecha: new Date().toISOString(), autor: AUTOR_DEMO, accion, cambios };
 }
 
+/** Informe del liquidador de la demo con el nombre nuevo del evento. */
+const vistaInforme = armarVistaLiquidador(fuenteDemo, {
+  ...borradorDemo,
+  encabezado: {
+    ...borradorDemo.encabezado,
+    nombre: `Informe para seguro — ${NOMBRE_EVENTO}`,
+    nombreEvento: NOMBRE_EVENTO,
+  },
+});
+
+/** Demo sin base de datos. Nada se guarda: los cambios viven solo en esta pestaña. */
 export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: Props) {
-  // Una sola contingencia "real": Lluvias · Agosto 2026, con la planilla corregida y enlazada al evento.
-  // (Sin planilla en este computador, la reemplaza la de datos inventados.)
-  // Todo lo demás va aparte, en "Ejemplos de la demo", para que no parezcan contingencias reales.
-  const [{ iniciales, idsEjemplo }] = useState(() => {
+  // Un solo evento real: Lluvias · Agosto 2026, con la planilla corregida (o datos inventados si no está).
+  // Lo demás va aparte, en "Ejemplos de la demo".
+  const [{ iniciales, idsEjemplo, idPrincipal }] = useState(() => {
     const inventada = CONTINGENCIAS_DEMO.find((c) => c.id === "demo-temporal")!;
-    const principal = excel ? { ...excel.contingencia, evento: EVENTO_DEMO } : { ...inventada, evento: EVENTO_DEMO };
+    const principal: Contingencia = { ...(excel ? excel.contingencia : inventada), nombre: NOMBRE_EVENTO, evento: null };
     const ejemplos: Contingencia[] = [
       ...(excelOriginal ? [{ ...excelOriginal.contingencia, nombre: "Planilla original, sin corregir" }] : []),
-      ...(excel ? [{ ...inventada, nombre: "Temporal con datos inventados" }] : []),
-      ...CONTINGENCIAS_DEMO.filter((c) => c.id !== "demo-temporal").map((c) => ({
-        ...c,
-        nombre: `${c.subcategoria} con datos inventados`,
-      })),
+      ...(excel ? [{ ...inventada, nombre: "Gastos con datos inventados" }] : []),
     ];
     return {
-      iniciales: [...conNombresAutomaticos([principal]), ...ejemplos].map(conHistorialDeEjemplo),
+      iniciales: [principal, ...ejemplos].map(conHistorialDeEjemplo),
       idsEjemplo: new Set(ejemplos.map((c) => c.id)),
+      idPrincipal: principal.id,
     };
   });
   const esEjemplo = (id: string) => idsEjemplo.has(id);
   const [contingencias, setContingencias] = useState<Contingencia[]>(iniciales);
-  const [creando, setCreando] = useState(false);
-  const idPrincipal = excel?.contingencia.id ?? "demo-temporal";
   const destinosDe = (id: string) =>
     (excel && id === excel.contingencia.id) || (excelOriginal && id === excelOriginal.contingencia.id)
       ? (excel ?? excelOriginal)!.destinos
@@ -93,17 +92,7 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
     setContingencias((cs) =>
       cs.map((c) =>
         c.id === contingenciaId
-          ? {
-              ...c,
-              gastos: [
-                ...c.gastos,
-                {
-                  ...gasto,
-                  id: `nuevo-${Date.now()}`,
-                  historial: [entradaDemo("creado", [])],
-                },
-              ],
-            }
+          ? { ...c, gastos: [...c.gastos, { ...gasto, id: `nuevo-${Date.now()}`, historial: [entradaDemo("creado", [])] }] }
           : c,
       ),
     );
@@ -141,7 +130,7 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
       ),
     );
     setAviso(
-      `Demo: “${archivo.name}” quedó marcado como ${tipo === "documento" ? "factura" : "cotización"} adjunta solo en esta pestaña. El archivo no se sube a ninguna parte; en la versión final se guardaría junto al gasto.`,
+      `Demo: “${archivo.name}” quedó marcado como ${tipo === "documento" ? "factura" : "cotización"} adjunta solo en esta pestaña. El archivo no se sube a ninguna parte.`,
     );
   }
 
@@ -164,18 +153,9 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
     );
   }
 
-  const ficha = vista.nombre === "ficha" ? contingencias.find((c) => c.id === vista.id) : undefined;
-  const subActiva = vista.nombre === "lista" ? vista.subtipoId : ficha ? ficha.subtipoId : SUB_LLUVIAS.id;
-  const sub = SUBCATEGORIAS_DEMO.find((x) => x.id === subActiva) ?? SUB_LLUVIAS;
-  const deLaSub = contingencias.filter((c) => c.subtipoId === sub.id && !esEjemplo(c.id));
+  const evento = vista.nombre === "evento" ? contingencias.find((c) => c.id === vista.id) : undefined;
+  const principal = contingencias.find((c) => c.id === idPrincipal)!;
   const ejemplos = contingencias.filter((c) => esEjemplo(c.id));
-  const conEvento = contingencias.find((c) => c.evento?.id === EVENTO_DEMO.id);
-  const eventosDemo = [EVENTO_DEMO, ...OTROS_EVENTOS_DEMO].map((e) => ({
-    id: e.id,
-    nombre: e.nombre,
-    fecha: e.fecha,
-    ocupado: contingencias.some((c) => c.evento?.id === e.id),
-  }));
 
   return (
     <main className="min-h-screen w-full bg-[#f6f7f8] text-neutral-900">
@@ -184,11 +164,9 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
           <p>
             {excel ? (
               <>
-                <strong>Demo con la planilla real del temporal</strong> (leída de este computador,{" "}
-                {excel.correccionesAplicadas.length === 0
-                  ? "sin correcciones"
-                  : `con ${excel.correccionesAplicadas.length} ${excel.correccionesAplicadas.length === 1 ? "corrección" : "correcciones"} confirmada${excel.correccionesAplicadas.length === 1 ? "" : "s"}`}
-                ) y datos inventados. No usa la base de datos y nada se guarda.
+                <strong>Demo:</strong> gastos de la planilla real del temporal (leída de este computador, con{" "}
+                {excel.correccionesAplicadas.length} correcciones confirmadas). Filtraciones y fotos inventadas. No usa la
+                base de datos y nada se guarda.
               </>
             ) : (
               <>
@@ -200,274 +178,284 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
             <EnlaceVista href={BASE} activo={vista.nombre === "lista"}>
               Lista
             </EnlaceVista>
-            <EnlaceVista href={`${BASE}/evento`} activo={vista.nombre === "evento"}>
+            <EnlaceVista href={hrefEvento(idPrincipal)} activo={vista.nombre === "evento"}>
               Evento
-            </EnlaceVista>
-            <EnlaceVista href={`${BASE}/ficha/${idPrincipal}`} activo={vista.nombre === "ficha"}>
-              Ficha
-            </EnlaceVista>
-            <EnlaceVista href={`${BASE}/formulario`} activo={vista.nombre === "formulario"}>
-              Formulario
             </EnlaceVista>
           </nav>
         </div>
       </div>
 
       <div className="mx-auto grid w-full max-w-6xl gap-6 px-4 py-6 md:grid-cols-[210px_minmax(0,1fr)] md:py-8">
-        <MenuDemo activa={vista.nombre === "evento" ? null : sub.id} />
+        <div className={vista.nombre === "lista" ? undefined : "hidden md:block"}>
+          <MenuDemo />
+        </div>
         <div className="min-w-0">
-        {excel?.avisosCorrecciones.length ? (
-          <div role="alert" className="mb-6 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-            {excel.avisosCorrecciones.map((a, i) => (
-              <p key={i}>{a}</p>
-            ))}
-          </div>
-        ) : null}
-        {errorExcel ? (
-          <p role="alert" className="mb-6 rounded-xl border border-[#f2c3c8] bg-[#fdeced] px-4 py-3 text-sm text-[#a4131f]">
-            No se pudo leer la planilla del temporal: {errorExcel} Se muestran solo datos inventados.
-          </p>
-        ) : null}
-        {aviso ? (
-          <div
-            role="status"
-            className="mb-6 flex items-start justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
-          >
-            <p>{aviso}</p>
-            <button
-              type="button"
-              aria-label="Cerrar aviso"
-              className="flex size-11 shrink-0 items-center justify-center rounded-md text-lg hover:bg-emerald-100"
-              onClick={() => setAviso(null)}
+          {errorExcel ? (
+            <p role="alert" className="mb-6 rounded-xl border border-[#f2c3c8] bg-[#fdeced] px-4 py-3 text-sm text-[#a4131f]">
+              No se pudo leer la planilla del temporal: {errorExcel} Se muestran solo datos inventados.
+            </p>
+          ) : null}
+          {aviso ? (
+            <div
+              role="status"
+              className="mb-6 flex items-start justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
             >
-              ×
-            </button>
-          </div>
-        ) : null}
+              <p>{aviso}</p>
+              <button
+                type="button"
+                aria-label="Cerrar aviso"
+                className="flex size-11 shrink-0 items-center justify-center rounded-md text-lg hover:bg-emerald-100"
+                onClick={() => setAviso(null)}
+              >
+                ×
+              </button>
+            </div>
+          ) : null}
 
-        {vista.nombre === "lista" && creando ? (
-          <div className="mb-6">
-            <FormularioContingencia
-              subcategoria={sub.nombre}
-              subtipoId={sub.id}
-              nombresExistentes={deLaSub.map((c) => c.nombre)}
-              eventos={eventosDemo}
-              onCancelar={() => setCreando(false)}
-              onCrear={async (input) => {
-                const evento = [EVENTO_DEMO, ...OTROS_EVENTOS_DEMO].find((e) => e.id === input.eventoId);
-                setContingencias((cs) => [
-                  ...cs,
-                  {
-                    id: `demo-nueva-${Date.now()}`,
-                    nombre: input.nombre,
-                    subtipoId: sub.id,
-                    subcategoria: sub.nombre,
-                    evento: evento ? { ...evento, href: evento.id === EVENTO_DEMO.id ? EVENTO_DEMO.href : null } : null,
-                    fechaInicio: input.fechaInicio,
-                    fechaFin: input.fechaFin,
-                    descripcion: input.descripcion,
-                    aprendizajes: "",
-                    gastos: [],
-                  },
-                ]);
-                setCreando(false);
-                setAviso(`Demo: se creó “${input.nombre}” solo en esta pestaña. Al recargar desaparece.`);
-              }}
-            />
-          </div>
-        ) : null}
-
-        {vista.nombre === "lista" ? (
-          <ContingenciasListado
-            subcategoria={sub.nombre}
-            contingencias={deLaSub}
-            hrefFicha={(id) => `${BASE}/ficha/${id}`}
-            accion={
-              creando ? null : (
-                <button
-                  type="button"
-                  className="min-h-[48px] w-full rounded-md bg-[#c8102e] px-4 text-sm font-medium text-white hover:bg-[#a4131f] sm:w-auto"
-                  onClick={() => setCreando(true)}
-                >
-                  + Nueva contingencia
-                </button>
-              )
-            }
-          />
-        ) : null}
-
-        {vista.nombre === "lista" && ejemplos.length > 0 ? <EjemplosDemo ejemplos={ejemplos} /> : null}
-
-        {vista.nombre === "ficha" && ficha && esEjemplo(ficha.id) ? (
-          <p role="note" className="mb-6 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-            <strong>Ejemplo de la demo:</strong> no es una contingencia real. Sirve para ver cómo funciona la ficha.
-          </p>
-        ) : null}
-
-        {vista.nombre === "evento" ? (
-          <EventoDemo hrefGastos={conEvento ? `${BASE}/ficha/${conEvento.id}` : null} />
-        ) : null}
-
-        {vista.nombre === "ficha" && ficha ? (
-          <FichaContingencia
-            contingencia={ficha}
-            destinos={destinosDe(ficha.id)}
-            hrefLista={hrefSub(ficha.subtipoId)}
-            puedeEditar
-            textoGuardar="Guardar (demo)"
-            onGuardarGasto={(g) => agregarGasto(ficha.id, g)}
-            onAdjuntar={(gastoId, tipo, archivo) => adjuntar(ficha.id, gastoId, tipo, archivo)}
-            onCambiarPagador={(gastoId, pagador) => cambiarPagador(ficha.id, gastoId, pagador)}
-          />
-        ) : null}
-
-        {vista.nombre === "ficha" && !ficha ? (
-          <p className="text-sm">Esa contingencia no existe en la demo.</p>
-        ) : null}
-
-        {vista.nombre === "formulario" ? (
-          <div className="mx-auto flex max-w-3xl flex-col gap-4">
-            <Link href={BASE} className="inline-flex min-h-[44px] w-fit items-center text-sm font-medium text-muted-foreground hover:text-zinc-900">
-              ← Contingencias · Lluvias
-            </Link>
-            <FormularioGasto
-              destinos={destinosDe(idPrincipal)}
-              textoGuardar="Guardar (demo)"
-              onGuardar={(g) =>
+          {vista.nombre === "lista" ? (
+            <ListaLluvias
+              principal={principal}
+              ejemplos={ejemplos}
+              onNuevo={() =>
                 setAviso(
-                  `Demo: el gasto “${g.empresa}” (${formatMontoClp(g.valorNeto)} neto, repartido en ${g.repartos.length} destino${g.repartos.length === 1 ? "" : "s"}) está correcto, pero no se guarda nada.`,
+                  "En la demo no se crean eventos. En la versión final, el nombre del evento nuevo se arma solo: “Lluvias · Mes Año”.",
                 )
               }
             />
-          </div>
-        ) : null}
+          ) : null}
+
+          {vista.nombre === "evento" && !evento ? <p className="text-sm">Ese evento no existe en la demo.</p> : null}
+
+          {vista.nombre === "evento" && evento ? (
+            <div className="flex flex-col gap-6">
+              {esEjemplo(evento.id) ? (
+                <p role="note" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                  <strong>Ejemplo de la demo:</strong> no es un evento real. Sirve para ver las alertas y la ficha de gastos.
+                </p>
+              ) : null}
+              <Encabezado evento={evento} pestana={vista.pestana} />
+
+              {vista.pestana === "filtraciones" ? (
+                <EventoFiltracionConsolidado
+                  emergencias={FILTRACIONES_DEMO}
+                  recintos={RECINTOS_DEMO}
+                  proveedores={[]}
+                  categoriaId={CATEGORIA_DEMO}
+                  subtipoId={SUBTIPO_DEMO}
+                  eventoId={EVENTO_ID_DEMO}
+                  eventoNombre={evento.nombre}
+                  puedeEditar={false}
+                  sinEncabezado
+                />
+              ) : null}
+
+              {vista.pestana === "gastos" ? (
+                <FichaContingencia
+                  contingencia={evento}
+                  destinos={destinosDe(evento.id)}
+                  hrefLista={BASE}
+                  puedeEditar
+                  enPestana
+                  textoGuardar="Guardar (demo)"
+                  onGuardarGasto={(g) => agregarGasto(evento.id, g)}
+                  onAdjuntar={(gastoId, tipo, archivo) => adjuntar(evento.id, gastoId, tipo, archivo)}
+                  onCambiarPagador={(gastoId, pagador) => cambiarPagador(evento.id, gastoId, pagador)}
+                />
+              ) : null}
+
+              {vista.pestana === "informe" ? <PestanaInforme evento={evento} /> : null}
+            </div>
+          ) : null}
         </div>
       </div>
     </main>
   );
 }
 
-/** Sección aparte con la planilla sin corregir y los datos inventados: no son contingencias reales. */
-function EjemplosDemo({ ejemplos }: { ejemplos: Contingencia[] }) {
+function Encabezado({ evento, pestana }: { evento: Contingencia; pestana: PestanaEvento }) {
+  const rango = rangoFechasGastos(evento.gastos);
   return (
-    <section aria-labelledby="ejemplos-titulo" className="mt-10 rounded-xl border-2 border-dashed border-zinc-300 p-4">
-      <h2 id="ejemplos-titulo" className="text-base font-semibold">
-        Ejemplos de la demo
-      </h2>
-      <p className="text-sm text-muted-foreground">
-        No son contingencias reales y no estarán en la versión final. Sirven para mostrar las alertas con la planilla
-        sin corregir y cómo se ve una ficha con datos inventados.
-      </p>
-      <ul className="mt-3 grid gap-2 md:grid-cols-2">
-        {ejemplos.map((c) => (
-          <li key={c.id}>
-            <Link
-              href={`${BASE}/ficha/${c.id}`}
-              className="flex min-h-[44px] flex-col rounded-lg border border-zinc-200 bg-white px-3 py-2 hover:border-zinc-400"
-            >
-              <span className="text-sm font-medium">{c.nombre}</span>
-              <span className="text-xs text-muted-foreground">
-                Ejemplo · {c.subcategoria} · {c.gastos.length} gasto{c.gastos.length === 1 ? "" : "s"}
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <EventoPestanas
+      categoria="Contingencias"
+      subcategoria={SUB_LLUVIAS.nombre}
+      hrefSubcategoria={BASE}
+      nombre={evento.nombre}
+      fechaEvento={FECHA_EVENTO}
+      primerGasto={rango?.desde ?? null}
+      ultimoGasto={rango?.hasta ?? null}
+      activa={pestana}
+      hrefs={{
+        filtraciones: hrefEvento(evento.id),
+        gastos: hrefEvento(evento.id, "gastos"),
+        informe: hrefEvento(evento.id, "informe"),
+      }}
+      contadores={{ filtraciones: FILTRACIONES_DEMO.length, gastos: evento.gastos.length }}
+      acciones={
+        <>
+          <span className={cn(claseAccionEvento, "cursor-default text-muted-foreground")} title="En la demo no se abre">
+            Dashboard general
+          </span>
+          <span className={cn(claseAccionEvento, "cursor-default text-muted-foreground")} title="En la demo no se abre">
+            Materiales comprados
+          </span>
+        </>
+      }
+    />
   );
 }
 
-/** Maqueta del menú lateral: Contingencias es una categoría más, con sus subcategorías. */
-function MenuDemo({ activa }: { activa: string | null }) {
+/** Informe único: lo de hoy (recintos y fotos de antes y después) más la sección de gastos. */
+function PestanaInforme({ evento }: { evento: Contingencia }) {
+  const datos = datosInforme(evento, { detallePersonal: false });
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+        <p>
+          <strong>Un solo informe</strong> con los recintos, las fotos de antes y después y los gastos. Así lo vería el
+          liquidador.
+        </p>
+        <p className="mt-1">
+          El link que ya tiene el liquidador no cambia: sigue mostrando la versión que se publicó. Los gastos aparecen
+          cuando se publique una versión nueva. Recintos y fotos de esta vista son los del demo del informe (inventados).
+        </p>
+      </div>
+      <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
+        <Suspense>
+          <InformeSeguroRuta
+            modoInicial="liquidador"
+            controles={false}
+            fuente={vistaInforme.fuente}
+            inicial={vistaInforme.borrador}
+            urls={previewsDemo}
+          />
+        </Suspense>
+      </div>
+      <div className="rounded-xl border border-zinc-200 bg-white p-4 md:p-6">
+        <SeccionGastosInforme datos={datos} />
+      </div>
+      <div className="flex flex-col gap-2">
+        <p className="text-sm font-medium">Descargar solo los gastos</p>
+        <BotonesInforme contingencia={evento} />
+      </div>
+    </div>
+  );
+}
+
+function ListaLluvias({
+  principal,
+  ejemplos,
+  onNuevo,
+}: {
+  principal: Contingencia;
+  ejemplos: Contingencia[];
+  onNuevo: () => void;
+}) {
+  const r = resumenContingencia(principal.gastos);
+  return (
+    <div className="flex flex-col gap-5">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-xs text-muted-foreground">Contingencias</p>
+          <h1 className="text-xl font-semibold md:text-2xl">Lluvias</h1>
+          <p className="max-w-xl text-sm text-muted-foreground">
+            Cada evento reúne sus filtraciones, sus gastos y su informe. Lo normal es un evento por mes.
+          </p>
+        </div>
+        <button
+          type="button"
+          className="min-h-[48px] w-full rounded-md bg-[#c8102e] px-4 text-sm font-medium text-white hover:bg-[#a4131f] sm:w-auto"
+          onClick={onNuevo}
+        >
+          + Nuevo evento
+        </button>
+      </header>
+      <ul className="grid gap-3 md:grid-cols-2">
+        <li>
+          <Link
+            href={hrefEvento(principal.id)}
+            className="flex h-full flex-col gap-3 rounded-xl border border-zinc-200 bg-white p-4 transition hover:border-zinc-400"
+          >
+            <div>
+              <p className="text-base font-semibold">{principal.nombre}</p>
+              <p className="text-xs text-muted-foreground">Evento del {formatFechaCl(FECHA_EVENTO)}</p>
+            </div>
+            <div className="mt-auto grid grid-cols-2 gap-2">
+              <div>
+                <p className="text-2xl font-semibold tabular-nums">{FILTRACIONES_DEMO.length}</p>
+                <p className="text-xs text-muted-foreground">filtraciones</p>
+              </div>
+              <div>
+                <p className="text-2xl font-semibold tabular-nums">{formatMontoClp(r.neto)}</p>
+                <p className="text-xs text-muted-foreground">gastos neto · {r.n} gastos</p>
+              </div>
+            </div>
+          </Link>
+        </li>
+      </ul>
+
+      {ejemplos.length > 0 ? (
+        <section aria-labelledby="ejemplos-titulo" className="mt-6 rounded-xl border-2 border-dashed border-zinc-300 p-4">
+          <h2 id="ejemplos-titulo" className="text-base font-semibold">
+            Ejemplos de la demo
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            No son eventos reales y no estarán en la versión final. Sirven para ver las alertas con la planilla sin
+            corregir y una ficha de gastos con datos inventados.
+          </p>
+          <ul className="mt-3 grid gap-2 md:grid-cols-2">
+            {ejemplos.map((c) => (
+              <li key={c.id}>
+                <Link
+                  href={hrefEvento(c.id, "gastos")}
+                  className="flex min-h-[44px] flex-col rounded-lg border border-zinc-200 bg-white px-3 py-2 hover:border-zinc-400"
+                >
+                  <span className="text-sm font-medium">{c.nombre}</span>
+                  <span className="text-xs text-muted-foreground">
+                    Ejemplo · {c.gastos.length} gasto{c.gastos.length === 1 ? "" : "s"}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
+/** Maqueta del menú lateral después del cambio. */
+function MenuDemo() {
   return (
     <aside aria-label="Menú (maqueta)" className="rounded-xl border border-zinc-200 bg-white p-3 text-sm md:self-start">
       <p className="px-2 pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Menú (maqueta)</p>
-      <p className="px-2 py-1.5 text-muted-foreground">Techumbres y canales</p>
+      <p className="px-2 py-1.5 font-semibold text-muted-foreground">Techumbres y canales</p>
+      <p className="py-1.5 pl-6 pr-2 text-muted-foreground">Revisiones y mantenciones periódicas</p>
       <p className="px-2 py-1.5 text-muted-foreground">Imagen</p>
       <p className="mt-1 flex items-center gap-2 px-2 py-1.5 font-semibold">
         <span aria-hidden className="size-2.5 rounded-full bg-[#C7707D]" />
         Contingencias
       </p>
-      <ul className="flex flex-col gap-0.5 pl-4">
-        {SUBCATEGORIAS_DEMO.map((s) => (
-          <li key={s.id}>
-            <Link
-              href={hrefSub(s.id)}
-              aria-current={activa === s.id ? "page" : undefined}
-              className={cn(
-                "flex min-h-[44px] items-center rounded-md px-2",
-                activa === s.id ? "bg-zinc-100 font-medium" : "hover:bg-zinc-50",
-              )}
-            >
-              {s.nombre}
-              {s.id !== SUB_LLUVIAS.id ? <span className="ml-1 text-xs text-muted-foreground">(ejemplo)</span> : null}
-            </Link>
-          </li>
-        ))}
+      <ul className="pl-4">
+        <li>
+          <Link href={BASE} className="flex min-h-[44px] items-center rounded-md bg-zinc-100 px-2 font-medium">
+            Lluvias
+          </Link>
+        </li>
       </ul>
       <p className="mt-2 px-2 text-xs text-muted-foreground">
-        De partida solo existe Lluvias. El Gerente General agrega otras (como Robos) con el lápiz del menú, y
-        funcionan igual.
+        &ldquo;Lluvias y temporales&rdquo; salió de Techumbres y canales y ahora es Contingencias › Lluvias, con todo
+        lo que tenía.
       </p>
     </aside>
   );
 }
 
-/** Maqueta de la cabecera del evento de Lluvias y temporales, con el enlace a sus gastos. */
-function EventoDemo({ hrefGastos }: { hrefGastos: string | null }) {
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-white p-4 md:flex-row md:items-start md:justify-between">
-        <div>
-          <p className="text-xs text-muted-foreground">Lluvias y temporales / Eventos</p>
-          <h1 className="mt-1 text-[26px] font-bold tracking-tight">{EVENTO_DEMO.nombre}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Filtración-proyectos del evento (maqueta)</p>
-        </div>
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
-          {["Dashboard general", "Ver consolidado", "Materiales comprados", "Informe para seguro"].map((t) => (
-            <span
-              key={t}
-              className="inline-flex h-11 items-center justify-center rounded-md border border-zinc-200 px-4 text-sm text-muted-foreground"
-            >
-              {t}
-            </span>
-          ))}
-          {hrefGastos ? (
-            <Link
-              href={hrefGastos}
-              className="inline-flex h-11 min-h-[44px] items-center justify-center rounded-md border-2 border-[#c8102e] bg-white px-4 text-sm font-medium text-[#c8102e] hover:bg-[#fdeced]"
-            >
-              Ver gastos de la contingencia
-            </Link>
-          ) : null}
-        </div>
-      </div>
-      <p className="text-sm text-muted-foreground">
-        Así se vería la cabecera del evento en Techumbres y canales › Lluvias y temporales: el botón nuevo
-        &ldquo;Ver gastos de la contingencia&rdquo; lleva a la ficha de gastos, y la ficha tiene &ldquo;Ver
-        evento&rdquo; para volver.
-      </p>
-    </div>
-  );
-}
-
-function EnlaceVista({
-  href,
-  activo,
-  children,
-}: {
-  href: string;
-  activo: boolean;
-  children: React.ReactNode;
-}) {
+function EnlaceVista({ href, activo, children }: { href: string; activo: boolean; children: React.ReactNode }) {
   return (
     <Link
       href={href}
       aria-current={activo ? "page" : undefined}
-      className={cn(
-        "inline-flex min-h-[44px] items-center rounded-md px-3 font-medium",
-        activo ? "bg-amber-200" : "hover:bg-amber-100",
-      )}
+      className={cn("inline-flex min-h-[44px] items-center rounded-md px-3 font-medium", activo ? "bg-amber-200" : "hover:bg-amber-100")}
     >
       {children}
     </Link>

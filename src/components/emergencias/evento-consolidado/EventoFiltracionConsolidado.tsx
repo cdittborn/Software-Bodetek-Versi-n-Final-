@@ -38,6 +38,8 @@ type EventoFiltracionConsolidadoProps = {
   puedeEditar: boolean;
   /** "Ver gastos de la contingencia" (si el evento tiene una enlazada). */
   hrefGastosContingencia?: string | null;
+  /** Dentro de la ficha con pestañas: el título y los botones los muestra la ficha. */
+  sinEncabezado?: boolean;
 };
 
 export function EventoFiltracionConsolidado({
@@ -50,6 +52,7 @@ export function EventoFiltracionConsolidado({
   eventoNombre,
   puedeEditar,
   hrefGastosContingencia = null,
+  sinEncabezado = false,
 }: EventoFiltracionConsolidadoProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -111,7 +114,7 @@ export function EventoFiltracionConsolidado({
   if (proyectos.length === 0) {
     return (
       <div className="flex flex-col gap-6">
-        <EventoFiltracionHeader
+        {sinEncabezado ? null : <EventoFiltracionHeader
           categoriaId={categoriaId}
           subtipoId={subtipoId}
           eventoId={eventoId}
@@ -121,7 +124,7 @@ export function EventoFiltracionConsolidado({
           ultimaActividad={null}
           puedeEditar={puedeEditar}
           onNueva={abrirCrear}
-        />
+        />}
         <div className="rounded-xl border border-dashed p-10 text-center">
           <p className="text-muted-foreground">
             Este evento aún no tiene filtración-proyectos.
@@ -153,7 +156,7 @@ export function EventoFiltracionConsolidado({
 
   return (
     <div className="flex flex-col gap-6">
-      <EventoFiltracionHeader
+      {sinEncabezado ? null : <EventoFiltracionHeader
         categoriaId={categoriaId}
         subtipoId={subtipoId}
         eventoId={eventoId}
@@ -163,7 +166,7 @@ export function EventoFiltracionConsolidado({
         ultimaActividad={ultimaActividad}
         puedeEditar={puedeEditar}
         onNueva={abrirCrear}
-      />
+      />}
 
       <EventoFiltracionBarraCompacta
         agregado={agregado}

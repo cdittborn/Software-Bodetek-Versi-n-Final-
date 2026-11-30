@@ -1,0 +1,113 @@
+import type { DatosInforme } from "@/lib/contingencias/informe";
+import { formatMontoClp } from "@/lib/trabajos";
+
+type Props = {
+  /** Armado con datosInforme(…, { detallePersonal: false }): Personal va en una sola fila, sin nombres ni sueldos. */
+  datos: DatosInforme;
+};
+
+const TH = "px-3 py-2 text-left font-medium";
+const TD = "px-3 py-2";
+const NUM = "px-3 py-2 text-right tabular-nums";
+
+/** Sección "Gastos" del informe para el liquidador. */
+export function SeccionGastosInforme({ datos }: Props) {
+  const { totales, resumen, bodegas, facturas } = datos;
+  const conPersonal = datos.gastos.some((g) => g.tipo === "personal" && g.filas.length > 0);
+  return (
+    <section aria-labelledby="informe-gastos-titulo" className="flex flex-col gap-5">
+      <div>
+        <h2 id="informe-gastos-titulo" className="text-xl font-semibold">
+          Gastos del evento
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          {totales.n} gastos. Montos en pesos. El personal de Bodetek va como costo total, sin nombres ni sueldos.
+        </p>
+      </div>
+
+      <dl className="grid grid-cols-3 gap-2 rounded-xl border border-zinc-200 bg-white p-4 text-center">
+        {[
+          ["Neto", totales.neto],
+          ["IVA", totales.iva],
+          ["Total", totales.total],
+        ].map(([t, v]) => (
+          <div key={t as string}>
+            <dt className="text-xs text-muted-foreground">{t}</dt>
+            <dd className="text-base font-semibold tabular-nums md:text-xl">{formatMontoClp(v as number)}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white">
+        <table className="w-full min-w-[480px] text-sm">
+          <caption className="px-3 pt-3 text-left text-sm font-semibold">Por tipo de gasto</caption>
+          <thead className="text-muted-foreground">
+            <tr>
+              <th className={TH}>Tipo</th>
+              <th className={`${TH} text-right`}>Gastos</th>
+              <th className={`${TH} text-right`}>Neto</th>
+              <th className={`${TH} text-right`}>IVA</th>
+              <th className={`${TH} text-right`}>Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {resumen.map((r) => (
+              <tr key={r.tipo} className="border-t border-zinc-100">
+                <td className={TD}>{r.tipo}</td>
+                <td className={NUM}>{r.n}</td>
+                <td className={NUM}>{formatMontoClp(r.neto)}</td>
+                <td className={NUM}>{formatMontoClp(r.iva)}</td>
+                <td className={NUM}>{formatMontoClp(r.total)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white">
+        <table className="w-full min-w-[420px] text-sm">
+          <caption className="px-3 pt-3 text-left text-sm font-semibold">Total por bodega (neto)</caption>
+          <thead className="text-muted-foreground">
+            <tr>
+              <th className={TH}>Bodega o espacio</th>
+              <th className={`${TH} text-right`}>Neto</th>
+            </tr>
+          </thead>
+          <tbody>
+            {bodegas.filas.map((f) => (
+              <tr key={f.destino} className="border-t border-zinc-100">
+                <td className={TD}>
+                  {f.destino}
+                  {f.sinRecinto ? <span className="ml-1 text-xs text-muted-foreground">(sin recinto)</span> : null}
+                </td>
+                <td className={NUM}>{formatMontoClp(f.total)}</td>
+              </tr>
+            ))}
+            {bodegas.sinRepartir > 0 ? (
+              <tr className="border-t border-zinc-100">
+                <td className={TD}>
+                  Sin repartir por bodega
+                  {conPersonal ? (
+                    <span className="block text-xs text-muted-foreground">Incluye el personal de Bodetek</span>
+                  ) : null}
+                </td>
+                <td className={NUM}>{formatMontoClp(bodegas.sinRepartir)}</td>
+              </tr>
+            ) : null}
+            <tr className="border-t-2 border-zinc-300 font-semibold">
+              <td className={TD}>Total</td>
+              <td className={NUM}>{formatMontoClp(bodegas.totalGeneral)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p className="text-sm">
+        <span className="font-medium">Facturas:</span> {facturas.adjuntas.length} adjuntas ·{" "}
+        <span className={facturas.pendientes.length ? "text-[#a4131f]" : undefined}>
+          {facturas.pendientes.length} pendientes
+        </span>
+      </p>
+    </section>
+  );
+}

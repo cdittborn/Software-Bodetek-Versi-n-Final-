@@ -43,6 +43,8 @@ type Props = {
   /** quienPaga (propuesta): si viene, se muestra el resumen y se puede elegir por gasto. */
   onCambiarPagador?: (gastoId: string, pagador: Pagador) => void;
   textoGuardar?: string;
+  /** Dentro de la pestaña "Gastos" del evento: sin título, período ni descargas (los muestra el evento). */
+  enPestana?: boolean;
 };
 
 /** Ficha de una contingencia: resumen, detalle por tipo, total por bodega y aprendizajes. */
@@ -56,6 +58,7 @@ export function FichaContingencia({
   onGuardarAprendizajes,
   onCambiarPagador,
   textoGuardar,
+  enPestana = false,
 }: Props) {
   const conQuienPaga = FUNCION_QUIEN_PAGA && !!onCambiarPagador;
   const [tipo, setTipo] = useState<TipoGasto>("contratista");
@@ -114,13 +117,18 @@ export function FichaContingencia({
   return (
     <div className="flex flex-col gap-8">
       <header className="flex flex-col gap-3">
-        <Link
-          href={hrefLista}
-          className="inline-flex min-h-[44px] w-fit items-center text-sm font-medium text-muted-foreground hover:text-zinc-900"
-        >
-          ← Contingencias · {contingencia.subcategoria}
-        </Link>
+        {enPestana ? null : (
+          <Link
+            href={hrefLista}
+            className="inline-flex min-h-[44px] w-fit items-center text-sm font-medium text-muted-foreground hover:text-zinc-900"
+          >
+            ← Contingencias · {contingencia.subcategoria}
+          </Link>
+        )}
         <div className="flex flex-wrap items-start justify-between gap-3">
+          {enPestana ? (
+            <h2 className="text-lg font-semibold">Gastos del evento</h2>
+          ) : (
           <div className="min-w-0">
             <span className="inline-flex rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-medium">
               Contingencias › {contingencia.subcategoria}
@@ -165,6 +173,7 @@ export function FichaContingencia({
               <p className="mt-2 max-w-2xl text-sm">{contingencia.descripcion}</p>
             ) : null}
           </div>
+          )}
           {puedeEditar && onGuardarGasto ? (
             <Button
               type="button"
@@ -181,7 +190,8 @@ export function FichaContingencia({
             </Button>
           ) : null}
         </div>
-        <BotonesInforme contingencia={contingencia} />
+        {/* Dentro de la ficha del evento, las descargas van en la pestaña Informe. */}
+        {enPestana ? null : <BotonesInforme contingencia={contingencia} />}
         <GastosSinFactura
           gastos={gastos}
           onAdjuntar={puedeEditar ? onAdjuntar : undefined}
