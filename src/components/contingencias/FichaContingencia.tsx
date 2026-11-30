@@ -18,6 +18,8 @@ import { ResumenQuienPaga } from "@/components/contingencias/ResumenQuienPaga";
 import { FUNCION_QUIEN_PAGA, type Pagador } from "@/lib/contingencias/quienPaga";
 import { alertasContingencia } from "@/lib/contingencias/alertas";
 import { TotalPorBodega } from "@/components/contingencias/TotalPorBodega";
+import { LecturaFacturaAdjunta, type LecturaAdjunta } from "@/components/contingencias/LecturaFacturaAdjunta";
+import { esPdf, leerFacturaDePdf } from "@/lib/contingencias/leerPdf";
 import {
   contarGastosConFaltantes,
   rangoFechasGastos,
@@ -68,6 +70,22 @@ export function FichaContingencia({
   const [borrador, setBorrador] = useState("");
   const [guardandoAprendizajes, setGuardandoAprendizajes] = useState(false);
   const [errorAprendizajes, setErrorAprendizajes] = useState<string | null>(null);
+  const [lecturaAdjunta, setLecturaAdjunta] = useState<LecturaAdjunta | null>(null);
+
+  /** Al adjuntar una factura en PDF, primero se leen sus datos (en el navegador) y se muestran. */
+  const adjuntarConLectura: OnAdjuntar | undefined =
+    puedeEditar && onAdjuntar
+      ? async (gastoId, tipoAdjunto, archivo) => {
+          const gasto = contingencia.gastos.find((x) => x.id === gastoId);
+          if (tipoAdjunto !== "documento" || !gasto) {
+            await onAdjuntar(gastoId, tipoAdjunto, archivo);
+            return;
+          }
+          const lectura = esPdf(archivo) ? await leerFacturaDePdf(archivo) : undefined;
+          await onAdjuntar(gastoId, tipoAdjunto, archivo, lectura);
+          setLecturaAdjunta({ gasto, archivo: archivo.name, lectura });
+        }
+      : undefined;
 
   async function guardarAprendizajes() {
     if (!onGuardarAprendizajes) return;
@@ -194,9 +212,12 @@ export function FichaContingencia({
         {enPestana ? null : <BotonesInforme contingencia={contingencia} />}
         <GastosSinFactura
           gastos={gastos}
-          onAdjuntar={puedeEditar ? onAdjuntar : undefined}
+          onAdjuntar={adjuntarConLectura}
           onVerGasto={verGasto}
         />
+        {lecturaAdjunta ? (
+          <LecturaFacturaAdjunta datos={lecturaAdjunta} onCerrar={() => setLecturaAdjunta(null)} />
+        ) : null}
       </header>
 
       {formAbierto && onGuardarGasto ? (
@@ -225,7 +246,7 @@ export function FichaContingencia({
         onCambiarPagador={conQuienPaga && puedeEditar ? onCambiarPagador : undefined}
         tipo={tipo}
         onCambiarTipo={setTipo}
-        onAdjuntar={puedeEditar ? onAdjuntar : undefined}
+        onAdjuntar={adjuntarConLectura}
       />
       <TotalPorBodega datos={porBodega} />
 

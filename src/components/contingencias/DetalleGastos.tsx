@@ -13,6 +13,7 @@ import {
   type TipoGasto,
 } from "@/lib/contingencias/gastos";
 import { alertasDeGasto, textoCuota, type Alerta } from "@/lib/contingencias/alertas";
+import type { DatosDocumento } from "@/lib/contingencias/leerDocumento";
 // quienPaga (propuesta)
 import { SelectorQuienPaga } from "@/components/contingencias/SelectorQuienPaga";
 import { HistorialGasto } from "@/components/contingencias/HistorialGasto";
@@ -23,7 +24,13 @@ import { cn } from "@/lib/utils";
 export type TipoAdjunto = "documento" | "cotizacion";
 
 /** Se llama al elegir un PDF para un gasto ya registrado (ej. la factura que llegó después). */
-export type OnAdjuntar = (gastoId: string, tipo: TipoAdjunto, archivo: File) => void | Promise<void>;
+/** `lectura`: datos leídos de la factura en PDF (null si no se pudo leer; undefined si no se intentó). */
+export type OnAdjuntar = (
+  gastoId: string,
+  tipo: TipoAdjunto,
+  archivo: File,
+  lectura?: DatosDocumento | null,
+) => void | Promise<void>;
 
 type Props = {
   gastos: GastoContingencia[];

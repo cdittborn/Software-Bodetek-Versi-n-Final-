@@ -23,6 +23,8 @@ import { entradaEdicion, type EntradaHistorial } from "@/lib/contingencias/histo
 import { TIPO_GASTO_LABEL, rangoFechasGastos, resumenContingencia, type Contingencia } from "@/lib/contingencias/gastos";
 import type { ContingenciaDesdeExcel } from "@/lib/contingencias/excelGastos";
 import { datosInforme } from "@/lib/contingencias/informe";
+import { aplicarLecturaFactura } from "@/lib/contingencias/lecturaFactura";
+import type { DatosDocumento } from "@/lib/contingencias/leerDocumento";
 import { borradorDemo, fuenteDemo, previewsDemo } from "@/lib/informe-seguro/demo-datos";
 import { armarVistaLiquidador } from "@/lib/informe-seguro/vista";
 import { formatFechaCl, formatMontoClp } from "@/lib/trabajos";
@@ -102,7 +104,13 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
     );
   }
 
-  function adjuntar(contingenciaId: string, gastoId: string, tipo: "documento" | "cotizacion", archivo: File) {
+  function adjuntar(
+    contingenciaId: string,
+    gastoId: string,
+    tipo: "documento" | "cotizacion",
+    archivo: File,
+    lectura?: DatosDocumento | null,
+  ) {
     setContingencias((cs) =>
       cs.map((c) =>
         c.id !== contingenciaId
@@ -113,7 +121,8 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
                 g.id !== gastoId
                   ? g
                   : {
-                      ...g,
+                      // Si se leyó la factura, completa la fecha y el N° que faltaban.
+                      ...(tipo === "documento" && lectura ? aplicarLecturaFactura(g, lectura).gasto : g),
                       ...(tipo === "documento" ? { tieneDocumentoAdjunto: true } : { tieneCotizacionAdjunta: true }),
                       historial: [
                         ...(g.historial ?? []),
@@ -262,7 +271,7 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
                   enPestana
                   textoGuardar="Guardar (demo)"
                   onGuardarGasto={(g) => agregarGasto(evento.id, g)}
-                  onAdjuntar={(gastoId, tipo, archivo) => adjuntar(evento.id, gastoId, tipo, archivo)}
+                  onAdjuntar={(gastoId, tipo, archivo, lectura) => adjuntar(evento.id, gastoId, tipo, archivo, lectura)}
                   onCambiarPagador={(gastoId, pagador) => cambiarPagador(evento.id, gastoId, pagador)}
                 />
               ) : null}

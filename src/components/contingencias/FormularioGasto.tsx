@@ -18,6 +18,7 @@ import {
   type TipoGasto,
 } from "@/lib/contingencias/gastos";
 import { lecturaUtil, leerCotizacion, leerFactura } from "@/lib/contingencias/leerDocumento";
+import { esPdf, textoDelPdf } from "@/lib/contingencias/leerPdf";
 import { alertasContingencia, empresaParecida, normalizarEmpresa } from "@/lib/contingencias/alertas";
 // quienPaga (propuesta)
 import { SelectorQuienPaga } from "@/components/contingencias/SelectorQuienPaga";
@@ -73,19 +74,6 @@ function claveDe(d: Pick<OpcionDestino, "recintoId" | "destino">): string {
   return d.recintoId ?? `texto:${d.destino}`;
 }
 
-function esPdf(file: File): boolean {
-  return file.type === "application/pdf" || /\.pdf$/i.test(file.name);
-}
-
-async function textoDelPdf(file: File): Promise<string[]> {
-  try {
-    const { lineasDePdf } = await import("@/lib/contingencias/textoPdf");
-    return await lineasDePdf(file);
-  } catch {
-    // PDF protegido, dañado o sin texto: se trata como no legible.
-    return [];
-  }
-}
 
 /** Formulario "Registrar gasto" con lectura del PDF y reparto por bodega (montos netos). */
 const ID_BORRADOR = "__gasto-nuevo";

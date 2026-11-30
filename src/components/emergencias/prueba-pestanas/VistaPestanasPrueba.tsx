@@ -5,7 +5,7 @@
  */
 import { Suspense } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { FichaContingencia } from "@/components/contingencias/FichaContingencia";
+import { GastosPrueba } from "@/components/emergencias/prueba-pestanas/GastosPrueba";
 import { EventoPestanas, claseAccionEvento, type PestanaEvento } from "@/components/emergencias/EventoPestanas";
 import { EventoFiltracionConsolidado } from "@/components/emergencias/evento-consolidado/EventoFiltracionConsolidado";
 import { InformeSeguroRuta } from "@/components/informe-seguro/InformeSeguroRuta";
@@ -145,12 +145,10 @@ export async function VistaPestanasPrueba({
 
       {pestana === "gastos" ? (
         gastos ? (
-          <FichaContingencia
+          <GastosPrueba
             contingencia={gastos}
             destinos={planilla.excel!.destinos}
-            hrefLista={subtipoHref(categoriaId, subtipoId)}
-            puedeEditar={false}
-            enPestana
+            hrefLista={hrefLista ?? subtipoHref(categoriaId, subtipoId)}
           />
         ) : (
           <Aviso>

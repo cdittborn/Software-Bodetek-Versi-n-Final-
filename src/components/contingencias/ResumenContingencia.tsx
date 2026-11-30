@@ -34,7 +34,7 @@ export function ResumenContingencia({ resumen, conFaltantes, onVerTipo }: Props)
         <Tarjeta
           titulo="Total con IVA"
           valor={formatMontoClp(resumen.total)}
-          hint="lo efectivamente pagado"
+          hint="monto facturado"
         />
         <Tarjeta
           titulo="Por completar"
