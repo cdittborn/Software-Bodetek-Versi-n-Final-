@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { MenuDemo } from "@/app/dev/contingencias/MenuDemo";
-import type { PestanaEvento } from "@/components/emergencias/EventoPestanas";
+import type { SeccionEvento } from "@/components/emergencias/EventoPestanas";
 import { VistaPestanasPrueba } from "@/components/emergencias/prueba-pestanas/VistaPestanasPrueba";
 import { resumenContingencia } from "@/lib/contingencias/gastos";
 import { EVENTO_PLANILLA_ID, leerPlanillaLocal } from "@/lib/contingencias/planillaLocal";
@@ -21,7 +21,7 @@ const BASE = "/dev/contingencias/real";
 /** Nombre que tendría el evento con el SQL (hoy: "Temporal 16 ago 2026"). */
 const NOMBRE_NUEVO: Record<string, string> = { [EVENTO_PLANILLA_ID]: "Lluvias · Agosto 2026" };
 
-const hrefEvento = (id: string, p: PestanaEvento = "filtraciones") =>
+const hrefEvento = (id: string, p: SeccionEvento = "filtraciones") =>
   p === "filtraciones" ? `${BASE}/e/${id}` : `${BASE}/e/${id}/${p}`;
 
 /**
@@ -33,19 +33,25 @@ const hrefEvento = (id: string, p: PestanaEvento = "filtraciones") =>
  *   /dev/contingencias/real/e/[id]          → pestaña Filtraciones (tabla real)
  *   /dev/contingencias/real/e/[id]/gastos   → pestaña Gastos (planilla corregida)
  *   /dev/contingencias/real/e/[id]/informe  → pestaña Informe (borrador real + gastos)
+ *   /dev/contingencias/real/e/[id]/dashboard   → Dashboard general (dentro de la misma ficha)
+ *   /dev/contingencias/real/e/[id]/materiales  → Materiales comprados (dentro de la misma ficha)
  */
 export default async function DemoDatosRealesPage({ params }: PageProps) {
   if (process.env.NODE_ENV === "production") notFound();
   const { vista = [] } = await params;
 
-  let pestana: PestanaEvento | null = null;
+  let pestana: SeccionEvento | null = null;
   let eventoId: string | null = null;
   if (vista.length === 0) {
     // lista
   } else if (vista[0] === "e" && vista.length === 2) {
     eventoId = vista[1]!;
     pestana = "filtraciones";
-  } else if (vista[0] === "e" && vista.length === 3 && (vista[2] === "gastos" || vista[2] === "informe")) {
+  } else if (
+    vista[0] === "e" &&
+    vista.length === 3 &&
+    (vista[2] === "gastos" || vista[2] === "informe" || vista[2] === "dashboard" || vista[2] === "materiales")
+  ) {
     eventoId = vista[1]!;
     pestana = vista[2];
   } else {
@@ -59,7 +65,7 @@ export default async function DemoDatosRealesPage({ params }: PageProps) {
   );
 }
 
-async function Contenido({ eventoId, pestana }: { eventoId: string | null; pestana: PestanaEvento | null }) {
+async function Contenido({ eventoId, pestana }: { eventoId: string | null; pestana: SeccionEvento | null }) {
   const user = await getAuthUser();
   if (!user) {
     return (
@@ -215,8 +221,8 @@ function Marco({ children, enEvento, eventoId }: { children: React.ReactNode; en
         <div className="min-w-0">
           {enEvento ? (
             <p className="mb-4 rounded-xl border border-zinc-200 bg-white px-4 py-2 text-xs text-muted-foreground">
-              Ojo: los enlaces de la tabla, &ldquo;Dashboard general&rdquo; y &ldquo;Materiales comprados&rdquo; abren las
-              páginas reales de hoy, donde sí se puede editar.
+              Ojo: al abrir una filtración desde la tabla o el dashboard entras a su página real de hoy, donde sí se
+              puede editar.
             </p>
           ) : null}
           {children}

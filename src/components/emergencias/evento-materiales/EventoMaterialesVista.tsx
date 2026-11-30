@@ -37,6 +37,8 @@ type EventoMaterialesVistaProps = {
   proyectos: ProyectoOpcionMaterial[];
   puedeEditar: boolean;
   tablasPendientes: boolean;
+  /** Dentro de la ficha con pestañas: el título y los botones los muestra la ficha. */
+  sinEncabezado?: boolean;
 };
 
 export function EventoMaterialesVista({
@@ -48,6 +50,7 @@ export function EventoMaterialesVista({
   proyectos,
   puedeEditar,
   tablasPendientes,
+  sinEncabezado = false,
 }: EventoMaterialesVistaProps) {
   const router = useRouter();
   const [formAbierto, setFormAbierto] = useState(false);
@@ -68,12 +71,14 @@ export function EventoMaterialesVista({
 
   return (
     <div className="flex flex-col gap-6">
-      <EventoMaterialesHeader
-        categoriaId={categoriaId}
-        subtipoId={subtipoId}
-        eventoId={eventoId}
-        eventoNombre={eventoNombre}
-      />
+      {sinEncabezado ? null : (
+        <EventoMaterialesHeader
+          categoriaId={categoriaId}
+          subtipoId={subtipoId}
+          eventoId={eventoId}
+          eventoNombre={eventoNombre}
+        />
+      )}
 
       {tablasPendientes ? (
         <p className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">

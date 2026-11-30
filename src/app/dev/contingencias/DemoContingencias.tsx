@@ -5,7 +5,12 @@ import Link from "next/link";
 import { BotonesInforme } from "@/components/contingencias/BotonesInforme";
 import { FichaContingencia } from "@/components/contingencias/FichaContingencia";
 import type { GastoNuevo } from "@/components/contingencias/FormularioGasto";
-import { EventoPestanas, claseAccionEvento, type PestanaEvento } from "@/components/emergencias/EventoPestanas";
+import { EventoPestanas, type SeccionEvento } from "@/components/emergencias/EventoPestanas";
+import { EventoDashboardAvance } from "@/components/emergencias/evento-dashboard/EventoDashboardAvance";
+import { EventoMaterialesVista } from "@/components/emergencias/evento-materiales/EventoMaterialesVista";
+import { opcionesProyectoMaterial } from "@/lib/filtracion/cargarComprasEvento";
+import { enriquecerProyectos } from "@/lib/filtracion/completitud";
+import { ordenarProyectos } from "@/lib/filtracion/filtrosEvento";
 import { EventoFiltracionConsolidado } from "@/components/emergencias/evento-consolidado/EventoFiltracionConsolidado";
 import { InformeSeguroRuta } from "@/components/informe-seguro/InformeSeguroRuta";
 import { SeccionGastosInforme } from "@/components/informe-seguro/SeccionGastosInforme";
@@ -36,14 +41,14 @@ import { armarVistaLiquidador } from "@/lib/informe-seguro/vista";
 import { formatFechaCl, formatMontoClp } from "@/lib/trabajos";
 import { cn } from "@/lib/utils";
 
-export type VistaDemo = { nombre: "lista" } | { nombre: "evento"; id: string; pestana: PestanaEvento };
+export type VistaDemo = { nombre: "lista" } | { nombre: "evento"; id: string; pestana: SeccionEvento };
 
 const BASE = "/dev/contingencias";
 /** Nombre del evento después de la migración (hoy se llama "Temporal 16 ago 2026"). */
 const NOMBRE_EVENTO = "Lluvias · Agosto 2026";
 const FECHA_EVENTO = "2026-08-16";
 
-const hrefEvento = (id: string, p: PestanaEvento = "filtraciones") =>
+const hrefEvento = (id: string, p: SeccionEvento = "filtraciones") =>
   p === "filtraciones" ? `${BASE}/e/${id}` : `${BASE}/e/${id}/${p}`;
 
 type Props = {
@@ -307,6 +312,35 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
               {vista.pestana === "informe" ? (
                 <PestanaInforme evento={evento} cotizaciones={cotizaciones[evento.id] ?? []} />
               ) : null}
+
+              {vista.pestana === "dashboard" ? (
+                <EventoDashboardAvance
+                  emergencias={FILTRACIONES_DEMO}
+                  recintos={RECINTOS_DEMO}
+                  proveedores={[]}
+                  categoriaId={CATEGORIA_DEMO}
+                  subtipoId={SUBTIPO_DEMO}
+                  eventoId={EVENTO_ID_DEMO}
+                  eventoNombre={evento.nombre}
+                  puedeEditar={false}
+                  materiales={{ total: 0, n: 0, items: [] }}
+                  sinEncabezado
+                />
+              ) : null}
+
+              {vista.pestana === "materiales" ? (
+                <EventoMaterialesVista
+                  categoriaId={CATEGORIA_DEMO}
+                  subtipoId={SUBTIPO_DEMO}
+                  eventoId={EVENTO_ID_DEMO}
+                  eventoNombre={evento.nombre}
+                  compras={[]}
+                  proyectos={opcionesProyectoMaterial(ordenarProyectos(enriquecerProyectos(FILTRACIONES_DEMO)))}
+                  puedeEditar={false}
+                  tablasPendientes={false}
+                  sinEncabezado
+                />
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -315,7 +349,7 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
   );
 }
 
-function Encabezado({ evento, pestana }: { evento: Contingencia; pestana: PestanaEvento }) {
+function Encabezado({ evento, pestana }: { evento: Contingencia; pestana: SeccionEvento }) {
   const rango = rangoFechasGastos(evento.gastos);
   return (
     <EventoPestanas
@@ -333,16 +367,7 @@ function Encabezado({ evento, pestana }: { evento: Contingencia; pestana: Pestan
         informe: hrefEvento(evento.id, "informe"),
       }}
       contadores={{ filtraciones: FILTRACIONES_DEMO.length, gastos: evento.gastos.length }}
-      acciones={
-        <>
-          <span className={cn(claseAccionEvento, "cursor-default text-muted-foreground")} title="En la demo no se abre">
-            Dashboard general
-          </span>
-          <span className={cn(claseAccionEvento, "cursor-default text-muted-foreground")} title="En la demo no se abre">
-            Materiales comprados
-          </span>
-        </>
-      }
+      hrefsExtra={{ dashboard: hrefEvento(evento.id, "dashboard"), materiales: hrefEvento(evento.id, "materiales") }}
     />
   );
 }

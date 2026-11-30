@@ -4,6 +4,14 @@ import { formatFechaCl } from "@/lib/trabajos";
 import { cn } from "@/lib/utils";
 
 export type PestanaEvento = "filtraciones" | "gastos" | "informe";
+/** Secciones que se abren con los botones del encabezado (dentro de la misma ficha). */
+export type SeccionExtraEvento = "dashboard" | "materiales";
+export type SeccionEvento = PestanaEvento | SeccionExtraEvento;
+
+const ETIQUETA_EXTRA: Record<SeccionExtraEvento, string> = {
+  dashboard: "Dashboard general",
+  materiales: "Materiales comprados",
+};
 
 const ETIQUETA: Record<PestanaEvento, string> = {
   filtraciones: "Filtraciones",
@@ -21,8 +29,10 @@ type Props = {
   fechaEvento: string;
   primerGasto: string | null;
   ultimoGasto: string | null;
-  activa: PestanaEvento;
+  activa: SeccionEvento;
   hrefs: Record<PestanaEvento, string>;
+  /** Botones "Dashboard general" y "Materiales comprados" que abren su sección en esta misma ficha. */
+  hrefsExtra?: Record<SeccionExtraEvento, string>;
   /** Contadores junto a cada pestaña (ej. 24 filtraciones, 68 gastos). */
   contadores?: Partial<Record<PestanaEvento, number>>;
   /** Botones extra del encabezado (Dashboard general, Materiales comprados). */
@@ -40,6 +50,7 @@ export function EventoPestanas({
   ultimoGasto,
   activa,
   hrefs,
+  hrefsExtra,
   contadores = {},
   acciones,
 }: Props) {
@@ -68,7 +79,26 @@ export function EventoPestanas({
             ) : null}
           </p>
         </div>
-        {acciones ? <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">{acciones}</div> : null}
+        {acciones || hrefsExtra ? (
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
+            {hrefsExtra
+              ? (Object.keys(ETIQUETA_EXTRA) as SeccionExtraEvento[]).map((s) => (
+                  <Link
+                    key={s}
+                    href={hrefsExtra[s]}
+                    aria-current={activa === s ? "page" : undefined}
+                    className={cn(
+                      claseAccionEvento,
+                      activa === s && "border-zinc-900 bg-zinc-900 text-white hover:bg-zinc-800 hover:text-white",
+                    )}
+                  >
+                    {ETIQUETA_EXTRA[s]}
+                  </Link>
+                ))
+              : null}
+            {acciones}
+          </div>
+        ) : null}
       </div>
       <nav aria-label="Secciones del evento" className="-mx-4 overflow-x-auto px-4">
         <ul className="flex min-w-max gap-1 border-b border-zinc-200">

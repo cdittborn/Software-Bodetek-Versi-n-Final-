@@ -34,6 +34,8 @@ type EventoDashboardAvanceProps = {
   eventoNombre: string;
   puedeEditar: boolean;
   materiales: TotalMaterialesEvento;
+  /** Dentro de la ficha con pestañas: el título y los botones los muestra la ficha. */
+  sinEncabezado?: boolean;
 };
 
 export function EventoDashboardAvance({
@@ -46,6 +48,7 @@ export function EventoDashboardAvance({
   eventoNombre,
   puedeEditar,
   materiales,
+  sinEncabezado = false,
 }: EventoDashboardAvanceProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -103,7 +106,7 @@ export function EventoDashboardAvance({
   if (proyectos.length === 0) {
     return (
       <div className="flex flex-col gap-6">
-        <EventoDashboardHeader
+        {sinEncabezado ? null : <EventoDashboardHeader
           categoriaId={categoriaId}
           subtipoId={subtipoId}
           eventoId={eventoId}
@@ -111,7 +114,7 @@ export function EventoDashboardAvance({
           emergencias={emergencias}
           puedeEditar={puedeEditar}
           onNueva={abrirCrear}
-        />
+        />}
         <div className="rounded-xl border border-dashed p-10 text-center">
           <p className="text-muted-foreground">
             Este evento aún no tiene filtración-proyectos.
@@ -133,7 +136,7 @@ export function EventoDashboardAvance({
 
   return (
     <div className="flex flex-col gap-8">
-      <EventoDashboardHeader
+      {sinEncabezado ? null : <EventoDashboardHeader
         categoriaId={categoriaId}
         subtipoId={subtipoId}
         eventoId={eventoId}
@@ -141,7 +144,7 @@ export function EventoDashboardAvance({
         emergencias={emergencias}
         puedeEditar={puedeEditar}
         onNueva={abrirCrear}
-      />
+      />}
 
       <AlertaFaltantesInforme
         faltantes={faltantesInforme}

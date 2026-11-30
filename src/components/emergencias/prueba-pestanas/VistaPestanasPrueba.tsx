@@ -6,7 +6,12 @@
 import { Suspense } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { GastosPrueba } from "@/components/emergencias/prueba-pestanas/GastosPrueba";
-import { EventoPestanas, claseAccionEvento, type PestanaEvento } from "@/components/emergencias/EventoPestanas";
+import { EventoPestanas, type SeccionEvento } from "@/components/emergencias/EventoPestanas";
+import { EventoDashboardAvance } from "@/components/emergencias/evento-dashboard/EventoDashboardAvance";
+import { EventoMaterialesVista } from "@/components/emergencias/evento-materiales/EventoMaterialesVista";
+import { cargarTotalMaterialesEvento } from "@/lib/filtracion/cargarTotalMaterialesEvento";
+import { cargarComprasEvento } from "@/lib/filtracion/cargarComprasEvento";
+import { ordenarProyectos } from "@/lib/filtracion/filtrosEvento";
 import { EventoFiltracionConsolidado } from "@/components/emergencias/evento-consolidado/EventoFiltracionConsolidado";
 import { InformeSeguroRuta } from "@/components/informe-seguro/InformeSeguroRuta";
 import { SeccionGastosInforme } from "@/components/informe-seguro/SeccionGastosInforme";
@@ -22,7 +27,7 @@ import { leerInforme } from "@/lib/informe-seguro/persistir";
 import { combinarBorrador, type EncabezadoInforme } from "@/lib/informe-seguro/snapshot";
 import { armarVistaLiquidador } from "@/lib/informe-seguro/vista";
 import Link from "next/link";
-import { eventoDashboardHref, eventoHref, eventoMaterialesHref, subtipoHref } from "@/lib/trabajos";
+import { eventoHref, subtipoHref } from "@/lib/trabajos";
 
 type DatosEvento = NonNullable<Awaited<ReturnType<typeof cargarDatosEventoFiltracion>>>;
 
@@ -30,9 +35,9 @@ type Props = {
   supabase: SupabaseClient;
   datos: DatosEvento;
   rol: string | null;
-  pestana: PestanaEvento;
-  /** Direcciones de las pestañas y de la lista (por defecto, la página real con ?vista=pestanas). */
-  hrefPestana?: (p: PestanaEvento) => string;
+  pestana: SeccionEvento;
+  /** Direcciones de las secciones y de la lista (por defecto, la página real con ?vista=pestanas). */
+  hrefPestana?: (p: SeccionEvento) => string;
   hrefLista?: string;
   /** Nombre a mostrar (la demo muestra el que quedaría con el SQL). */
   nombre?: string;
@@ -44,8 +49,8 @@ export function esVistaPestanasPrueba(vista: string | string[] | undefined): boo
   return process.env.NODE_ENV !== "production" && vista === "pestanas";
 }
 
-export function pestanaDesdeParametro(p: string | string[] | undefined): PestanaEvento {
-  return p === "gastos" || p === "informe" ? p : "filtraciones";
+export function pestanaDesdeParametro(p: string | string[] | undefined): SeccionEvento {
+  return p === "gastos" || p === "informe" || p === "dashboard" || p === "materiales" ? p : "filtraciones";
 }
 
 function previewsDe(datos: DatosEvento): Record<string, string> {
@@ -76,7 +81,7 @@ export async function VistaPestanasPrueba({
   const { categoriaId, subtipoId, eventoId } = datos;
   const base = eventoHref(categoriaId, subtipoId, eventoId);
   const href =
-    hrefPestana ?? ((p: PestanaEvento) => `${base}?vista=pestanas${p === "filtraciones" ? "" : `&pestana=${p}`}`);
+    hrefPestana ?? ((p: SeccionEvento) => `${base}?vista=pestanas${p === "filtraciones" ? "" : `&pestana=${p}`}`);
 
   const [{ data: evento }, planilla] = await Promise.all([
     supabase.from("eventos").select("fecha").eq("id", eventoId).maybeSingle(),
@@ -118,17 +123,11 @@ export async function VistaPestanasPrueba({
         activa={pestana}
         hrefs={{ filtraciones: href("filtraciones"), gastos: href("gastos"), informe: href("informe") }}
         contadores={{ filtraciones: datos.emergencias.length, ...(gastos ? { gastos: gastos.gastos.length } : {}) }}
-        acciones={
-          <>
-            <Link href={eventoDashboardHref(categoriaId, subtipoId, eventoId)} className={claseAccionEvento}>
-              Dashboard general
-            </Link>
-            <Link href={eventoMaterialesHref(categoriaId, subtipoId, eventoId)} className={claseAccionEvento}>
-              Materiales comprados
-            </Link>
-          </>
-        }
+        hrefsExtra={{ dashboard: href("dashboard"), materiales: href("materiales") }}
       />
+
+      {pestana === "dashboard" ? <SeccionDashboard supabase={supabase} datos={datos} /> : null}
+      {pestana === "materiales" ? <SeccionMateriales supabase={supabase} datos={datos} /> : null}
 
       {pestana === "filtraciones" ? (
         <EventoFiltracionConsolidado
@@ -165,6 +164,47 @@ export async function VistaPestanasPrueba({
         <PestanaInforme supabase={supabase} datos={datos} rol={rol} fechaEvento={fechaEvento} gastos={gastos} />
       ) : null}
     </div>
+  );
+}
+
+/** "Dashboard general" dentro de la ficha (solo lectura: sin crear ni editar). */
+async function SeccionDashboard({ supabase, datos }: { supabase: SupabaseClient; datos: DatosEvento }) {
+  const materiales = await cargarTotalMaterialesEvento(
+    supabase,
+    datos.emergencias.map((e) => e.id),
+  );
+  return (
+    <EventoDashboardAvance
+      emergencias={datos.emergencias}
+      recintos={datos.recintos}
+      proveedores={datos.proveedores}
+      categoriaId={datos.categoriaId}
+      subtipoId={datos.subtipoId}
+      eventoId={datos.eventoId}
+      eventoNombre={datos.eventoNombre}
+      puedeEditar={false}
+      materiales={materiales}
+      sinEncabezado
+    />
+  );
+}
+
+/** "Materiales comprados" dentro de la ficha (solo lectura: sin registrar compras). */
+async function SeccionMateriales({ supabase, datos }: { supabase: SupabaseClient; datos: DatosEvento }) {
+  const proyectos = ordenarProyectos(enriquecerProyectos(datos.emergencias));
+  const materiales = await cargarComprasEvento(supabase, datos.eventoId, proyectos);
+  return (
+    <EventoMaterialesVista
+      categoriaId={datos.categoriaId}
+      subtipoId={datos.subtipoId}
+      eventoId={datos.eventoId}
+      eventoNombre={datos.eventoNombre}
+      compras={materiales.compras}
+      proyectos={materiales.proyectos}
+      puedeEditar={false}
+      tablasPendientes={materiales.tablasPendientes}
+      sinEncabezado
+    />
   );
 }
 

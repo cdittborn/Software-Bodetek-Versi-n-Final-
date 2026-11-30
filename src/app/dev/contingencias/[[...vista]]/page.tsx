@@ -31,7 +31,11 @@ export default async function ContingenciasDevPage({ params }: PageProps) {
     actual = { nombre: "lista" };
   } else if (vista[0] === "e" && vista.length === 2) {
     actual = { nombre: "evento", id: vista[1]!, pestana: "filtraciones" };
-  } else if (vista[0] === "e" && vista.length === 3 && (vista[2] === "gastos" || vista[2] === "informe")) {
+  } else if (
+    vista[0] === "e" &&
+    vista.length === 3 &&
+    (vista[2] === "gastos" || vista[2] === "informe" || vista[2] === "dashboard" || vista[2] === "materiales")
+  ) {
     actual = { nombre: "evento", id: vista[1]!, pestana: vista[2] };
   } else if (vista[0] === "ficha" && vista.length <= 2) {
     // Dirección antigua de la demo: abre la pestaña Gastos.
