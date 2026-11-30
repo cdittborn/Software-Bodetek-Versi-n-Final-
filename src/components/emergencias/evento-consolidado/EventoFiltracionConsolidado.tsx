@@ -10,6 +10,7 @@ import { EventoFiltracionFiltros } from "@/components/emergencias/evento-consoli
 import { EventoFiltracionHeader } from "@/components/emergencias/evento-consolidado/EventoFiltracionHeader";
 import { EventoFiltracionPie } from "@/components/emergencias/evento-consolidado/EventoFiltracionPie";
 import { EventoFiltracionTabla } from "@/components/emergencias/evento-consolidado/EventoFiltracionTabla";
+import { KPIS_COTIZACION, sinCotizacionEnCompletitud } from "@/lib/filtracion/ocultarCotizacion";
 import {
   calcularAgregadoEvento,
   enriquecerProyectos,
@@ -40,6 +41,8 @@ type EventoFiltracionConsolidadoProps = {
   hrefGastosContingencia?: string | null;
   /** Dentro de la ficha con pestañas: el título y los botones los muestra la ficha. */
   sinEncabezado?: boolean;
+  /** Propuesta: sin columna, contador ni pendientes de cotización (ver ocultarCotizacion.ts). */
+  ocultarCotizacion?: boolean;
 };
 
 export function EventoFiltracionConsolidado({
@@ -53,6 +56,7 @@ export function EventoFiltracionConsolidado({
   puedeEditar,
   hrefGastosContingencia = null,
   sinEncabezado = false,
+  ocultarCotizacion = false,
 }: EventoFiltracionConsolidadoProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -64,10 +68,10 @@ export function EventoFiltracionConsolidado({
   const [panelFiltrosAbierto, setPanelFiltrosAbierto] = useState(false);
   const [expandidoId, setExpandidoId] = useState<string | null>(null);
 
-  const proyectos = useMemo(
-    () => ordenarProyectos(enriquecerProyectos(emergencias)),
-    [emergencias],
-  );
+  const proyectos = useMemo(() => {
+    const enriquecidos = enriquecerProyectos(emergencias);
+    return ordenarProyectos(ocultarCotizacion ? enriquecidos.map(sinCotizacionEnCompletitud) : enriquecidos);
+  }, [emergencias, ocultarCotizacion]);
 
   const agregado = useMemo(
     () => calcularAgregadoEvento(proyectos),
@@ -173,6 +177,7 @@ export function EventoFiltracionConsolidado({
         kpis={kpis}
         kpiActivo={kpiActivo}
         onToggleKpi={toggleKpi}
+        ocultarKpis={ocultarCotizacion ? KPIS_COTIZACION : undefined}
       />
 
       <EventoFiltracionFiltros
@@ -194,6 +199,7 @@ export function EventoFiltracionConsolidado({
         onEditar={abrirEditar}
         puedeEditar={puedeEditar}
         hayProyectosEnEvento
+        ocultarCotizacion={ocultarCotizacion}
       />
 
       <EventoFiltracionCardLista
@@ -208,7 +214,7 @@ export function EventoFiltracionConsolidado({
       <EventoFiltracionPie
         totalProyectos={proyectos.length}
         valorEvento={montos.valorEvento}
-        cotizaciones={montos.cotizaciones}
+        cotizaciones={ocultarCotizacion ? null : montos.cotizaciones}
       />
 
       <FormularioEmergencia

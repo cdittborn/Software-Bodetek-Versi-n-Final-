@@ -25,6 +25,11 @@ import { SelectorQuienPaga } from "@/components/contingencias/SelectorQuienPaga"
 import type { Pagador } from "@/lib/contingencias/quienPaga";
 import { parseEnteroClp } from "@/lib/filtracion/materiales";
 import { formatMontoClp } from "@/lib/trabajos";
+import {
+  avanceCotizacion,
+  etiquetaCotizacion,
+  type Cotizacion,
+} from "@/lib/contingencias/cotizaciones";
 import { cn } from "@/lib/utils";
 
 export type GastoNuevo = Omit<GastoContingencia, "id">;
@@ -42,6 +47,11 @@ type Props = {
   onCancelar?: () => void;
   /** Texto del botón principal (en la demo dice que no se guarda). */
   textoGuardar?: string;
+  /**
+   * Cotizaciones del evento. Si vienen, la factura se asocia a una de ellas (y a una
+   * cuota) en vez de escribir el N° y el monto cotizado a mano.
+   */
+  cotizaciones?: Cotizacion[];
 };
 
 /** Campos que se pueden llenar leyendo el PDF. */
@@ -55,7 +65,7 @@ type CampoAuto =
   | "numeroCotizacion"
   | "montoCotizacion";
 
-type EstadoLectura =
+export type EstadoLectura =
   | { estado: "vacio" }
   | { estado: "leyendo" }
   | { estado: "leido"; campos: number }
@@ -66,9 +76,9 @@ export const MENSAJE_PDF_ILEGIBLE =
   "No pudimos leer este PDF. Puede ser un escaneo o una foto. Completa los datos a mano o sube el PDF original de la factura electrónica (el que llega por correo o se descarga del SII).";
 const NOTA_LEIDO = "Leído del documento, revisa que esté bien";
 
-const CAMPO =
+export const CAMPO =
   "h-11 w-full rounded-md border border-zinc-300 bg-white px-3 text-base outline-none md:text-sm focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10";
-const CAMPO_LEIDO = "border-sky-400 bg-sky-50/60";
+export const CAMPO_LEIDO = "border-sky-400 bg-sky-50/60";
 
 function claveDe(d: Pick<OpcionDestino, "recintoId" | "destino">): string {
   return d.recintoId ?? `texto:${d.destino}`;
@@ -85,6 +95,7 @@ export function FormularioGasto({
   onGuardar,
   onCancelar,
   textoGuardar = "Guardar gasto",
+  cotizaciones,
 }: Props) {
   const [tipo, setTipo] = useState<TipoGasto>("contratista");
   const [empresa, setEmpresa] = useState("");
@@ -110,6 +121,7 @@ export function FormularioGasto({
   const [errorGuardar, setErrorGuardar] = useState<string | null>(null);
   const [repartos, setRepartos] = useState<RepartoGasto[]>([]);
   const [destinoAgregar, setDestinoAgregar] = useState("");
+  const [cotizacionId, setCotizacionId] = useState("");
 
   const neto = parseEnteroClp(netoTxt);
   const ivaCalculado = neto != null ? ivaSugerido(neto, tipoDocumento) : null;
@@ -132,13 +144,18 @@ export function FormularioGasto({
   });
 
   const esContratista = tipo === "contratista";
+  /** Con cotizaciones del evento: la factura se asocia a una (todos los tipos menos personal). */
+  const modoCotizaciones = cotizaciones !== undefined;
+  const opcionesCotizacion = (cotizaciones ?? []).filter((c) => c.tipo === tipo && c.estado !== "rechazada");
+  const cotizacionElegida = opcionesCotizacion.find((c) => c.id === cotizacionId) ?? null;
+  const conCuota = modoCotizaciones ? cotizacionElegida != null : esContratista;
   const cuotaNumero = parseEnteroClp(cuotaNumeroTxt);
   const cuotaDe = parseEnteroClp(cuotaDeTxt);
   const cuotaIncompleta = (cuotaNumeroTxt.trim() !== "") !== (cuotaDeTxt.trim() !== "");
   const cuotaInvalida =
     cuotaNumero != null && cuotaDe != null && (cuotaNumero < 1 || cuotaDe < 1 || cuotaNumero > cuotaDe);
   const cuota =
-    esContratista && cuotaNumero != null && cuotaDe != null && !cuotaInvalida
+    conCuota && cuotaNumero != null && cuotaDe != null && !cuotaInvalida
       ? { numero: cuotaNumero, de: cuotaDe }
       : null;
 
@@ -159,8 +176,16 @@ export function FormularioGasto({
       detalle,
       tipoDocumento: tipo === "personal" ? "otro" : tipoDocumento,
       numeroDocumento: numeroDocumento || null,
-      numeroCotizacion: esContratista ? numeroCotizacion.trim() || null : null,
-      montoCotizacion: esContratista ? parseEnteroClp(montoCotizacionTxt) : null,
+      numeroCotizacion: modoCotizaciones
+        ? (cotizacionElegida?.numero ?? null)
+        : esContratista
+          ? numeroCotizacion.trim() || null
+          : null,
+      montoCotizacion: modoCotizaciones
+        ? (cotizacionElegida?.montoNeto ?? null)
+        : esContratista
+          ? parseEnteroClp(montoCotizacionTxt)
+          : null,
       valorNeto: neto,
       valorIva: iva,
       valorTotal: neto + iva,
@@ -241,7 +266,7 @@ export function FormularioGasto({
     setCotizacion(file);
     setLecturaCot({ estado: "leyendo" });
     const c = leerCotizacion(await textoDelPdf(file));
-    if (c.leidos.length === 0) {
+    if (!c.numero && c.monto == null) {
       setLecturaCot({ estado: "sin_datos" });
       return;
     }
@@ -255,7 +280,11 @@ export function FormularioGasto({
       nuevos.add("montoCotizacion");
     }
     setLeidos(nuevos);
-    setLecturaCot({ estado: "leido", campos: c.leidos.length });
+    // Aquí solo se usan el N° y el monto (la empresa y la fecha son de la factura).
+    setLecturaCot({
+      estado: "leido",
+      campos: c.leidos.filter((x) => x === "numeroCotizacion" || x === "montoCotizacion").length,
+    });
   }
 
   function quitarDocumento() {
@@ -284,7 +313,7 @@ export function FormularioGasto({
 
   async function guardar() {
     if (errores.length > 0 || neto == null || iva == null || guardando || cuotaIncompleta || cuotaInvalida) return;
-    const conCotizacion = tipo === "contratista";
+    const conCotizacion = modoCotizaciones ? cotizacionElegida != null : tipo === "contratista";
     const conDocumento = tipo !== "personal";
     const gasto: GastoNuevo = {
       tipo,
@@ -293,14 +322,23 @@ export function FormularioGasto({
       detalle: detalle.trim(),
       tipoDocumento,
       numeroDocumento: numeroDocumento.trim() || null,
-      numeroCotizacion: conCotizacion ? numeroCotizacion.trim() || null : null,
-      montoCotizacion: conCotizacion ? parseEnteroClp(montoCotizacionTxt) : null,
+      numeroCotizacion: modoCotizaciones
+        ? (cotizacionElegida?.numero ?? null)
+        : conCotizacion
+          ? numeroCotizacion.trim() || null
+          : null,
+      montoCotizacion: modoCotizaciones
+        ? (cotizacionElegida?.montoNeto ?? null)
+        : conCotizacion
+          ? parseEnteroClp(montoCotizacionTxt)
+          : null,
       valorNeto: neto,
       valorIva: iva,
       valorTotal: neto + iva,
       tieneDocumentoAdjunto: conDocumento && documento != null,
-      tieneCotizacionAdjunta: conCotizacion && cotizacion != null,
+      tieneCotizacionAdjunta: modoCotizaciones ? !!cotizacionElegida?.tienePdf : conCotizacion && cotizacion != null,
       cuota: conCotizacion ? cuota : null,
+      ...(modoCotizaciones ? { cotizacionId: cotizacionElegida?.id ?? null } : {}),
       ...(conQuienPaga ? { quienPaga } : {}),
       repartos,
     };
@@ -309,7 +347,7 @@ export function FormularioGasto({
     try {
       await onGuardar(gasto, {
         documento: conDocumento ? documento : null,
-        cotizacion: conCotizacion ? cotizacion : null,
+        cotizacion: conCotizacion && !modoCotizaciones ? cotizacion : null,
       });
     } catch (e) {
       setErrorGuardar(e instanceof Error ? e.message : "No se pudo guardar el gasto");
@@ -498,7 +536,75 @@ export function FormularioGasto({
         ) : null}
       </div>
 
-      {tipo === "contratista" ? (
+      {modoCotizaciones && !esPersonal ? (
+        <div className="flex flex-col gap-4 rounded-lg border border-zinc-200 p-3">
+          <Campo label="¿A qué cotización corresponde? (opcional)">
+            <select
+              className={CAMPO}
+              value={cotizacionElegida?.id ?? ""}
+              onChange={(e) => {
+                const id = e.target.value;
+                setCotizacionId(id);
+                const c = opcionesCotizacion.find((x) => x.id === id);
+                // Sugiere las bodegas de la cotización si todavía no hay reparto.
+                if (c && repartos.length === 0 && c.bodegas.length > 0) {
+                  setRepartos(c.bodegas.map((b) => ({ recintoId: b.recintoId, destino: b.destino, montoNeto: 0 })));
+                }
+              }}
+            >
+              <option value="">Sin cotización</option>
+              {opcionesCotizacion.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {etiquetaCotizacion(c, avanceCotizacion(c, gastosExistentes))}
+                </option>
+              ))}
+            </select>
+          </Campo>
+          {opcionesCotizacion.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              No hay cotizaciones de {TIPO_GASTO_LABEL[tipo].toLowerCase()}. Agrégala primero con &ldquo;+ Agregar
+              cotización&rdquo;.
+            </p>
+          ) : null}
+          {cotizacionElegida?.estado === "pendiente" ? (
+            <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              Esta cotización está pendiente: al guardar la factura pasa a Aprobada.
+            </p>
+          ) : null}
+          {cotizacionElegida ? (
+            <fieldset className="flex flex-col gap-1.5 text-sm">
+              <legend className="mb-1.5 font-medium">Cuota (opcional)</legend>
+              <div className="flex items-center gap-2">
+                <input
+                  aria-label="Número de cuota"
+                  className={cn(CAMPO, "w-20 text-center")}
+                  inputMode="numeric"
+                  placeholder="1"
+                  value={cuotaNumeroTxt}
+                  onChange={(e) => setCuotaNumeroTxt(e.target.value)}
+                />
+                <span className="text-muted-foreground">de</span>
+                <input
+                  aria-label="Total de cuotas"
+                  className={cn(CAMPO, "w-20 text-center")}
+                  inputMode="numeric"
+                  placeholder="2"
+                  value={cuotaDeTxt}
+                  onChange={(e) => setCuotaDeTxt(e.target.value)}
+                />
+              </div>
+              <span className="text-xs text-muted-foreground">
+                Si la cotización se paga en partes, indica qué cuota es esta factura.
+              </span>
+              {cuotaIncompleta || cuotaInvalida ? (
+                <span className="text-xs font-medium text-[#a4131f]">
+                  {cuotaInvalida ? "La cuota debe ser entre 1 y el total de cuotas." : "Completa los dos números de la cuota."}
+                </span>
+              ) : null}
+            </fieldset>
+          ) : null}
+        </div>
+      ) : tipo === "contratista" ? (
         <div className="flex flex-col gap-4 rounded-lg border border-zinc-200 p-3">
           <ZonaPdf
             titulo="Cotización (PDF, opcional)"
@@ -694,7 +800,7 @@ export function FormularioGasto({
   );
 }
 
-function Campo({
+export function Campo({
   label,
   children,
   className,
@@ -717,10 +823,11 @@ function Campo({
 }
 
 /** Recuadro para subir un PDF (clic o arrastrar). Solo acepta PDF. */
-function ZonaPdf({
+export function ZonaPdf({
   titulo,
   ayuda,
   grande,
+  textoBoton,
   archivo,
   lectura,
   onArchivo,
@@ -729,6 +836,8 @@ function ZonaPdf({
   titulo: string;
   ayuda: string;
   grande?: boolean;
+  /** Texto del recuadro vacío (por defecto, el de la factura). */
+  textoBoton?: string;
   archivo: File | null;
   lectura: EstadoLectura;
   onArchivo: (file: File) => void | Promise<void>;
@@ -809,7 +918,7 @@ function ZonaPdf({
             }}
           />
           <UploadCloud aria-hidden className={cn("text-zinc-400", grande ? "size-8" : "size-6")} />
-          <span className="text-sm font-medium">{grande ? "Subir PDF de la factura o boleta" : "Subir PDF"}</span>
+          <span className="text-sm font-medium">{textoBoton ?? (grande ? "Subir PDF de la factura o boleta" : "Subir PDF")}</span>
           <span className="max-w-md text-xs text-muted-foreground">{ayuda}</span>
         </label>
       )}

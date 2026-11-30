@@ -73,6 +73,8 @@ export type GastoContingencia = {
   notasCorreccion?: string[];
   /** Cuota de una cotización pagada en partes (ej. 1 de 2). */
   cuota?: { numero: number; de: number } | null;
+  /** Cotización a la que corresponde esta factura (ver cotizaciones.ts). */
+  cotizacionId?: string | null;
   /** quienPaga (propuesta, ver quienPaga.ts). Sin dato = "Por definir". */
   quienPaga?: "seguro" | "bodetek" | "arrendatario" | "por_definir";
   /** Historial de cambios (ver historial.ts). Sin dato = no se muestra. */

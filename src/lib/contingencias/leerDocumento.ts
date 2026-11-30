@@ -22,7 +22,11 @@ export type DatosDocumento = {
 export type DatosCotizacion = {
   numero?: string;
   monto?: number;
-  leidos: ("numeroCotizacion" | "montoCotizacion")[];
+  /** Quien emite la cotización (mismo criterio que en la factura). */
+  empresa?: string;
+  /** YYYY-MM-DD */
+  fecha?: string;
+  leidos: ("numeroCotizacion" | "montoCotizacion" | "empresa" | "fecha")[];
 };
 
 // ---------------------------------------------------------------------------
@@ -241,7 +245,12 @@ export function leerCotizacion(texto: string | string[]): DatosCotizacion {
     if (total != null && iva != null && total >= iva) datos.monto = total - iva;
   }
 
+  datos.empresa = buscarEmpresa(lineas);
+  datos.fecha = buscarFecha(lineas);
+
   if (datos.numero) datos.leidos.push("numeroCotizacion");
   if (datos.monto != null) datos.leidos.push("montoCotizacion");
+  if (datos.empresa) datos.leidos.push("empresa");
+  if (datos.fecha) datos.leidos.push("fecha");
   return datos;
 }

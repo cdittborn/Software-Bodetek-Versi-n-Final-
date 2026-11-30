@@ -1,9 +1,12 @@
+import type { resumenCotizacionesAprobadas } from "@/lib/contingencias/cotizaciones";
 import type { DatosInforme } from "@/lib/contingencias/informe";
 import { formatMontoClp } from "@/lib/trabajos";
 
 type Props = {
   /** Armado con datosInforme(…, { detallePersonal: false }): Personal va en una sola fila, sin nombres ni sueldos. */
   datos: DatosInforme;
+  /** Cotizaciones aprobadas con lo facturado y lo que falta (si hay). */
+  cotizaciones?: ReturnType<typeof resumenCotizacionesAprobadas>;
 };
 
 const TH = "px-3 py-2 text-left font-medium";
@@ -11,7 +14,7 @@ const TD = "px-3 py-2";
 const NUM = "px-3 py-2 text-right tabular-nums";
 
 /** Sección "Gastos" del informe para el liquidador. */
-export function SeccionGastosInforme({ datos }: Props) {
+export function SeccionGastosInforme({ datos, cotizaciones }: Props) {
   const { totales, resumen, bodegas, facturas } = datos;
   const conPersonal = datos.gastos.some((g) => g.tipo === "personal" && g.filas.length > 0);
   return (
@@ -101,6 +104,48 @@ export function SeccionGastosInforme({ datos }: Props) {
           </tbody>
         </table>
       </div>
+
+      {cotizaciones && cotizaciones.filas.length > 0 ? (
+        <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white">
+          <table className="w-full min-w-[560px] text-sm">
+            <caption className="px-3 pt-3 text-left text-sm font-semibold">Cotizaciones aprobadas (neto)</caption>
+            <thead className="text-muted-foreground">
+              <tr>
+                <th className={TH}>Empresa</th>
+                <th className={TH}>N°</th>
+                <th className={`${TH} text-right`}>Cotizado</th>
+                <th className={`${TH} text-right`}>Facturado</th>
+                <th className={`${TH} text-right`}>Falta</th>
+              </tr>
+            </thead>
+            <tbody>
+              {cotizaciones.filas.map((f, i) => (
+                <tr key={`${f.empresa}-${f.numero ?? ""}-${i}`} className="border-t border-zinc-100">
+                  <td className={TD}>{f.empresa}</td>
+                  <td className={TD}>{f.numero ?? "Sin N°"}</td>
+                  <td className={NUM}>{formatMontoClp(f.cotizado)}</td>
+                  <td className={NUM}>{formatMontoClp(f.facturado)}</td>
+                  <td className={NUM}>
+                    {f.deMas > 0 ? (
+                      <span className="text-amber-800">{formatMontoClp(f.deMas)} de más</span>
+                    ) : (
+                      formatMontoClp(f.falta)
+                    )}
+                  </td>
+                </tr>
+              ))}
+              <tr className="border-t-2 border-zinc-300 font-semibold">
+                <td className={TD} colSpan={2}>
+                  Total
+                </td>
+                <td className={NUM}>{formatMontoClp(cotizaciones.cotizado)}</td>
+                <td className={NUM}>{formatMontoClp(cotizaciones.facturado)}</td>
+                <td className={NUM}>{formatMontoClp(cotizaciones.falta)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      ) : null}
 
       <p className="text-sm">
         <span className="font-medium">Facturas:</span> {facturas.adjuntas.length} adjuntas ·{" "}

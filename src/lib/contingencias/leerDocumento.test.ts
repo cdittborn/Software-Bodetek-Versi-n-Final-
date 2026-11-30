@@ -92,11 +92,13 @@ describe("boleta de honorarios", () => {
 });
 
 describe("cotización", () => {
-  it("lee número y monto neto", () => {
+  it("lee número, monto neto, empresa y fecha", () => {
     const c = leerCotizacion(COTIZACION);
     assert.equal(c.numero, "41");
     assert.equal(c.monto, 2250000);
-    assert.deepEqual(c.leidos, ["numeroCotizacion", "montoCotizacion"]);
+    assert.equal(c.empresa, "MONTAJES CORDILLERA LTDA");
+    assert.equal(c.fecha, "2026-09-01");
+    assert.deepEqual(c.leidos, ["numeroCotizacion", "montoCotizacion", "empresa", "fecha"]);
   });
   it("sin neto, lo saca de total menos IVA", () => {
     assert.equal(leerCotizacion("Cotización 88\nIVA 19% 190.000\nTotal 1.190.000").monto, 1000000);

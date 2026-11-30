@@ -19,6 +19,9 @@ import { FUNCION_QUIEN_PAGA, type Pagador } from "@/lib/contingencias/quienPaga"
 import { alertasContingencia } from "@/lib/contingencias/alertas";
 import { TotalPorBodega } from "@/components/contingencias/TotalPorBodega";
 import { LecturaFacturaAdjunta, type LecturaAdjunta } from "@/components/contingencias/LecturaFacturaAdjunta";
+import { CotizacionesGastos } from "@/components/contingencias/CotizacionesGastos";
+import type { CotizacionNueva } from "@/components/contingencias/FormularioCotizacion";
+import type { Cotizacion, EstadoCotizacion } from "@/lib/contingencias/cotizaciones";
 import { esPdf, leerFacturaDePdf } from "@/lib/contingencias/leerPdf";
 import {
   contarGastosConFaltantes,
@@ -47,6 +50,10 @@ type Props = {
   textoGuardar?: string;
   /** Dentro de la pestaña "Gastos" del evento: sin título, período ni descargas (los muestra el evento). */
   enPestana?: boolean;
+  /** Cotizaciones del evento: si vienen, se muestra la sección y la factura se asocia a una. */
+  cotizaciones?: Cotizacion[];
+  onAgregarCotizacion?: (c: CotizacionNueva, pdf: File | null) => void | Promise<void>;
+  onCambiarEstadoCotizacion?: (id: string, estado: EstadoCotizacion) => void;
 };
 
 /** Ficha de una contingencia: resumen, detalle por tipo, total por bodega y aprendizajes. */
@@ -61,6 +68,9 @@ export function FichaContingencia({
   onCambiarPagador,
   textoGuardar,
   enPestana = false,
+  cotizaciones,
+  onAgregarCotizacion,
+  onCambiarEstadoCotizacion,
 }: Props) {
   const conQuienPaga = FUNCION_QUIEN_PAGA && !!onCambiarPagador;
   const [tipo, setTipo] = useState<TipoGasto>("contratista");
@@ -226,6 +236,7 @@ export function FichaContingencia({
           gastosExistentes={gastos}
           conQuienPaga={conQuienPaga}
           textoGuardar={textoGuardar}
+          cotizaciones={cotizaciones}
           onCancelar={() => setFormAbierto(false)}
           onGuardar={async (g, archivos) => {
             await onGuardarGasto(g, archivos);
@@ -236,6 +247,16 @@ export function FichaContingencia({
       ) : null}
 
       <ResumenContingencia resumen={resumen} conFaltantes={conFaltantes} onVerTipo={verTipo} />
+      {cotizaciones ? (
+        <CotizacionesGastos
+          cotizaciones={cotizaciones}
+          gastos={gastos}
+          destinos={destinos}
+          onAgregar={puedeEditar ? onAgregarCotizacion : undefined}
+          onCambiarEstado={puedeEditar ? onCambiarEstadoCotizacion : undefined}
+          textoGuardar={textoGuardar}
+        />
+      ) : null}
       {conQuienPaga ? <ResumenQuienPaga gastos={gastos} /> : null}
       <RevisarAlertas alertas={alertas} gastos={gastos} onVerGasto={verGasto} />
       <DetalleGastos

@@ -23,6 +23,12 @@ import { entradaEdicion, type EntradaHistorial } from "@/lib/contingencias/histo
 import { TIPO_GASTO_LABEL, rangoFechasGastos, resumenContingencia, type Contingencia } from "@/lib/contingencias/gastos";
 import type { ContingenciaDesdeExcel } from "@/lib/contingencias/excelGastos";
 import { datosInforme } from "@/lib/contingencias/informe";
+import {
+  aprobarAlFacturar,
+  cotizacionesDesdeGastos,
+  resumenCotizacionesAprobadas,
+  type Cotizacion,
+} from "@/lib/contingencias/cotizaciones";
 import { aplicarLecturaFactura } from "@/lib/contingencias/lecturaFactura";
 import type { DatosDocumento } from "@/lib/contingencias/leerDocumento";
 import { borradorDemo, fuenteDemo, previewsDemo } from "@/lib/informe-seguro/demo-datos";
@@ -70,21 +76,32 @@ const vistaInforme = armarVistaLiquidador(fuenteDemo, {
 export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: Props) {
   // Un solo evento real: Lluvias · Agosto 2026, con la planilla corregida (o datos inventados si no está).
   // Lo demás va aparte, en "Ejemplos de la demo".
-  const [{ iniciales, idsEjemplo, idPrincipal }] = useState(() => {
+  const [{ iniciales, cotizacionesIniciales, idsEjemplo, idPrincipal }] = useState(() => {
     const inventada = CONTINGENCIAS_DEMO.find((c) => c.id === "demo-temporal")!;
     const principal: Contingencia = { ...(excel ? excel.contingencia : inventada), nombre: NOMBRE_EVENTO, evento: null };
     const ejemplos: Contingencia[] = [
       ...(excelOriginal ? [{ ...excelOriginal.contingencia, nombre: "Planilla original, sin corregir" }] : []),
       ...(excel ? [{ ...inventada, nombre: "Gastos con datos inventados" }] : []),
     ];
+    // Cotizaciones armadas solas desde los gastos de cada evento (las de la planilla).
+    const cotizacionesIniciales: Record<string, Cotizacion[]> = {};
+    const conCotizacion = [principal, ...ejemplos].map((c) => {
+      const r = cotizacionesDesdeGastos(c.gastos);
+      cotizacionesIniciales[c.id] = r.cotizaciones;
+      return { ...c, gastos: r.gastos };
+    });
     return {
-      iniciales: [principal, ...ejemplos].map(conHistorialDeEjemplo),
+      iniciales: conCotizacion.map(conHistorialDeEjemplo),
+      cotizacionesIniciales,
       idsEjemplo: new Set(ejemplos.map((c) => c.id)),
       idPrincipal: principal.id,
     };
   });
   const esEjemplo = (id: string) => idsEjemplo.has(id);
   const [contingencias, setContingencias] = useState<Contingencia[]>(iniciales);
+  const [cotizaciones, setCotizaciones] = useState<Record<string, Cotizacion[]>>(cotizacionesIniciales);
+  const cambiarCotizaciones = (id: string, f: (cs: Cotizacion[]) => Cotizacion[]) =>
+    setCotizaciones((todas) => ({ ...todas, [id]: f(todas[id] ?? []) }));
   const destinosDe = (id: string) =>
     (excel && id === excel.contingencia.id) || (excelOriginal && id === excelOriginal.contingencia.id)
       ? (excel ?? excelOriginal)!.destinos
@@ -99,6 +116,8 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
           : c,
       ),
     );
+    // Una factura de una cotización pendiente la deja Aprobada.
+    cambiarCotizaciones(contingenciaId, (cs) => aprobarAlFacturar(cs, gasto.cotizacionId));
     setAviso(
       `Se agregó “${gasto.empresa}” (${TIPO_GASTO_LABEL[gasto.tipo]}, ${formatMontoClp(gasto.valorNeto)} neto) solo en esta pestaña. Al recargar la página desaparece: la demo no guarda nada.`,
     );
@@ -259,6 +278,7 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
                   eventoNombre={evento.nombre}
                   puedeEditar={false}
                   sinEncabezado
+                  ocultarCotizacion
                 />
               ) : null}
 
@@ -273,10 +293,20 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
                   onGuardarGasto={(g) => agregarGasto(evento.id, g)}
                   onAdjuntar={(gastoId, tipo, archivo, lectura) => adjuntar(evento.id, gastoId, tipo, archivo, lectura)}
                   onCambiarPagador={(gastoId, pagador) => cambiarPagador(evento.id, gastoId, pagador)}
+                  cotizaciones={cotizaciones[evento.id] ?? []}
+                  onAgregarCotizacion={(nueva) => {
+                    cambiarCotizaciones(evento.id, (cs) => [...cs, { ...nueva, id: `cot-demo-${Date.now()}` }]);
+                    setAviso(`Demo: la cotización de “${nueva.empresa}” se agregó solo en esta pestaña. No se guarda nada.`);
+                  }}
+                  onCambiarEstadoCotizacion={(id, estado) =>
+                    cambiarCotizaciones(evento.id, (cs) => cs.map((x) => (x.id === id ? { ...x, estado } : x)))
+                  }
                 />
               ) : null}
 
-              {vista.pestana === "informe" ? <PestanaInforme evento={evento} /> : null}
+              {vista.pestana === "informe" ? (
+                <PestanaInforme evento={evento} cotizaciones={cotizaciones[evento.id] ?? []} />
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -318,7 +348,7 @@ function Encabezado({ evento, pestana }: { evento: Contingencia; pestana: Pestan
 }
 
 /** Informe único: lo de hoy (recintos y fotos de antes y después) más la sección de gastos. */
-function PestanaInforme({ evento }: { evento: Contingencia }) {
+function PestanaInforme({ evento, cotizaciones }: { evento: Contingencia; cotizaciones: Cotizacion[] }) {
   const datos = datosInforme(evento, { detallePersonal: false });
   return (
     <div className="flex flex-col gap-6">
@@ -344,7 +374,7 @@ function PestanaInforme({ evento }: { evento: Contingencia }) {
         </Suspense>
       </div>
       <div className="rounded-xl border border-zinc-200 bg-white p-4 md:p-6">
-        <SeccionGastosInforme datos={datos} />
+        <SeccionGastosInforme datos={datos} cotizaciones={resumenCotizacionesAprobadas(cotizaciones, evento.gastos)} />
       </div>
       <div className="flex flex-col gap-2">
         <p className="text-sm font-medium">Descargar solo los gastos</p>

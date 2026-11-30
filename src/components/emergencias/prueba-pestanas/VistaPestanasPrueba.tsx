@@ -12,6 +12,7 @@ import { InformeSeguroRuta } from "@/components/informe-seguro/InformeSeguroRuta
 import { SeccionGastosInforme } from "@/components/informe-seguro/SeccionGastosInforme";
 import { rangoFechasGastos } from "@/lib/contingencias/gastos";
 import { datosInforme } from "@/lib/contingencias/informe";
+import { cotizacionesDesdeGastos, resumenCotizacionesAprobadas } from "@/lib/contingencias/cotizaciones";
 import { EVENTO_PLANILLA_ID, leerPlanillaLocal } from "@/lib/contingencias/planillaLocal";
 import type { cargarDatosEventoFiltracion } from "@/lib/filtracion/cargarDatosEventoFiltracion";
 import { enriquecerProyectos } from "@/lib/filtracion/completitud";
@@ -140,6 +141,7 @@ export async function VistaPestanasPrueba({
           eventoNombre={datos.eventoNombre}
           puedeEditar={false}
           sinEncabezado
+          ocultarCotizacion
         />
       ) : null}
 
@@ -232,7 +234,13 @@ async function PestanaInforme({
       )}
       {gastos ? (
         <div className="rounded-xl border border-zinc-200 bg-white p-4 md:p-6">
-          <SeccionGastosInforme datos={datosInforme(gastos, { detallePersonal: false })} />
+          <SeccionGastosInforme
+            datos={datosInforme(gastos, { detallePersonal: false })}
+            cotizaciones={(() => {
+              const armadas = cotizacionesDesdeGastos(gastos.gastos);
+              return resumenCotizacionesAprobadas(armadas.cotizaciones, armadas.gastos);
+            })()}
+          />
         </div>
       ) : (
         <Aviso>Sin planilla de gastos para este evento en este computador.</Aviso>
