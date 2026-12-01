@@ -18,7 +18,8 @@ function gasto(extra: Partial<GastoContingencia> & Pick<GastoContingencia, "id">
     fecha: null,
     detalle: "",
     tipoDocumento: "factura",
-    numeroDocumento: "1",
+    // Cada gasto con su propia factura (si no, todos serían "la misma factura").
+    numeroDocumento: `10${extra.id.replace(/\D/g, "")}`,
     numeroCotizacion: null,
     montoCotizacion: null,
     valorNeto: neto,
@@ -158,5 +159,33 @@ describe("cuotas en la planilla", () => {
     assert.deepEqual(cuotaDesdeDetalle("50% TECHUMBRE FLUITEK"), { numero: 1, de: 2 });
     assert.deepEqual(cuotaDesdeDetalle("100% TECHUMBRE FLUITEK"), { numero: 2, de: 2 });
     assert.equal(cuotaDesdeDetalle("TECHUMBRE MK"), null);
+  });
+});
+
+describe("factura registrada dos veces", () => {
+  it("avisa si el mismo proveedor y N° de factura aparecen dos veces", () => {
+    const a = alertasContingencia(
+      [
+        gasto({ id: "1", tipo: "insumo", empresa: "Suminco SpA", numeroDocumento: "00455" }),
+        gasto({ id: "2", tipo: "insumo", empresa: "SUMINCO", numeroDocumento: "455" }),
+      ],
+      { nombresBodegas: BODEGAS },
+    ).filter((x) => x.tipo === "factura_repetida");
+    assert.equal(a.length, 1);
+    assert.deepEqual(a[0]!.gastoIds, ["1", "2"]);
+    assert.match(a[0]!.mensaje, /2 veces/);
+  });
+
+  it("no avisa con otro proveedor, sin N° o en el personal", () => {
+    assert.ok(
+      !tipos([
+        gasto({ id: "1", empresa: "Uno", numeroDocumento: "9" }),
+        gasto({ id: "2", empresa: "Otro", numeroDocumento: "9" }),
+        gasto({ id: "3", numeroDocumento: null }),
+        gasto({ id: "4", numeroDocumento: null }),
+        gasto({ id: "5", tipo: "personal", empresa: "Persona", numeroDocumento: "7" }),
+        gasto({ id: "6", tipo: "personal", empresa: "Persona", numeroDocumento: "7" }),
+      ]).includes("factura_repetida"),
+    );
   });
 });

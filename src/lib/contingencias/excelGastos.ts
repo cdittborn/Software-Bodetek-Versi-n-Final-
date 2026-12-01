@@ -334,8 +334,23 @@ type CampoCorregible = keyof typeof CAMPOS_CORREGIBLES;
 export type Correccion = {
   id: string;
   estado: "confirmada" | "pendiente" | string;
-  /** "confirmacion": confirma cómo se lee la planilla, sin cambiar ningún valor. */
-  tipo?: "confirmacion" | string;
+  /**
+   * "confirmacion": confirma cómo se lee la planilla, sin cambiar ningún valor.
+   * "agregar_gasto": agrega un gasto que no está en la planilla (campo `gasto`).
+   */
+  tipo?: "confirmacion" | "agregar_gasto" | string;
+  /** Solo para "agregar_gasto": el gasto que se agrega. */
+  gasto?: {
+    tipo: TipoGasto;
+    empresa: string;
+    detalle: string;
+    valorNeto: number;
+    valorIva?: number;
+    fecha?: string | null;
+    numeroDocumento?: string | null;
+  };
+  /** Solo para "agregar_gasto": compra de "Materiales comprados" de la que se completan fecha, N°, IVA y recintos. */
+  completarDesdeCompra?: { proveedor: string; material: string };
   hoja: string;
   fila?: number | number[];
   campo?: string;
@@ -374,11 +389,22 @@ export function aplicarCorrecciones(
   const confirmaciones: string[] = [];
   const avisos: string[] = [];
   const porId = new Map(gastos.map((g) => [g.id, g]));
+  const agregados: GastoContingencia[] = [];
 
   for (const c of correcciones) {
     if (c.estado !== "confirmada") continue;
     if (c.tipo === "confirmacion") {
       confirmaciones.push(c.id);
+      continue;
+    }
+    if (c.tipo === "agregar_gasto") {
+      const nuevo = gastoAgregado(c);
+      if (!nuevo) {
+        avisos.push(`La corrección “${c.id}” no se aplicó: falta el gasto a agregar (tipo, empresa y neto).`);
+        continue;
+      }
+      agregados.push(nuevo);
+      aplicadas.push(c.id);
       continue;
     }
     const tipo = TIPO_POR_HOJA[normalizarDestino(c.hoja).toUpperCase()];
@@ -426,7 +452,43 @@ export function aplicarCorrecciones(
     porId.set(id, nuevo);
     aplicadas.push(c.id);
   }
-  return { gastos: gastos.map((g) => porId.get(g.id) ?? g), aplicadas, confirmaciones, avisos };
+  return { gastos: [...gastos.map((g) => porId.get(g.id) ?? g), ...agregados], aplicadas, confirmaciones, avisos };
+}
+
+/** Gasto que no estaba en la planilla, agregado por una corrección confirmada. */
+function gastoAgregado(c: Correccion): GastoContingencia | null {
+  const d = c.gasto;
+  if (!d || !d.tipo || !d.empresa?.trim() || typeof d.valorNeto !== "number") return null;
+  const valorIva = d.valorIva ?? (d.tipo === "personal" ? 0 : Math.round(d.valorNeto * 0.19));
+  return {
+    id: `correccion-${c.id}`,
+    tipo: d.tipo,
+    empresa: d.empresa.trim(),
+    fecha: d.fecha ?? null,
+    detalle: d.detalle ?? "",
+    tipoDocumento: "factura",
+    numeroDocumento: d.numeroDocumento ?? null,
+    numeroCotizacion: null,
+    montoCotizacion: null,
+    valorNeto: d.valorNeto,
+    valorIva,
+    valorTotal: d.valorNeto + valorIva,
+    tieneDocumentoAdjunto: false,
+    tieneCotizacionAdjunta: false,
+    repartos: [],
+    ...(c.completarDesdeCompra ? { origenCompra: c.completarDesdeCompra } : {}),
+    notasCorreccion: [`Agregado: no estaba en la planilla${c.motivo ? `. ${c.motivo}` : ""}`],
+    historial: [
+      {
+        id: `correccion-${c.id}`,
+        fecha: `${c.fecha ?? "2026-12-01"}T15:00:00Z`,
+        autor: c.confirmadaPor ?? "Corrección confirmada",
+        accion: "creado",
+        nota: "Agregado a la planilla",
+        cambios: [],
+      },
+    ],
+  };
 }
 
 function leerPersonal(hoja: Hoja): GastoContingencia[] {

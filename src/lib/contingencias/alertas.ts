@@ -12,7 +12,8 @@ export type TipoAlerta =
   | "pagos_vs_cotizacion"
   | "cuota_incompleta"
   | "bodega_no_repartida"
-  | "empresa_parecida";
+  | "empresa_parecida"
+  | "factura_repetida";
 
 export type Alerta = {
   /** Identificador estable (para listas de React y para no repetir). */
@@ -256,6 +257,32 @@ function alertasEmpresas(gastos: GastoContingencia[]): Alerta[] {
   return out;
 }
 
+/**
+ * La misma factura (mismo proveedor y mismo N°) registrada dos veces: se sumaría dos veces.
+ * El personal no lleva factura y no se revisa.
+ */
+function alertasFacturaRepetida(gastos: GastoContingencia[]): Alerta[] {
+  const grupos = new Map<string, GastoContingencia[]>();
+  for (const g of gastos) {
+    if (g.tipo === "personal") continue;
+    const numero = (g.numeroDocumento ?? "").replace(/\D/g, "").replace(/^0+/, "");
+    if (!numero) continue;
+    const k = `${claveEmpresa(g.empresa)}|${g.tipoDocumento}|${numero}`;
+    grupos.set(k, [...(grupos.get(k) ?? []), g]);
+  }
+  return [...grupos.values()]
+    .filter((gs) => gs.length > 1)
+    .map((gs) => {
+      const total = gs.reduce((s, g) => s + g.valorNeto, 0);
+      return {
+        clave: `factura-${gs.map((g) => g.id).join("-")}`,
+        tipo: "factura_repetida" as const,
+        gastoIds: gs.map((g) => g.id),
+        mensaje: `La factura N° ${gs[0]!.numeroDocumento} de ${normalizarEmpresa(gs[0]!.empresa)} está registrada ${gs.length} veces (${pesos(total)} neto en total). Si es la misma compra, deja una sola para no sumarla dos veces.`,
+      };
+    });
+}
+
 /** Todas las alertas de una contingencia, en orden de los gastos. */
 export function alertasContingencia(gastos: GastoContingencia[], opciones: Opciones): Alerta[] {
   const alertas: Alerta[] = [];
@@ -266,6 +293,7 @@ export function alertasContingencia(gastos: GastoContingencia[], opciones: Opcio
   }
   for (const grupo of gruposDeCotizacion(gastos)) alertas.push(...alertasCotizacion(grupo));
   alertas.push(...alertasEmpresas(gastos));
+  alertas.push(...alertasFacturaRepetida(gastos));
 
   const orden = new Map(gastos.map((g, i) => [g.id, i]));
   return alertas.sort(

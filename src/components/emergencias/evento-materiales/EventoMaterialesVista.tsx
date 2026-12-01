@@ -45,6 +45,11 @@ type EventoMaterialesVistaProps = {
    * o 2 + "+N más") y la lista completa al hacer clic en la fila.
    */
   recintosCompactos?: boolean;
+  /**
+   * Compras que ya están como gasto en la pestaña Gastos (la planilla): se cuentan
+   * una sola vez, allá. Aquí se muestran marcadas y no se suman en ningún total.
+   */
+  incluidasEnGastos?: string[];
 };
 
 export function EventoMaterialesVista({
@@ -58,16 +63,25 @@ export function EventoMaterialesVista({
   tablasPendientes,
   sinEncabezado = false,
   recintosCompactos = false,
+  incluidasEnGastos = [],
 }: EventoMaterialesVistaProps) {
   const router = useRouter();
   const [formAbierto, setFormAbierto] = useState(false);
   const [popup, setPopup] = useState<MaterialesPopupAbierto | null>(null);
   const [compraAbierta, setCompraAbierta] = useState<string | null>(null);
   const alternarCompra = (id: string) => setCompraAbierta((x) => (x === id ? null : id));
-  const totales = useMemo(() => totalesCompras(compras), [compras]);
+  const incluida = (id: string) => incluidasEnGastos.includes(id);
+  // Las compras que ya están en Gastos no se suman aquí (se cuentan una sola vez, allá).
+  const comprasQueSuman = useMemo(
+    () => compras.filter((c) => !incluidasEnGastos.includes(c.id)),
+    [compras, incluidasEnGastos],
+  );
+  const yaEnGastos = compras.filter((c) => incluida(c.id));
+  const netoYaEnGastos = yaEnGastos.reduce((s, c) => s + c.valorNeto, 0);
+  const totales = useMemo(() => totalesCompras(comprasQueSuman), [comprasQueSuman]);
   const porProyecto = useMemo(
-    () => agregarPorProyecto(compras, proyectos),
-    [compras, proyectos],
+    () => agregarPorProyecto(comprasQueSuman, proyectos),
+    [comprasQueSuman, proyectos],
   );
   const maxBruto = Math.max(0, ...porProyecto.map((p) => p.bruto));
 
@@ -119,6 +133,14 @@ export function EventoMaterialesVista({
           alerta={totales.sinFactura > 0}
         />
       </div>
+
+      {yaEnGastos.length > 0 ? (
+        <p className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950">
+          {yaEnGastos.length === 1 ? "1 compra ya está" : `${yaEnGastos.length} compras ya están`} en la pestaña Gastos (
+          {formatMontoClp(netoYaEnGastos)} neto). Se muestran marcadas como &ldquo;Ya incluida en Gastos&rdquo;, pero no
+          se suman en estos totales ni en el informe, para no contarlas dos veces.
+        </p>
+      ) : null}
 
       {puedeEditar && !tablasPendientes ? (
         <div>
@@ -192,6 +214,7 @@ export function EventoMaterialesVista({
                     <TableCell>
                       <p className="font-semibold">{c.material}</p>
                       <p className="text-xs text-muted-foreground">{c.proveedor}</p>
+                      {incluida(c.id) ? <MarcaYaIncluida /> : null}
                     </TableCell>
                     <TableCell>
                       {recintosCompactos ? (
@@ -214,13 +237,15 @@ export function EventoMaterialesVista({
                         </div>
                       )}
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">
+                    <TableCell className={cn("text-right tabular-nums", incluida(c.id) && "text-muted-foreground")}>
                       {formatMontoClp(c.valorNeto)}
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">
+                    <TableCell className={cn("text-right tabular-nums", incluida(c.id) && "text-muted-foreground")}>
                       {formatMontoClp(c.valorIva)}
                     </TableCell>
-                    <TableCell className="text-right tabular-nums font-medium">
+                    <TableCell
+                      className={cn("text-right tabular-nums font-medium", incluida(c.id) && "font-normal text-muted-foreground")}
+                    >
                       {formatMontoClp(c.valorBruto)}
                     </TableCell>
                     <TableCell>
@@ -244,6 +269,7 @@ export function EventoMaterialesVista({
                 <TableRow>
                   <TableCell colSpan={3}>
                     Total · {totales.n} compra{totales.n === 1 ? "" : "s"}
+                    {yaEnGastos.length > 0 ? " (sin las ya incluidas en Gastos)" : ""}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
                     {formatMontoClp(totales.neto)}
@@ -277,6 +303,7 @@ export function EventoMaterialesVista({
                 </p>
                 <p className="mt-1 font-semibold">{c.material}</p>
                 <p className="text-sm text-muted-foreground">{c.proveedor}</p>
+                {incluida(c.id) ? <MarcaYaIncluida /> : null}
                 {recintosCompactos ? (
                   <div className="mt-2">
                     <RecintosResumidos
@@ -331,6 +358,7 @@ export function EventoMaterialesVista({
           {compras.length > 0 ? (
             <p className="px-1 text-sm font-medium">
               Total · {totales.n} · {formatMontoClp(totales.bruto)} bruto
+              {yaEnGastos.length > 0 ? " (sin las ya incluidas en Gastos)" : ""}
             </p>
           ) : null}
         </div>
@@ -497,6 +525,15 @@ function BarraProporcion({ n, max }: { n: number; max: number }) {
         aria-hidden
       />
     </div>
+  );
+}
+
+/** La compra ya está como gasto en la pestaña Gastos: no se suma aquí. */
+function MarcaYaIncluida() {
+  return (
+    <span className="mt-1 inline-flex rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-900">
+      Ya incluida en Gastos
+    </span>
   );
 }
 

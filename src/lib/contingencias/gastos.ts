@@ -73,6 +73,8 @@ export type GastoContingencia = {
   notasCorreccion?: string[];
   /** Cuota de una cotización pagada en partes (ej. 1 de 2). */
   cuota?: { numero: number; de: number } | null;
+  /** Gasto agregado desde una compra de "Materiales comprados" (ver comprasYGastos.ts). */
+  origenCompra?: { proveedor: string; material: string };
   /** Cotización a la que corresponde esta factura (ver cotizaciones.ts). */
   cotizacionId?: string | null;
   /** quienPaga (propuesta, ver quienPaga.ts). Sin dato = "Por definir". */

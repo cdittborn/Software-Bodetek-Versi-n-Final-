@@ -12,6 +12,7 @@ const TITULO: Record<TipoAlerta, string> = {
   bodega_no_repartida: "Bodega fuera del reparto",
   boleta_con_iva: "Boleta con IVA",
   empresa_parecida: "Empresa parecida",
+  factura_repetida: "Factura registrada dos veces",
 };
 
 type Props = {

@@ -136,6 +136,22 @@ export const COMPRAS_DEMO: CompraMaterial[] = [
     trabajoIds: ["demo-trabajo-1", "demo-trabajo-2", "demo-trabajo-3", "demo-trabajo-6"],
   },
   {
+    // Igual a la compra real de Suminco (no está en la planilla: se agrega a Gastos por corrección).
+    id: "demo-compra-suminco",
+    eventoId: EVENTO_ID_DEMO,
+    fechaCompra: "2026-08-21",
+    proveedor: "SUMINCO",
+    numeroFactura: "4501",
+    material: "Plancha PV4 Blanco",
+    valorNeto: 76_000,
+    valorIva: 14_440,
+    valorBruto: 90_440,
+    facturaKey: null,
+    facturaNombre: null,
+    facturaUrl: null,
+    trabajoIds: ["demo-trabajo-1", "demo-trabajo-4"],
+  },
+  {
     id: "demo-compra-3",
     eventoId: EVENTO_ID_DEMO,
     fechaCompra: "2026-08-22",

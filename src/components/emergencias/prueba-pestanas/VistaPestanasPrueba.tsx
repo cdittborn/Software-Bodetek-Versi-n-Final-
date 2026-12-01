@@ -15,9 +15,8 @@ import { ordenarProyectos } from "@/lib/filtracion/filtrosEvento";
 import { EventoFiltracionConsolidado } from "@/components/emergencias/evento-consolidado/EventoFiltracionConsolidado";
 import { InformeSeguroRuta } from "@/components/informe-seguro/InformeSeguroRuta";
 import { SeccionGastosInforme } from "@/components/informe-seguro/SeccionGastosInforme";
-import { rangoFechasGastos, type GastoContingencia } from "@/lib/contingencias/gastos";
-import { compararCompras } from "@/lib/contingencias/compararMateriales";
-import { ComparacionComprasPlanilla } from "@/components/contingencias/ComparacionComprasPlanilla";
+import { rangoFechasGastos } from "@/lib/contingencias/gastos";
+import { completarGastosDesdeCompras, comprasIncluidasEnGastos } from "@/lib/contingencias/comprasYGastos";
 import { datosInforme } from "@/lib/contingencias/informe";
 import { cotizacionesDesdeGastos, resumenCotizacionesAprobadas } from "@/lib/contingencias/cotizaciones";
 import { EVENTO_PLANILLA_ID, leerPlanillaLocal } from "@/lib/contingencias/planillaLocal";
@@ -93,7 +92,31 @@ export async function VistaPestanasPrueba({
   ]);
   const fechaEvento = (evento?.fecha as string | null) ?? "";
   const nombreVisible = nombre ?? datos.eventoNombre;
-  const gastos = planilla.excel ? { ...planilla.excel.contingencia, nombre: nombreVisible } : null;
+  // Compras de "Materiales comprados" (con tu sesión): completan los gastos agregados desde
+  // una compra (Suminco) y marcan las compras que ya están en Gastos, para no sumarlas dos veces.
+  const compras = await cargarComprasEvento(
+    supabase,
+    datos.eventoId,
+    ordenarProyectos(enriquecerProyectos(datos.emergencias)),
+  );
+  const gastosPlanilla = planilla.excel
+    ? completarGastosDesdeCompras(
+        planilla.excel.contingencia.gastos,
+        compras.compras,
+        datos.emergencias.map((e) => ({
+          trabajoId: e.id,
+          recintoId: e.recinto_id,
+          codigo: e.recinto_codigo,
+          arrendatario: e.recinto_arrendatario,
+        })),
+        planilla.excel.destinos,
+      )
+    : null;
+  const gastos =
+    planilla.excel && gastosPlanilla
+      ? { ...planilla.excel.contingencia, nombre: nombreVisible, gastos: gastosPlanilla }
+      : null;
+  const incluidasEnGastos = gastosPlanilla ? comprasIncluidasEnGastos(compras.compras, gastosPlanilla) : [];
   const rango = gastos ? rangoFechasGastos(gastos.gastos) : null;
 
   return (
@@ -128,9 +151,11 @@ export async function VistaPestanasPrueba({
         hrefsExtra={{ dashboard: href("dashboard"), materiales: href("materiales") }}
       />
 
-      {pestana === "dashboard" ? <SeccionDashboard supabase={supabase} datos={datos} /> : null}
+      {pestana === "dashboard" ? (
+        <SeccionDashboard supabase={supabase} datos={datos} incluidasEnGastos={incluidasEnGastos} />
+      ) : null}
       {pestana === "materiales" ? (
-        <SeccionMateriales supabase={supabase} datos={datos} gastosPlanilla={gastos?.gastos ?? null} />
+        <SeccionMateriales datos={datos} materiales={compras} incluidasEnGastos={incluidasEnGastos} />
       ) : null}
 
       {pestana === "filtraciones" ? (
@@ -172,11 +197,22 @@ export async function VistaPestanasPrueba({
 }
 
 /** "Dashboard general" dentro de la ficha (solo lectura: sin crear ni editar). */
-async function SeccionDashboard({ supabase, datos }: { supabase: SupabaseClient; datos: DatosEvento }) {
-  const materiales = await cargarTotalMaterialesEvento(
+async function SeccionDashboard({
+  supabase,
+  datos,
+  incluidasEnGastos,
+}: {
+  supabase: SupabaseClient;
+  datos: DatosEvento;
+  /** Compras que ya están en Gastos: no se suman en el total de materiales. */
+  incluidasEnGastos: string[];
+}) {
+  const todas = await cargarTotalMaterialesEvento(
     supabase,
     datos.emergencias.map((e) => e.id),
   );
+  const items = todas.items.filter((i) => !incluidasEnGastos.includes(i.key));
+  const materiales = { total: items.reduce((s, i) => s + i.valorBruto, 0), n: items.length, items };
   return (
     <EventoDashboardAvance
       emergencias={datos.emergencias}
@@ -194,26 +230,17 @@ async function SeccionDashboard({ supabase, datos }: { supabase: SupabaseClient;
 }
 
 /** "Materiales comprados" dentro de la ficha (solo lectura: sin registrar compras). */
-async function SeccionMateriales({
-  supabase,
+function SeccionMateriales({
   datos,
-  gastosPlanilla,
+  materiales,
+  incluidasEnGastos,
 }: {
-  supabase: SupabaseClient;
   datos: DatosEvento;
-  /** Gastos de la planilla local, para comparar las compras con sus insumos. */
-  gastosPlanilla: GastoContingencia[] | null;
+  materiales: Awaited<ReturnType<typeof cargarComprasEvento>>;
+  /** Compras que ya están en Gastos: se marcan y no se suman. */
+  incluidasEnGastos: string[];
 }) {
-  const proyectos = ordenarProyectos(enriquecerProyectos(datos.emergencias));
-  const materiales = await cargarComprasEvento(supabase, datos.eventoId, proyectos);
   return (
-    <div className="flex flex-col gap-6">
-    {gastosPlanilla && materiales.compras.length > 0 ? (
-      <ComparacionComprasPlanilla
-        comparacion={compararCompras(materiales.compras, gastosPlanilla)}
-        insumos={gastosPlanilla.filter((g) => g.tipo === "insumo").length}
-      />
-    ) : null}
     <EventoMaterialesVista
       categoriaId={datos.categoriaId}
       subtipoId={datos.subtipoId}
@@ -225,8 +252,8 @@ async function SeccionMateriales({
       tablasPendientes={materiales.tablasPendientes}
       sinEncabezado
       recintosCompactos
+      incluidasEnGastos={incluidasEnGastos}
     />
-    </div>
   );
 }
 

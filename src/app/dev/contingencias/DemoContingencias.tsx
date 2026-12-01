@@ -36,6 +36,8 @@ import {
   type Cotizacion,
 } from "@/lib/contingencias/cotizaciones";
 import { aplicarLecturaFactura } from "@/lib/contingencias/lecturaFactura";
+import { completarGastosDesdeCompras, comprasIncluidasEnGastos } from "@/lib/contingencias/comprasYGastos";
+import { totalMaterialesDeCompras } from "@/lib/filtracion/dashboardCostosEvento";
 import type { DatosDocumento } from "@/lib/contingencias/leerDocumento";
 import { borradorDemo, fuenteDemo, previewsDemo } from "@/lib/informe-seguro/demo-datos";
 import { armarVistaLiquidador } from "@/lib/informe-seguro/vista";
@@ -68,6 +70,11 @@ function entradaDemo(accion: EntradaHistorial["accion"], cambios: EntradaHistori
   return { id: `demo-${accion}-${Date.now()}`, fecha: new Date().toISOString(), autor: AUTOR_DEMO, accion, cambios };
 }
 
+/** Total de materiales del dashboard, sin las compras que ya están en Gastos. */
+function totalMaterialesDemo(incluidas: string[]) {
+  return totalMaterialesDeCompras(COMPRAS_DEMO.filter((c) => !incluidas.includes(c.id)));
+}
+
 /** Informe del liquidador de la demo con el nombre nuevo del evento. */
 const vistaInforme = armarVistaLiquidador(fuenteDemo, {
   ...borradorDemo,
@@ -84,7 +91,24 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
   // Lo demás va aparte, en "Ejemplos de la demo".
   const [{ iniciales, cotizacionesIniciales, idsEjemplo, idPrincipal }] = useState(() => {
     const inventada = CONTINGENCIAS_DEMO.find((c) => c.id === "demo-temporal")!;
-    const principal: Contingencia = { ...(excel ? excel.contingencia : inventada), nombre: NOMBRE_EVENTO, evento: null };
+    const base = excel ? excel.contingencia : inventada;
+    // Los gastos agregados desde una compra (Suminco) se completan con los datos de esa compra.
+    const principal: Contingencia = {
+      ...base,
+      nombre: NOMBRE_EVENTO,
+      evento: null,
+      gastos: completarGastosDesdeCompras(
+        base.gastos,
+        COMPRAS_DEMO,
+        FILTRACIONES_DEMO.map((f) => ({
+          trabajoId: f.id,
+          recintoId: f.recinto_id,
+          codigo: f.recinto_codigo,
+          arrendatario: f.recinto_arrendatario,
+        })),
+        excel?.destinos ?? DESTINOS_DEMO,
+      ),
+    };
     const ejemplos: Contingencia[] = [
       ...(excelOriginal ? [{ ...excelOriginal.contingencia, nombre: "Planilla original, sin corregir" }] : []),
       ...(excel ? [{ ...inventada, nombre: "Gastos con datos inventados" }] : []),
@@ -324,7 +348,7 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
                   eventoId={EVENTO_ID_DEMO}
                   eventoNombre={evento.nombre}
                   puedeEditar={false}
-                  materiales={{ total: 0, n: 0, items: [] }}
+                  materiales={totalMaterialesDemo(comprasIncluidasEnGastos(COMPRAS_DEMO, evento.gastos))}
                   sinEncabezado
                 />
               ) : null}
@@ -341,6 +365,7 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
                   tablasPendientes={false}
                   sinEncabezado
                   recintosCompactos
+                  incluidasEnGastos={comprasIncluidasEnGastos(COMPRAS_DEMO, evento.gastos)}
                 />
               ) : null}
             </div>
