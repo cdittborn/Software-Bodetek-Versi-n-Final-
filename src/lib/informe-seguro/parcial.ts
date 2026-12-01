@@ -11,11 +11,15 @@ export function firmaRecinto(
 ): string {
   const recinto = borrador.recintos.find((r) => r.trabajoId === trabajoId);
   const proyecto = fuente.find((p) => p.trabajoId === trabajoId);
-  const incluido = new Map(borrador.media.map((m) => [m.trabajoMediaId, m.incluido]));
+  const elegidos = new Map(borrador.media.map((m) => [m.trabajoMediaId, m]));
   const archivos = (proyecto?.media ?? [])
     .map((m) => m.id)
     .sort()
-    .map((id) => [id, incluido.get(id) === true]);
+    .map((id) => {
+      const m = elegidos.get(id);
+      // La sección elegida (ANTES/DESPUÉS) también cuenta como cambio del recinto.
+      return m?.seccion ? [id, m.incluido === true, m.seccion] : [id, m?.incluido === true];
+    });
   const textos = borrador.subproyectos
     .filter((s) => s.trabajoId === trabajoId)
     .map((s) => [s.tipo, s.incluido, s.descripcionSeguro.trim()] as const)

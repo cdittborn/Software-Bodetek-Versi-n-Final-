@@ -172,7 +172,7 @@ export function EmergenciasListado({
         <div>
           <p className="text-sm text-muted-foreground">
             <Link href={base} className="hover:underline">
-              Lluvias y temporales
+              Contingencias › Lluvias
             </Link>
             {" / Eventos"}
           </p>

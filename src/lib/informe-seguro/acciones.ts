@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { TIPOS_PROBLEMA } from "@/lib/filtracion/problemas";
 import {
   activarLinkInforme,
+  cambiarMostrarGastos,
   cambiarToken,
   guardarInformeEnBase,
   type ResultadoPersistir,
@@ -43,6 +44,7 @@ const borradorSchema = z.object({
     incluido: z.boolean(),
     orden: z.number().int().min(0).max(10000),
     esPortada: z.boolean(),
+    seccion: z.enum(["antes", "despues"]).nullable().optional(),
   })).max(4000),
 });
 
@@ -79,6 +81,18 @@ export async function guardarInforme(input: unknown): Promise<ResultadoPersistir
     userId: sesion.userId,
     ...parsed.data,
   });
+}
+
+export async function cambiarMostrarGastosInforme(
+  eventoId: string,
+  mostrar: boolean,
+): Promise<{ ok: boolean; error?: string }> {
+  const sesion = await editor();
+  if ("error" in sesion) return { ok: false, error: sesion.error };
+  if (!z.string().uuid().safeParse(eventoId).success || typeof mostrar !== "boolean") {
+    return { ok: false, error: "Datos no válidos." };
+  }
+  return cambiarMostrarGastos({ supabase: sesion.supabase, eventoId, mostrar });
 }
 
 export async function activarLinkDelInforme(eventoId: string): Promise<ResultadoPersistir> {

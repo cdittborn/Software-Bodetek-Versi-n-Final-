@@ -13,6 +13,8 @@ type EventoFiltracionBarraCompactaProps = {
   kpis: Record<KpiFiltro, number>;
   kpiActivo: KpiFiltro | null;
   onToggleKpi: (kpi: KpiFiltro) => void;
+  /** Contadores que no se muestran (ver ocultarCotizacion.ts). */
+  ocultarKpis?: KpiFiltro[];
 };
 
 export function EventoFiltracionBarraCompacta({
@@ -20,6 +22,7 @@ export function EventoFiltracionBarraCompacta({
   kpis,
   kpiActivo,
   onToggleKpi,
+  ocultarKpis = [],
 }: EventoFiltracionBarraCompactaProps) {
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-[#f2c3c8] bg-[#fdf3f4] p-3 md:flex-row md:items-center md:gap-4 md:p-4">
@@ -38,7 +41,7 @@ export function EventoFiltracionBarraCompacta({
       </div>
 
       <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {KPI_INDICADOR_DEFS.map((k) => (
+        {KPI_INDICADOR_DEFS.filter((k) => !ocultarKpis.includes(k.id)).map((k) => (
           <KpiIndicadorPill
             key={k.id}
             label={k.label}

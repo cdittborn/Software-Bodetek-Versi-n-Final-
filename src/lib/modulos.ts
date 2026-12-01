@@ -35,6 +35,10 @@ export function moduloFromPathname(pathname: string): ModuloKey | null {
   if (pathname === "/trabajos" || pathname.startsWith("/trabajos/")) {
     return "trabajos";
   }
+  // /contingencias redirige a la categoría Contingencias del menú (permiso de Trabajos).
+  if (pathname === "/contingencias" || pathname.startsWith("/contingencias/")) {
+    return "trabajos";
+  }
   if (pathname === "/recintos" || pathname.startsWith("/recintos/")) {
     return "recintos";
   }

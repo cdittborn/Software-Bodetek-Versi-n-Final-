@@ -270,6 +270,8 @@ export default async function SubtipoTrabajosPage({ params }: PageProps) {
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-10">
       <EventosListado
+        titulo={subtipo.nombre}
+        categoria={categoria.nombre}
         eventos={eventos}
         categoriaId={categoriaId}
         subtipoId={subtipoId}

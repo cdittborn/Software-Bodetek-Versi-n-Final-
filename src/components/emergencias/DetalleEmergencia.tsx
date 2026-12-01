@@ -86,7 +86,7 @@ export function DetalleEmergencia({
         <div className="min-w-0">
           <p className="text-sm text-muted-foreground">
             <Link href={back} className="hover:underline">
-              Lluvias y temporales
+              Contingencias › Lluvias
             </Link>
           </p>
           <h1 className="text-2xl font-semibold tracking-tight">

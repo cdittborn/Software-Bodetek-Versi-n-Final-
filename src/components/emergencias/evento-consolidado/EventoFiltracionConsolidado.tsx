@@ -10,6 +10,7 @@ import { EventoFiltracionFiltros } from "@/components/emergencias/evento-consoli
 import { EventoFiltracionHeader } from "@/components/emergencias/evento-consolidado/EventoFiltracionHeader";
 import { EventoFiltracionPie } from "@/components/emergencias/evento-consolidado/EventoFiltracionPie";
 import { EventoFiltracionTabla } from "@/components/emergencias/evento-consolidado/EventoFiltracionTabla";
+import { KPIS_COTIZACION, sinCotizacionEnCompletitud } from "@/lib/filtracion/ocultarCotizacion";
 import {
   calcularAgregadoEvento,
   enriquecerProyectos,
@@ -36,6 +37,10 @@ type EventoFiltracionConsolidadoProps = {
   eventoId: string;
   eventoNombre: string;
   puedeEditar: boolean;
+  /** Dentro de la ficha con pestañas: el título y los botones los muestra la ficha. */
+  sinEncabezado?: boolean;
+  /** Propuesta: sin columna, contador ni pendientes de cotización (ver ocultarCotizacion.ts). */
+  ocultarCotizacion?: boolean;
 };
 
 export function EventoFiltracionConsolidado({
@@ -47,6 +52,8 @@ export function EventoFiltracionConsolidado({
   eventoId,
   eventoNombre,
   puedeEditar,
+  sinEncabezado = false,
+  ocultarCotizacion = false,
 }: EventoFiltracionConsolidadoProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -58,10 +65,10 @@ export function EventoFiltracionConsolidado({
   const [panelFiltrosAbierto, setPanelFiltrosAbierto] = useState(false);
   const [expandidoId, setExpandidoId] = useState<string | null>(null);
 
-  const proyectos = useMemo(
-    () => ordenarProyectos(enriquecerProyectos(emergencias)),
-    [emergencias],
-  );
+  const proyectos = useMemo(() => {
+    const enriquecidos = enriquecerProyectos(emergencias);
+    return ordenarProyectos(ocultarCotizacion ? enriquecidos.map(sinCotizacionEnCompletitud) : enriquecidos);
+  }, [emergencias, ocultarCotizacion]);
 
   const agregado = useMemo(
     () => calcularAgregadoEvento(proyectos),
@@ -108,7 +115,7 @@ export function EventoFiltracionConsolidado({
   if (proyectos.length === 0) {
     return (
       <div className="flex flex-col gap-6">
-        <EventoFiltracionHeader
+        {sinEncabezado ? null : <EventoFiltracionHeader
           categoriaId={categoriaId}
           subtipoId={subtipoId}
           eventoId={eventoId}
@@ -117,7 +124,7 @@ export function EventoFiltracionConsolidado({
           ultimaActividad={null}
           puedeEditar={puedeEditar}
           onNueva={abrirCrear}
-        />
+        />}
         <div className="rounded-xl border border-dashed p-10 text-center">
           <p className="text-muted-foreground">
             Este evento aún no tiene filtración-proyectos.
@@ -149,7 +156,19 @@ export function EventoFiltracionConsolidado({
 
   return (
     <div className="flex flex-col gap-6">
-      <EventoFiltracionHeader
+      {sinEncabezado ? (
+        puedeEditar ? (
+          <div className="flex justify-end">
+            <Button
+              type="button"
+              className="h-11 min-h-[44px] w-full bg-[#c8102e] text-white hover:bg-[#a4131f] sm:w-auto"
+              onClick={abrirCrear}
+            >
+              Nueva filtración-proyecto
+            </Button>
+          </div>
+        ) : null
+      ) : <EventoFiltracionHeader
         categoriaId={categoriaId}
         subtipoId={subtipoId}
         eventoId={eventoId}
@@ -158,13 +177,14 @@ export function EventoFiltracionConsolidado({
         ultimaActividad={ultimaActividad}
         puedeEditar={puedeEditar}
         onNueva={abrirCrear}
-      />
+      />}
 
       <EventoFiltracionBarraCompacta
         agregado={agregado}
         kpis={kpis}
         kpiActivo={kpiActivo}
         onToggleKpi={toggleKpi}
+        ocultarKpis={ocultarCotizacion ? KPIS_COTIZACION : undefined}
       />
 
       <EventoFiltracionFiltros
@@ -186,6 +206,7 @@ export function EventoFiltracionConsolidado({
         onEditar={abrirEditar}
         puedeEditar={puedeEditar}
         hayProyectosEnEvento
+        ocultarCotizacion={ocultarCotizacion}
       />
 
       <EventoFiltracionCardLista
@@ -200,7 +221,7 @@ export function EventoFiltracionConsolidado({
       <EventoFiltracionPie
         totalProyectos={proyectos.length}
         valorEvento={montos.valorEvento}
-        cotizaciones={montos.cotizaciones}
+        cotizaciones={ocultarCotizacion ? null : montos.cotizaciones}
       />
 
       <FormularioEmergencia

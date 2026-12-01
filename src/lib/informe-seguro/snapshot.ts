@@ -1,6 +1,6 @@
 import { TIPO_PROBLEMA_LABEL, type TipoProblema } from "@/lib/filtracion/problemas";
 import { parseHorasHombre } from "@/lib/informe-seguro/formato";
-import type { FuenteMedia, FuenteProyecto } from "@/lib/informe-seguro/fuente";
+import type { FuenteMedia, FuenteProyecto, MomentoMedia } from "@/lib/informe-seguro/fuente";
 
 /**
  * Reservada para la etapa de cotizaciones. Hoy el armado deja el arreglo vacío
@@ -110,6 +110,11 @@ export type SeleccionMedia = {
   incluido: boolean;
   orden: number;
   esPortada: boolean;
+  /**
+   * Sección del informe donde va (ANTES o DESPUÉS), elegida en el informe. Sin dato:
+   * la de cómo se subió en Lluvias. Es solo la selección del informe: no cambia la foto.
+   */
+  seccion?: MomentoMedia | null;
 };
 
 export type BorradorInforme = {

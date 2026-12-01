@@ -42,6 +42,8 @@ type EventoFiltracionTablaProps = {
   onEditar: (p: ProyectoFiltracionEnriquecido) => void;
   puedeEditar: boolean;
   hayProyectosEnEvento?: boolean;
+  /** Sin la columna Cotización (ver ocultarCotizacion.ts). */
+  ocultarCotizacion?: boolean;
 };
 
 function CeldaCotizacion({ p }: { p: ProyectoFiltracionEnriquecido }) {
@@ -96,6 +98,7 @@ export function EventoFiltracionTabla({
   onEditar,
   puedeEditar,
   hayProyectosEnEvento = true,
+  ocultarCotizacion = false,
 }: EventoFiltracionTablaProps) {
   if (proyectos.length === 0) {
     return (
@@ -118,7 +121,7 @@ export function EventoFiltracionTabla({
             <TableHead className="min-w-[12rem]">Diagnóstico y plan</TableHead>
             <TableHead>Antes / Después</TableHead>
             <TableHead>Planos</TableHead>
-            <TableHead className="min-w-[9rem]">Cotización</TableHead>
+            {ocultarCotizacion ? null : <TableHead className="min-w-[9rem]">Cotización</TableHead>}
             <TableHead className="min-w-[8rem]">Ejecución</TableHead>
             <TableHead>Entrega est. / real</TableHead>
             <TableHead className="min-w-[8rem]">Completitud</TableHead>
@@ -213,9 +216,11 @@ export function EventoFiltracionTabla({
                       tieneReparacion={p.media.plano_reparacion.length > 0}
                     />
                   </TableCell>
-                  <TableCell>
-                    <CeldaCotizacion p={p} />
-                  </TableCell>
+                  {ocultarCotizacion ? null : (
+                    <TableCell>
+                      <CeldaCotizacion p={p} />
+                    </TableCell>
+                  )}
                   <TableCell>
                     <div className="text-xs">
                       {p.ejecutado_por ? (
@@ -251,7 +256,7 @@ export function EventoFiltracionTabla({
                 </TableRow>
                 {expandido ? (
                   <TableRow className="hover:bg-transparent">
-                    <TableCell colSpan={10} className="p-0">
+                    <TableCell colSpan={ocultarCotizacion ? 9 : 10} className="p-0">
                       <EventoFiltracionFilaExpandida
                         proyecto={p}
                         puedeEditar={puedeEditar}

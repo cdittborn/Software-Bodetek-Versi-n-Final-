@@ -27,6 +27,19 @@ export function mediaSeleccionada(borrador: BorradorInforme, id: string): boolea
   return sel?.incluido === true;
 }
 
+/**
+ * Sección del informe (ANTES o DESPUÉS) de un archivo: la elegida en el informe o,
+ * si no se eligió, cómo se subió en Lluvias.
+ */
+export function seccionDe(borrador: BorradorInforme, media: FuenteMedia): MomentoMedia {
+  return borrador.media.find((m) => m.trabajoMediaId === media.id)?.seccion ?? media.momento;
+}
+
+/** El archivo está en el informe, en esa sección. Un archivo va en una sola sección. */
+export function mediaEnSeccion(borrador: BorradorInforme, media: FuenteMedia, seccion: MomentoMedia): boolean {
+  return mediaSeleccionada(borrador, media.id) && seccionDe(borrador, media) === seccion;
+}
+
 export function puedeValidarRecinto(borrador: BorradorInforme, trabajoId: string): boolean {
   return borrador.subproyectos.some(
     (s) => s.trabajoId === trabajoId && textoEnInforme(s.descripcionSeguro),
@@ -59,7 +72,7 @@ export function resumenPantalla(
       totalMedia += 1;
       const on = mediaSeleccionada(borrador, media.id);
       if (on) seleccionados += 1;
-      if (on && media.momento === "despues") despues = true;
+      if (on && seccionDe(borrador, media) === "despues") despues = true;
     }
     if (despues) conDespues += 1;
   }

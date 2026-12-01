@@ -6,6 +6,7 @@ import { PantallaInformeSeguro } from "@/components/informe-seguro/PantallaInfor
 import type { FuenteProyecto } from "@/lib/informe-seguro/fuente";
 import type { ResultadoPersistir } from "@/lib/informe-seguro/resultado";
 import type { BorradorInforme } from "@/lib/informe-seguro/snapshot";
+import type { Contingencia } from "@/lib/contingencias/gastos";
 
 type InformeSeguroRutaProps = {
   modoInicial?: "edicion" | "liquidador";
@@ -22,6 +23,13 @@ type InformeSeguroRutaProps = {
   onActivar?: () => Promise<ResultadoPersistir>;
   onDesactivar?: () => Promise<ResultadoPersistir>;
   onRegenerar?: () => Promise<ResultadoPersistir>;
+  /** ANTES y DESPUÉS muestran todos los archivos del recinto y se elige en cuál va cada uno. */
+  eleccionLibre?: boolean;
+  /** Gastos del evento para la pestaña "Gastos" del liquidador (propuesta). */
+  gastos?: Contingencia | null;
+  mostrarGastosInicial?: boolean;
+  onCambiarMostrarGastos?: (mostrar: boolean) => Promise<{ ok: boolean; error?: string }>;
+  descargaPdf?: boolean;
 };
 
 export function InformeSeguroRuta(props: InformeSeguroRutaProps) {
@@ -68,6 +76,11 @@ export function InformeSeguroRuta(props: InformeSeguroRutaProps) {
       onActivar={props.onActivar}
       onDesactivar={props.onDesactivar}
       onRegenerar={props.onRegenerar}
+      eleccionLibre={props.eleccionLibre}
+      gastos={props.gastos}
+      mostrarGastosInicial={props.mostrarGastosInicial}
+      onCambiarMostrarGastos={props.onCambiarMostrarGastos}
+      descargaPdf={props.descargaPdf}
       onAlternarModo={
         props.controles && props.modoInicial !== "liquidador"
           ? () => setModo((actual) => (actual === "edicion" ? "liquidador" : "edicion"))
