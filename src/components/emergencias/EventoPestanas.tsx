@@ -89,8 +89,12 @@ export function EventoPestanas({
                     href={hrefsExtra[s]}
                     aria-current={activa === s ? "page" : undefined}
                     className={cn(
-                      claseAccionEvento,
-                      activa === s && "border-zinc-900 bg-zinc-900 text-white hover:bg-zinc-800 hover:text-white",
+                      // Amarillo pastel con borde amarillo más oscuro; texto casi negro para que se lea bien.
+                      "inline-flex h-11 min-h-[44px] items-center justify-center rounded-md border-2 px-4 text-sm font-semibold text-amber-950",
+                      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-700 focus-visible:ring-offset-2",
+                      activa === s
+                        ? "border-amber-600 bg-amber-300"
+                        : "border-amber-400 bg-amber-100 hover:bg-amber-200",
                     )}
                   >
                     {ETIQUETA_EXTRA[s]}
