@@ -220,7 +220,12 @@ export function PantallaInformeSeguro({
     [proyectos, borradorVista],
   );
   const encontrado = proyectos.findIndex((p) => p.codigo === recintoCodigo);
-  const indice = encontrado >= 0 ? encontrado : !recintoCodigo && proyectos.length > 0 ? 0 : -1;
+  // "Ver como liquidador" con un recinto abierto que el liquidador no ve (no validado):
+  // se muestra el primero del informe, con un aviso, en vez de "Ese recinto no está en el informe".
+  const fueraDeVista = !editando && Boolean(recintoCodigo) && encontrado < 0 && proyectos.length > 0;
+  const recintoFuera = fueraDeVista ? fuente.find((p) => p.codigo === recintoCodigo) ?? null : null;
+  const indice =
+    encontrado >= 0 ? encontrado : (!recintoCodigo || fueraDeVista) && proyectos.length > 0 ? 0 : -1;
   const abierto = Boolean(recintoCodigo) && encontrado >= 0;
   const actual = indice >= 0 ? proyectos[indice] ?? null : null;
 
@@ -658,6 +663,12 @@ export function PantallaInformeSeguro({
                 <ChevronLeft className="size-5" aria-hidden />
                 Todos los recintos
               </button>
+              {recintoFuera ? (
+                <p role="status" className="mb-3 rounded-[10px] border border-[#F3DFB8] bg-[#FFF8EC] px-3.5 py-2.5 text-sm text-[#3A2A10]">
+                  {recintoFuera.recintoCodigo} · {recintoFuera.arrendatario} no aparece en el informe del liquidador porque
+                  su descripción no está validada. Se muestra el primer recinto del informe.
+                </p>
+              ) : null}
               <Detalle
                 proyecto={actual}
                 posicion={indice + 1}

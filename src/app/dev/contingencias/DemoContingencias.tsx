@@ -48,6 +48,8 @@ import { cn } from "@/lib/utils";
 export type VistaDemo = { nombre: "lista" } | { nombre: "evento"; id: string; pestana: SeccionEvento };
 
 const BASE = "/dev/contingencias";
+/** La misma pestaña con los datos reales (evento "Temporal 16 ago 2026"; necesita la sesión iniciada). */
+const INFORME_DATOS_REALES = "/dev/contingencias/real/e/703356ea-67df-4490-9f92-bb88886973e4/informe";
 /** Nombre del evento después de la migración (hoy se llama "Temporal 16 ago 2026"). */
 const NOMBRE_EVENTO = "Lluvias · Agosto 2026";
 const FECHA_EVENTO = "2026-08-16";
@@ -412,8 +414,11 @@ function PestanaInforme({ evento }: { evento: Contingencia }) {
   return (
     <div className="flex flex-col gap-4">
       <p className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-        <strong>Demo:</strong>{" "}es el mismo editor del informe para el seguro, con recintos y fotos inventados.
-        &ldquo;Guardar cambios&rdquo; está desactivado: nada se guarda.
+        <strong>Demo:</strong>{" "}es el mismo editor del informe para el seguro, con recintos y fotos{" "}
+        <strong>inventados</strong>. &ldquo;Guardar cambios&rdquo; está desactivado: nada se guarda.{" "}
+        <Link href={INFORME_DATOS_REALES} className="inline-flex min-h-[44px] items-center font-semibold underline">
+          Ver con los datos reales del temporal →
+        </Link>
       </p>
       <div className="overflow-hidden rounded-xl border border-zinc-200">
         <EditorInformePrueba
