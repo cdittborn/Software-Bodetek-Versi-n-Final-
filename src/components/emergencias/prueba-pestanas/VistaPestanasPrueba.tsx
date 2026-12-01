@@ -1,6 +1,6 @@
 /**
  * VISTA DE PRUEBA (solo `npm run dev`, solo con ?vista=pestanas): el evento real
- * con la ficha propuesta en tres pestañas. Solo lectura: no guarda nada, no cambia
+ * con la ficha propuesta en pestañas. Solo lectura: no guarda nada, no cambia
  * el menú ni la base. Los gastos salen de la planilla local (data/), no de la base.
  */
 import { Suspense } from "react";
@@ -131,7 +131,7 @@ export async function VistaPestanasPrueba({
       <div className="rounded-xl border-2 border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-900">
         <p>
           <strong>Vista de prueba en tu computador · solo lectura.</strong> Así se vería este evento dentro de
-          Contingencias › Lluvias, con tres pestañas. No se guarda nada y el menú y la base no cambian.
+          Contingencias › Lluvias, con sus pestañas. No se guarda nada y el menú y la base no cambian.
         </p>
         <p className="mt-1">
           Filtraciones, recintos y fotos son los reales. Los gastos salen de la planilla corregida de este computador. Con
@@ -152,9 +152,18 @@ export async function VistaPestanasPrueba({
         primerGasto={rango?.desde ?? null}
         ultimoGasto={rango?.hasta ?? null}
         activa={pestana}
-        hrefs={{ filtraciones: href("filtraciones"), gastos: href("gastos"), informe: href("informe") }}
-        contadores={{ filtraciones: datos.emergencias.length, ...(gastos ? { gastos: gastos.gastos.length } : {}) }}
-        hrefsExtra={{ dashboard: href("dashboard"), materiales: href("materiales") }}
+        hrefs={{
+          filtraciones: href("filtraciones"),
+          gastos: href("gastos"),
+          materiales: href("materiales"),
+          informe: href("informe"),
+        }}
+        contadores={{
+          filtraciones: datos.emergencias.length,
+          ...(gastos ? { gastos: gastos.gastos.length } : {}),
+          materiales: compras.compras.length,
+        }}
+        hrefsExtra={{ dashboard: href("dashboard") }}
       />
 
       {pestana === "dashboard" ? (

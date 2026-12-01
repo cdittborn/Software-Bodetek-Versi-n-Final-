@@ -3,20 +3,21 @@ import { buttonVariants } from "@/components/ui/button";
 import { formatFechaCl } from "@/lib/trabajos";
 import { cn } from "@/lib/utils";
 
-export type PestanaEvento = "filtraciones" | "gastos" | "informe";
+export type PestanaEvento = "filtraciones" | "gastos" | "materiales" | "informe";
 /** Secciones que se abren con los botones del encabezado (dentro de la misma ficha). */
-export type SeccionExtraEvento = "dashboard" | "materiales";
+export type SeccionExtraEvento = "dashboard";
 export type SeccionEvento = PestanaEvento | SeccionExtraEvento;
 
 const ETIQUETA_EXTRA: Record<SeccionExtraEvento, string> = {
   dashboard: "Dashboard general",
-  materiales: "Materiales comprados",
 };
 
+/** Las pestañas, en este orden. */
 const ETIQUETA: Record<PestanaEvento, string> = {
   filtraciones: "Filtraciones",
   gastos: "Gastos",
-  informe: "Informe",
+  materiales: "Materiales",
+  informe: "Visualización de informe",
 };
 
 type Props = {
@@ -31,15 +32,15 @@ type Props = {
   ultimoGasto: string | null;
   activa: SeccionEvento;
   hrefs: Record<PestanaEvento, string>;
-  /** Botones "Dashboard general" y "Materiales comprados" que abren su sección en esta misma ficha. */
+  /** Botón "Dashboard general", que abre su sección en esta misma ficha. */
   hrefsExtra?: Record<SeccionExtraEvento, string>;
   /** Contadores junto a cada pestaña (ej. 24 filtraciones, 68 gastos). */
   contadores?: Partial<Record<PestanaEvento, number>>;
-  /** Botones extra del encabezado (Dashboard general, Materiales comprados). */
+  /** Botones extra del encabezado. */
   acciones?: React.ReactNode;
 };
 
-/** Encabezado de un evento de Contingencias con sus pestañas: Filtraciones, Gastos e Informe. */
+/** Encabezado de un evento de Contingencias con sus pestañas: Filtraciones, Gastos, Materiales y Visualización de informe. */
 export function EventoPestanas({
   categoria,
   subcategoria,
@@ -100,15 +101,16 @@ export function EventoPestanas({
           </div>
         ) : null}
       </div>
-      <nav aria-label="Secciones del evento" className="-mx-4 overflow-x-auto px-4">
-        <ul className="flex min-w-max gap-1 border-b border-zinc-200">
+      {/* En celular, las pestañas en dos filas (que se vean todas); desde tablet, en una. */}
+      <nav aria-label="Secciones del evento">
+        <ul className="grid grid-cols-2 gap-x-1 border-b border-zinc-200 sm:flex sm:flex-wrap">
           {(Object.keys(ETIQUETA) as PestanaEvento[]).map((p) => (
             <li key={p}>
               <Link
                 href={hrefs[p]}
                 aria-current={p === activa ? "page" : undefined}
                 className={cn(
-                  "-mb-px inline-flex min-h-[44px] items-center gap-2 border-b-2 px-4 text-sm font-medium",
+                  "-mb-px flex min-h-[44px] items-center gap-2 border-b-2 px-3 text-sm font-medium sm:px-4",
                   p === activa
                     ? "border-[#c8102e] text-zinc-900"
                     : "border-transparent text-muted-foreground hover:text-zinc-900",

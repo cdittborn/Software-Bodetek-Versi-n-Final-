@@ -402,10 +402,11 @@ function Encabezado({ evento, pestana }: { evento: Contingencia; pestana: Seccio
       hrefs={{
         filtraciones: hrefEvento(evento.id),
         gastos: hrefEvento(evento.id, "gastos"),
+        materiales: hrefEvento(evento.id, "materiales"),
         informe: hrefEvento(evento.id, "informe"),
       }}
-      contadores={{ filtraciones: FILTRACIONES_DEMO.length, gastos: evento.gastos.length }}
-      hrefsExtra={{ dashboard: hrefEvento(evento.id, "dashboard"), materiales: hrefEvento(evento.id, "materiales") }}
+      contadores={{ filtraciones: FILTRACIONES_DEMO.length, gastos: evento.gastos.length, materiales: COMPRAS_DEMO.length }}
+      hrefsExtra={{ dashboard: hrefEvento(evento.id, "dashboard") }}
     />
   );
 }

@@ -218,7 +218,7 @@ export function FichaContingencia({
             </Button>
           ) : null}
         </div>
-        {/* Dentro de la ficha del evento, las descargas van en la pestaña Informe. */}
+        {/* Dentro de la ficha del evento, las descargas van en la pestaña Visualización de informe. */}
         {enPestana ? null : <BotonesInforme contingencia={contingencia} />}
         <GastosSinFactura
           gastos={gastos}

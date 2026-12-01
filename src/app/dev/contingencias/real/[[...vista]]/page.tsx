@@ -32,9 +32,9 @@ const hrefEvento = (id: string, p: SeccionEvento = "filtraciones") =>
  *   /dev/contingencias/real                 → Contingencias › Lluvias (eventos reales)
  *   /dev/contingencias/real/e/[id]          → pestaña Filtraciones (tabla real)
  *   /dev/contingencias/real/e/[id]/gastos   → pestaña Gastos (planilla corregida)
- *   /dev/contingencias/real/e/[id]/informe  → pestaña Informe (borrador real + gastos)
+ *   /dev/contingencias/real/e/[id]/informe  → pestaña Visualización de informe (borrador real + gastos)
  *   /dev/contingencias/real/e/[id]/dashboard   → Dashboard general (dentro de la misma ficha)
- *   /dev/contingencias/real/e/[id]/materiales  → Materiales comprados (dentro de la misma ficha)
+ *   /dev/contingencias/real/e/[id]/materiales  → pestaña Materiales (lo de Materiales comprados)
  */
 export default async function DemoDatosRealesPage({ params }: PageProps) {
   if (process.env.NODE_ENV === "production") notFound();

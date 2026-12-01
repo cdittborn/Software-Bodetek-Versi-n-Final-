@@ -14,7 +14,7 @@ type PageProps = {
  *   /dev/contingencias                 → Contingencias › Lluvias (lista de eventos)
  *   /dev/contingencias/e/[id]          → evento, pestaña Filtraciones
  *   /dev/contingencias/e/[id]/gastos   → pestaña Gastos
- *   /dev/contingencias/e/[id]/informe  → pestaña Informe (uno solo)
+ *   /dev/contingencias/e/[id]/informe  → pestaña Visualización de informe (uno solo)
  */
 export default async function ContingenciasDevPage({ params }: PageProps) {
   if (process.env.NODE_ENV === "production") notFound();
