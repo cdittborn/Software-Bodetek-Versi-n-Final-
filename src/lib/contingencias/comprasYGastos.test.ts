@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { completarGastosDesdeCompras, comprasIncluidasEnGastos } from "@/lib/contingencias/comprasYGastos";
+import { completarGastosDesdeCompras, comprasTambienEnGastos } from "@/lib/contingencias/comprasYGastos";
 import { aplicarCorrecciones } from "@/lib/contingencias/excelGastos";
 import type { CompraMaterial } from "@/lib/filtracion/materiales";
 
@@ -62,10 +62,15 @@ describe("gasto agregado desde una compra", () => {
     );
   });
 
-  it("con el gasto en la planilla, la compra queda como 'ya incluida en Gastos'", () => {
+  it("la compra que se agregó a Gastos no lleva la etiqueta 'También en Gastos'", () => {
     const completos = completarGastosDesdeCompras(gastos, [compra], [], []);
-    assert.deepEqual(comprasIncluidasEnGastos([compra], completos), ["c-suminco"]);
+    assert.deepEqual(comprasTambienEnGastos([compra], completos), []);
+  });
+
+  it("una compra que ya estaba en la planilla sí la lleva", () => {
+    const planilla = [{ ...gastos[0]!, id: "excel-insumo-9", origenCompra: undefined, numeroDocumento: "455", fecha: "2026-08-21" }];
+    assert.deepEqual(comprasTambienEnGastos([compra], planilla), ["c-suminco"]);
     const otra: CompraMaterial = { ...compra, id: "otra", proveedor: "Otra", numeroFactura: "1", valorNeto: 5, valorBruto: 6 };
-    assert.deepEqual(comprasIncluidasEnGastos([otra], completos), []);
+    assert.deepEqual(comprasTambienEnGastos([otra], planilla), []);
   });
 });

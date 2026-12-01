@@ -36,7 +36,7 @@ import {
   type Cotizacion,
 } from "@/lib/contingencias/cotizaciones";
 import { aplicarLecturaFactura } from "@/lib/contingencias/lecturaFactura";
-import { completarGastosDesdeCompras, comprasIncluidasEnGastos } from "@/lib/contingencias/comprasYGastos";
+import { completarGastosDesdeCompras, comprasTambienEnGastos } from "@/lib/contingencias/comprasYGastos";
 import { totalMaterialesDeCompras } from "@/lib/filtracion/dashboardCostosEvento";
 import type { DatosDocumento } from "@/lib/contingencias/leerDocumento";
 import { borradorDemo, fuenteDemo, previewsDemo } from "@/lib/informe-seguro/demo-datos";
@@ -68,11 +68,6 @@ const AUTOR_DEMO = "Tú (demo)";
 
 function entradaDemo(accion: EntradaHistorial["accion"], cambios: EntradaHistorial["cambios"]): EntradaHistorial {
   return { id: `demo-${accion}-${Date.now()}`, fecha: new Date().toISOString(), autor: AUTOR_DEMO, accion, cambios };
-}
-
-/** Total de materiales del dashboard, sin las compras que ya están en Gastos. */
-function totalMaterialesDemo(incluidas: string[]) {
-  return totalMaterialesDeCompras(COMPRAS_DEMO.filter((c) => !incluidas.includes(c.id)));
 }
 
 /** Informe del liquidador de la demo con el nombre nuevo del evento. */
@@ -348,7 +343,7 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
                   eventoId={EVENTO_ID_DEMO}
                   eventoNombre={evento.nombre}
                   puedeEditar={false}
-                  materiales={totalMaterialesDemo(comprasIncluidasEnGastos(COMPRAS_DEMO, evento.gastos))}
+                  materiales={totalMaterialesDeCompras(COMPRAS_DEMO)}
                   sinEncabezado
                 />
               ) : null}
@@ -365,7 +360,7 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
                   tablasPendientes={false}
                   sinEncabezado
                   recintosCompactos
-                  incluidasEnGastos={comprasIncluidasEnGastos(COMPRAS_DEMO, evento.gastos)}
+                  tambienEnGastos={comprasTambienEnGastos(COMPRAS_DEMO, evento.gastos)}
                 />
               ) : null}
             </div>

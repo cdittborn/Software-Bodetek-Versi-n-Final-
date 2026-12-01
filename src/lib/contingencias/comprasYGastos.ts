@@ -2,8 +2,9 @@
  * Relación entre "Materiales comprados" (compras_materiales) y los gastos de la
  * contingencia (la planilla):
  *
- * - Una compra que ya está como gasto se cuenta UNA sola vez, la de Gastos: en
- *   Materiales queda marcada "Ya incluida en Gastos" y no se suma en ningún total.
+ * - Una compra que también está como gasto en la planilla lleva en Materiales la
+ *   etiqueta "También en Gastos". Materiales se ve y suma igual que siempre; en
+ *   Gastos y en el informe solo entran los gastos, así que se cuenta una sola vez.
  * - Un gasto agregado desde una compra (corrección "agregar_gasto" con
  *   `origenCompra`) toma de la compra la fecha, el N° de factura, el IVA, el PDF
  *   y los recintos (repartido en partes iguales).
@@ -13,9 +14,16 @@ import type { GastoContingencia, OpcionDestino, RepartoGasto } from "@/lib/conti
 import { mismaEmpresa } from "@/lib/contingencias/lecturaFactura";
 import { repartirEntero, type CompraMaterial } from "@/lib/filtracion/materiales";
 
-/** Ids de las compras que ya están en Gastos (misma factura y proveedor, o mismo proveedor y monto). */
-export function comprasIncluidasEnGastos(compras: CompraMaterial[], gastos: GastoContingencia[]): string[] {
-  return compararCompras(compras, gastos)
+/**
+ * Ids de las compras que también están en la planilla (misma factura y proveedor, o
+ * mismo proveedor y monto). No cuenta los gastos agregados desde una compra (Suminco):
+ * esos se crearon a partir de Materiales, no son una repetición.
+ */
+export function comprasTambienEnGastos(compras: CompraMaterial[], gastos: GastoContingencia[]): string[] {
+  return compararCompras(
+    compras,
+    gastos.filter((g) => !g.origenCompra),
+  )
     .filter((c) => c.coincidencias.some((x) => x.nivel === "repetida"))
     .map((c) => c.compra.id);
 }

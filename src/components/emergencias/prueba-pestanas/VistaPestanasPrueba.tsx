@@ -16,7 +16,7 @@ import { EventoFiltracionConsolidado } from "@/components/emergencias/evento-con
 import { InformeSeguroRuta } from "@/components/informe-seguro/InformeSeguroRuta";
 import { SeccionGastosInforme } from "@/components/informe-seguro/SeccionGastosInforme";
 import { rangoFechasGastos } from "@/lib/contingencias/gastos";
-import { completarGastosDesdeCompras, comprasIncluidasEnGastos } from "@/lib/contingencias/comprasYGastos";
+import { completarGastosDesdeCompras, comprasTambienEnGastos } from "@/lib/contingencias/comprasYGastos";
 import { datosInforme } from "@/lib/contingencias/informe";
 import { cotizacionesDesdeGastos, resumenCotizacionesAprobadas } from "@/lib/contingencias/cotizaciones";
 import { EVENTO_PLANILLA_ID, leerPlanillaLocal } from "@/lib/contingencias/planillaLocal";
@@ -93,7 +93,7 @@ export async function VistaPestanasPrueba({
   const fechaEvento = (evento?.fecha as string | null) ?? "";
   const nombreVisible = nombre ?? datos.eventoNombre;
   // Compras de "Materiales comprados" (con tu sesión): completan los gastos agregados desde
-  // una compra (Suminco) y marcan las compras que ya están en Gastos, para no sumarlas dos veces.
+  // una compra (Suminco) y ponen la etiqueta "También en Gastos" a las que ya están en la planilla.
   const compras = await cargarComprasEvento(
     supabase,
     datos.eventoId,
@@ -116,7 +116,7 @@ export async function VistaPestanasPrueba({
     planilla.excel && gastosPlanilla
       ? { ...planilla.excel.contingencia, nombre: nombreVisible, gastos: gastosPlanilla }
       : null;
-  const incluidasEnGastos = gastosPlanilla ? comprasIncluidasEnGastos(compras.compras, gastosPlanilla) : [];
+  const tambienEnGastos = gastosPlanilla ? comprasTambienEnGastos(compras.compras, gastosPlanilla) : [];
   const rango = gastos ? rangoFechasGastos(gastos.gastos) : null;
 
   return (
@@ -152,10 +152,10 @@ export async function VistaPestanasPrueba({
       />
 
       {pestana === "dashboard" ? (
-        <SeccionDashboard supabase={supabase} datos={datos} incluidasEnGastos={incluidasEnGastos} />
+        <SeccionDashboard supabase={supabase} datos={datos} />
       ) : null}
       {pestana === "materiales" ? (
-        <SeccionMateriales datos={datos} materiales={compras} incluidasEnGastos={incluidasEnGastos} />
+        <SeccionMateriales datos={datos} materiales={compras} tambienEnGastos={tambienEnGastos} />
       ) : null}
 
       {pestana === "filtraciones" ? (
@@ -197,22 +197,11 @@ export async function VistaPestanasPrueba({
 }
 
 /** "Dashboard general" dentro de la ficha (solo lectura: sin crear ni editar). */
-async function SeccionDashboard({
-  supabase,
-  datos,
-  incluidasEnGastos,
-}: {
-  supabase: SupabaseClient;
-  datos: DatosEvento;
-  /** Compras que ya están en Gastos: no se suman en el total de materiales. */
-  incluidasEnGastos: string[];
-}) {
-  const todas = await cargarTotalMaterialesEvento(
+async function SeccionDashboard({ supabase, datos }: { supabase: SupabaseClient; datos: DatosEvento }) {
+  const materiales = await cargarTotalMaterialesEvento(
     supabase,
     datos.emergencias.map((e) => e.id),
   );
-  const items = todas.items.filter((i) => !incluidasEnGastos.includes(i.key));
-  const materiales = { total: items.reduce((s, i) => s + i.valorBruto, 0), n: items.length, items };
   return (
     <EventoDashboardAvance
       emergencias={datos.emergencias}
@@ -233,12 +222,12 @@ async function SeccionDashboard({
 function SeccionMateriales({
   datos,
   materiales,
-  incluidasEnGastos,
+  tambienEnGastos,
 }: {
   datos: DatosEvento;
   materiales: Awaited<ReturnType<typeof cargarComprasEvento>>;
-  /** Compras que ya están en Gastos: se marcan y no se suman. */
-  incluidasEnGastos: string[];
+  /** Compras que también están en la planilla: solo llevan una etiqueta. */
+  tambienEnGastos: string[];
 }) {
   return (
     <EventoMaterialesVista
@@ -252,7 +241,7 @@ function SeccionMateriales({
       tablasPendientes={materiales.tablasPendientes}
       sinEncabezado
       recintosCompactos
-      incluidasEnGastos={incluidasEnGastos}
+      tambienEnGastos={tambienEnGastos}
     />
   );
 }
