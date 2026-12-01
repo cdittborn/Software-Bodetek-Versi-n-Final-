@@ -5,6 +5,7 @@ import { InformeSeguroRuta } from "@/components/informe-seguro/InformeSeguroRuta
 import type { FuenteProyecto } from "@/lib/informe-seguro/fuente";
 import type { ResultadoPersistir } from "@/lib/informe-seguro/resultado";
 import type { BorradorInforme } from "@/lib/informe-seguro/snapshot";
+import type { Contingencia } from "@/lib/contingencias/gastos";
 
 const NO_EN_PRUEBA = "En la vista de prueba no se cambia el link. Hazlo desde la página del informe de hoy.";
 
@@ -16,6 +17,8 @@ type Props = {
   /** Link del liquidador que ya existe (el mismo de siempre); null si aún no hay. */
   linkPath: string | null;
   dashboardHref?: string;
+  /** Gastos del evento (planilla corregida) para la pestaña "Gastos" del liquidador. */
+  gastos?: Contingencia | null;
 };
 
 /**
@@ -28,7 +31,15 @@ type Props = {
  * - Desactivar o generar un link nuevo no se hace aquí.
  * - ANTES y DESPUÉS muestran todos los archivos del recinto y se elige en cuál va cada uno.
  */
-export function EditorInformePrueba({ fuente, inicial, previews, tokenActivo, linkPath, dashboardHref }: Props) {
+export function EditorInformePrueba({
+  fuente,
+  inicial,
+  previews,
+  tokenActivo,
+  linkPath,
+  dashboardHref,
+  gastos = null,
+}: Props) {
   const soloCopiar = async (): Promise<ResultadoPersistir> =>
     tokenActivo && linkPath
       ? { ok: true, tokenActivo: true, linkPath }
@@ -53,6 +64,7 @@ export function EditorInformePrueba({ fuente, inicial, previews, tokenActivo, li
         onDesactivar={noEnPrueba}
         onRegenerar={noEnPrueba}
         eleccionLibre
+        gastos={gastos}
       />
     </Suspense>
   );

@@ -12,7 +12,7 @@ import { cargarTotalMaterialesEvento } from "@/lib/filtracion/cargarTotalMateria
 import { cargarComprasEvento } from "@/lib/filtracion/cargarComprasEvento";
 import { ordenarProyectos } from "@/lib/filtracion/filtrosEvento";
 import { EventoFiltracionConsolidado } from "@/components/emergencias/evento-consolidado/EventoFiltracionConsolidado";
-import { rangoFechasGastos } from "@/lib/contingencias/gastos";
+import { rangoFechasGastos, type Contingencia } from "@/lib/contingencias/gastos";
 import {
   completarGastosDesdeCompras,
   comprasAgregadasAGastos,
@@ -224,6 +224,7 @@ export async function VistaPestanasPrueba({
           rol={rol}
           fechaEvento={fechaEvento}
           hrefDashboard={href("dashboard")}
+          gastos={gastos}
         />
       ) : null}
     </div>
@@ -295,12 +296,15 @@ async function PestanaInforme({
   rol,
   fechaEvento,
   hrefDashboard,
+  gastos,
 }: {
   supabase: SupabaseClient;
   datos: DatosEvento;
   rol: string | null;
   fechaEvento: string;
   hrefDashboard: string;
+  /** Gastos (planilla corregida + Suminco) para la pestaña "Gastos" del liquidador. */
+  gastos: Contingencia | null;
 }) {
   // Igual que la página del informe: solo Gerente General y Administrador.
   if (rol !== "admin" && rol !== "pablo") {
@@ -339,6 +343,7 @@ async function PestanaInforme({
           tokenActivo={leido.informe?.tokenActivo ?? false}
           linkPath={leido.informe ? informeSeguroPublicoHref(leido.informe.token) : null}
           dashboardHref={hrefDashboard}
+          gastos={gastos}
         />
       </div>
     </div>

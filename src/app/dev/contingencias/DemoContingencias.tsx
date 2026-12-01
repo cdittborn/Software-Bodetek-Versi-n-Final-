@@ -428,6 +428,7 @@ function PestanaInforme({ evento }: { evento: Contingencia }) {
           tokenActivo={false}
           linkPath={null}
           dashboardHref={hrefEvento(evento.id, "dashboard")}
+          gastos={evento}
         />
       </div>
     </div>

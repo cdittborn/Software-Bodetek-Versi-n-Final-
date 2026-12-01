@@ -7,6 +7,8 @@ type Props = {
   datos: DatosInforme;
   /** Cotizaciones aprobadas con lo facturado y lo que falta (si hay). */
   cotizaciones?: ReturnType<typeof resumenCotizacionesAprobadas>;
+  /** Versión simple para el liquidador: sin la línea de facturas adjuntas o pendientes. */
+  simple?: boolean;
 };
 
 const TH = "px-3 py-2 text-left font-medium";
@@ -14,7 +16,7 @@ const TD = "px-3 py-2";
 const NUM = "px-3 py-2 text-right tabular-nums";
 
 /** Sección "Gastos" del informe para el liquidador. */
-export function SeccionGastosInforme({ datos, cotizaciones }: Props) {
+export function SeccionGastosInforme({ datos, cotizaciones, simple = false }: Props) {
   const { totales, resumen, bodegas, facturas } = datos;
   const conPersonal = datos.gastos.some((g) => g.tipo === "personal" && g.filas.length > 0);
   return (
@@ -28,29 +30,29 @@ export function SeccionGastosInforme({ datos, cotizaciones }: Props) {
         </p>
       </div>
 
-      <dl className="grid grid-cols-3 gap-2 rounded-xl border border-zinc-200 bg-white p-4 text-center">
+      <dl className="grid grid-cols-1 gap-2 rounded-xl border border-zinc-200 bg-white p-4 sm:grid-cols-3 sm:text-center">
         {[
           ["Neto", totales.neto],
           ["IVA", totales.iva],
           ["Total", totales.total],
         ].map(([t, v]) => (
-          <div key={t as string}>
-            <dt className="text-xs text-muted-foreground">{t}</dt>
-            <dd className="text-base font-semibold tabular-nums md:text-xl">{formatMontoClp(v as number)}</dd>
+          <div key={t as string} className="flex items-baseline justify-between gap-3 sm:block">
+            <dt className="text-sm text-muted-foreground sm:text-xs">{t}</dt>
+            <dd className="text-xl font-semibold tabular-nums">{formatMontoClp(v as number)}</dd>
           </div>
         ))}
       </dl>
 
       <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white">
-        <table className="w-full min-w-[480px] text-sm">
+        <table className="w-full text-sm">
           <caption className="px-3 pt-3 text-left text-sm font-semibold">Por tipo de gasto</caption>
           <thead className="text-muted-foreground">
             <tr>
               <th className={TH}>Tipo</th>
               <th className={`${TH} text-right`}>Gastos</th>
               <th className={`${TH} text-right`}>Neto</th>
-              <th className={`${TH} text-right`}>IVA</th>
-              <th className={`${TH} text-right`}>Total</th>
+              <th className={`${TH} hidden text-right sm:table-cell`}>IVA</th>
+              <th className={`${TH} hidden text-right sm:table-cell`}>Total</th>
             </tr>
           </thead>
           <tbody>
@@ -59,8 +61,8 @@ export function SeccionGastosInforme({ datos, cotizaciones }: Props) {
                 <td className={TD}>{r.tipo}</td>
                 <td className={NUM}>{r.n}</td>
                 <td className={NUM}>{formatMontoClp(r.neto)}</td>
-                <td className={NUM}>{formatMontoClp(r.iva)}</td>
-                <td className={NUM}>{formatMontoClp(r.total)}</td>
+                <td className={`${NUM} hidden sm:table-cell`}>{formatMontoClp(r.iva)}</td>
+                <td className={`${NUM} hidden sm:table-cell`}>{formatMontoClp(r.total)}</td>
               </tr>
             ))}
           </tbody>
@@ -68,8 +70,8 @@ export function SeccionGastosInforme({ datos, cotizaciones }: Props) {
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white">
-        <table className="w-full min-w-[420px] text-sm">
-          <caption className="px-3 pt-3 text-left text-sm font-semibold">Total por bodega (neto)</caption>
+        <table className="w-full text-sm">
+          <caption className="px-3 pt-3 text-left text-sm font-semibold">Total por bodega (neto, de mayor a menor)</caption>
           <thead className="text-muted-foreground">
             <tr>
               <th className={TH}>Bodega o espacio</th>
@@ -147,12 +149,14 @@ export function SeccionGastosInforme({ datos, cotizaciones }: Props) {
         </div>
       ) : null}
 
+      {simple ? null : (
       <p className="text-sm">
         <span className="font-medium">Facturas:</span> {facturas.adjuntas.length} adjuntas ·{" "}
         <span className={facturas.pendientes.length ? "text-[#a4131f]" : undefined}>
           {facturas.pendientes.length} pendientes
         </span>
       </p>
+      )}
     </section>
   );
 }

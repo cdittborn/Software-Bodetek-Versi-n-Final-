@@ -16,12 +16,23 @@ function descargar(datos: BlobPart, tipo: string, nombre: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** "Descargar informe para el liquidador" en PDF y en Excel. Se genera en el navegador. */
-export function BotonesInforme({ contingencia }: { contingencia: Contingencia }) {
+/**
+ * "Descargar informe para el liquidador" en PDF y en Excel. Se genera en el navegador.
+ * Variante "liquidador": "Descargar detalle" (PDF y Excel), siempre sin nombres ni sueldos del personal.
+ */
+export function BotonesInforme({
+  contingencia,
+  variante = "ficha",
+}: {
+  contingencia: Contingencia;
+  variante?: "ficha" | "liquidador";
+}) {
+  const liquidador = variante === "liquidador";
   const [generando, setGenerando] = useState<"pdf" | "excel" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [detallePersonal, setDetallePersonal] = useState(false);
-  const tienePersonal = contingencia.gastos.some((g) => g.tipo === "personal");
+  // El liquidador nunca recibe nombres ni sueldos: no se ofrece la opción.
+  const tienePersonal = !liquidador && contingencia.gastos.some((g) => g.tipo === "personal");
   const conDetalle = tienePersonal && detallePersonal;
   const base = nombreArchivoInforme(contingencia.nombre, conDetalle);
 
@@ -50,6 +61,7 @@ export function BotonesInforme({ contingencia }: { contingencia: Contingencia })
 
   return (
     <div className="flex flex-col gap-1.5">
+      {liquidador ? <p className="text-sm font-semibold">Descargar detalle</p> : null}
       <div className="flex flex-col gap-2 sm:flex-row">
         <button
           type="button"
@@ -58,7 +70,7 @@ export function BotonesInforme({ contingencia }: { contingencia: Contingencia })
           className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md bg-zinc-900 px-4 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-60"
         >
           <FileDown aria-hidden className="size-4" />
-          {generando === "pdf" ? "Generando PDF…" : "Descargar informe para el liquidador"}
+          {generando === "pdf" ? "Generando PDF…" : liquidador ? "PDF" : "Descargar informe para el liquidador"}
         </button>
         <button
           type="button"

@@ -22,6 +22,8 @@ import type { FuenteMedia, FuenteProyecto, MomentoMedia } from "@/lib/informe-se
 import type { ResultadoPersistir } from "@/lib/informe-seguro/resultado";
 import { urlInformeParaLiquidador } from "@/lib/informe-seguro/rutas";
 import type { BorradorInforme } from "@/lib/informe-seguro/snapshot";
+import type { Contingencia } from "@/lib/contingencias/gastos";
+import { GastosLiquidador } from "@/components/informe-seguro/GastosLiquidador";
 import { TIPO_PROBLEMA_LABEL } from "@/lib/filtracion/problemas";
 import {
   armarVistaLiquidador,
@@ -60,6 +62,12 @@ type PantallaInformeSeguroProps = {
    * cuál va cada uno (uno en una sola sección). Con filtro por cómo se subió.
    */
   eleccionLibre?: boolean;
+  /**
+   * Propuesta: gastos del evento. Si vienen, la edición tiene el interruptor "Mostrar gastos
+   * al liquidador" y la vista del liquidador, las pestañas "Recintos" y "Gastos".
+   */
+  gastos?: Contingencia | null;
+  mostrarGastosInicial?: boolean;
 };
 
 type FiltroOrigen = "todas" | MomentoMedia;
@@ -140,6 +148,8 @@ export function PantallaInformeSeguro({
   onRegenerar,
   onAlternarModo,
   eleccionLibre = false,
+  gastos = null,
+  mostrarGastosInicial = false,
 }: PantallaInformeSeguroProps) {
   const narrow = useNarrow();
   const editando = modo === "edicion";
@@ -167,6 +177,11 @@ export function PantallaInformeSeguro({
   const [accion, setAccion] = useState<"guardar" | "copiar" | "desactivar" | "regenerar" | null>(null);
   const [mas, setMas] = useState<Record<string, boolean>>({});
   const [filtroOrigen, setFiltroOrigen] = useState<Record<string, FiltroOrigen>>({});
+  const [mostrarGastos, setMostrarGastos] = useState(mostrarGastosInicial);
+  const [pestanaLiquidador, setPestanaLiquidador] = useState<"recintos" | "gastos">("recintos");
+  // Vista del liquidador con gastos visibles: pestañas "Recintos" y "Gastos".
+  const conPestanasGastos = !editando && Boolean(gastos) && mostrarGastos;
+  const enGastos = conPestanasGastos && pestanaLiquidador === "gastos";
   const [visor, setVisor] = useState<{ trabajoId: string; momento: MomentoMedia; index: number } | null>(null);
   const [activo, setActivo] = useState(tokenActivo);
   const [link, setLink] = useState(linkPath);
@@ -533,6 +548,32 @@ export function PantallaInformeSeguro({
                 El liquidador ve siempre lo último que guardes. Puedes ir completando el informe de a poco.
               </p>
             ) : null}
+            {controles && editando && gastos ? (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={mostrarGastos}
+                onClick={() => setMostrarGastos((v) => !v)}
+                className="mt-1 inline-flex min-h-11 w-full items-center justify-between gap-3 rounded-[10px] border border-[#D5D7D3] bg-white px-3.5 py-2 text-left text-sm font-semibold min-[760px]:w-auto"
+              >
+                <span>
+                  Mostrar gastos al liquidador
+                  <span className="block text-xs font-normal text-[#5B6169]">
+                    {mostrarGastos
+                      ? "El liquidador ve la pestaña Gastos."
+                      : "Oculto: el liquidador solo ve los recintos."}
+                  </span>
+                </span>
+                <span
+                  aria-hidden
+                  className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${mostrarGastos ? "bg-[#0B6B47]" : "bg-[#C9CBC6]"}`}
+                >
+                  <span
+                    className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-all ${mostrarGastos ? "left-[22px]" : "left-0.5"}`}
+                  />
+                </span>
+              </button>
+            ) : null}
             {menu && controles ? (
               <MenuLink
                 tokenActivo={activo}
@@ -549,6 +590,34 @@ export function PantallaInformeSeguro({
             ) : null}
           </div>
 
+          {conPestanasGastos ? (
+            <div role="tablist" aria-label="Secciones del informe" className="mt-4 flex gap-1 border-b border-[#E3E4E1]">
+              {(
+                [
+                  ["recintos", "Recintos"],
+                  ["gastos", "Gastos"],
+                ] as const
+              ).map(([valor, etiqueta]) => (
+                <button
+                  key={valor}
+                  type="button"
+                  role="tab"
+                  aria-selected={pestanaLiquidador === valor}
+                  onClick={() => setPestanaLiquidador(valor)}
+                  className="-mb-px min-h-11 border-b-2 px-4 text-[15px] font-bold"
+                  style={
+                    pestanaLiquidador === valor
+                      ? { borderColor: "#1F4FD1", color: "#1A1D21" }
+                      : { borderColor: "transparent", color: "#5B6169" }
+                  }
+                >
+                  {etiqueta}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          {enGastos ? null : (
           <div className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-[14px] border border-[#E3E4E1] bg-[#E3E4E1] min-[760px]:grid-cols-4">
             <Dato etiqueta="Recintos afectados" valor={String(resumen.recintos)} />
             <Dato
@@ -567,6 +636,7 @@ export function PantallaInformeSeguro({
               detalle={`de ${resumen.recintos}`}
             />
           </div>
+          )}
         </div>
 
         {controles && !editando ? (
@@ -590,6 +660,7 @@ export function PantallaInformeSeguro({
           error={error}
         />
 
+        {enGastos && gastos ? <GastosLiquidador gastos={gastos} /> : (
         <div className="flex flex-col items-start gap-5 min-[760px]:flex-row">
           <aside
             className={`w-full shrink-0 overflow-hidden rounded-[14px] border border-[#E3E4E1] bg-white min-[760px]:w-[320px] ${
@@ -734,6 +805,7 @@ export function PantallaInformeSeguro({
             </p>
           )}
         </div>
+        )}
       </div>
       {visor && actual ? (
         <Visor
