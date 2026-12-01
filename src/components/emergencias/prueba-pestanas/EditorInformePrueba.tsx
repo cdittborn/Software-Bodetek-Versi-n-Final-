@@ -1,0 +1,57 @@
+"use client";
+
+import { Suspense } from "react";
+import { InformeSeguroRuta } from "@/components/informe-seguro/InformeSeguroRuta";
+import type { FuenteProyecto } from "@/lib/informe-seguro/fuente";
+import type { ResultadoPersistir } from "@/lib/informe-seguro/resultado";
+import type { BorradorInforme } from "@/lib/informe-seguro/snapshot";
+
+const NO_EN_PRUEBA = "En la vista de prueba no se cambia el link. Hazlo desde la página del informe de hoy.";
+
+type Props = {
+  fuente: FuenteProyecto[];
+  inicial: BorradorInforme;
+  previews: Record<string, string>;
+  tokenActivo: boolean;
+  /** Link del liquidador que ya existe (el mismo de siempre); null si aún no hay. */
+  linkPath: string | null;
+  dashboardHref?: string;
+};
+
+/**
+ * El mismo editor del informe para el seguro que se usa hoy, dentro de la pestaña
+ * "Visualización de informe" de la VISTA DE PRUEBA:
+ * - "Guardar cambios" desactivado (no se le pasa onGuardar): nada se guarda.
+ * - Sin persistenciaId: tampoco guarda borradores en el navegador (así no se mezclan
+ *   con los del editor real).
+ * - "Copiar link del liquidador" copia el link que ya existe, sin crearlo ni cambiarlo.
+ * - Desactivar o generar un link nuevo no se hace aquí.
+ */
+export function EditorInformePrueba({ fuente, inicial, previews, tokenActivo, linkPath, dashboardHref }: Props) {
+  const soloCopiar = async (): Promise<ResultadoPersistir> =>
+    tokenActivo && linkPath
+      ? { ok: true, tokenActivo: true, linkPath }
+      : {
+          ok: false,
+          error:
+            "El link del liquidador todavía no está activo. En la vista de prueba no se activa: hazlo desde la página del informe de hoy.",
+        };
+  const noEnPrueba = async (): Promise<ResultadoPersistir> => ({ ok: false, error: NO_EN_PRUEBA });
+
+  return (
+    <Suspense>
+      <InformeSeguroRuta
+        controles
+        fuente={fuente}
+        inicial={inicial}
+        urls={previews}
+        tokenActivo={tokenActivo}
+        linkPath={linkPath}
+        dashboardHref={dashboardHref}
+        onActivar={soloCopiar}
+        onDesactivar={noEnPrueba}
+        onRegenerar={noEnPrueba}
+      />
+    </Suspense>
+  );
+}

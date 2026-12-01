@@ -1,8 +1,7 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { BotonesInforme } from "@/components/contingencias/BotonesInforme";
 import { FichaContingencia } from "@/components/contingencias/FichaContingencia";
 import type { GastoNuevo } from "@/components/contingencias/FormularioGasto";
 import { EventoPestanas, type SeccionEvento } from "@/components/emergencias/EventoPestanas";
@@ -12,8 +11,7 @@ import { opcionesProyectoMaterial } from "@/lib/filtracion/cargarComprasEvento";
 import { enriquecerProyectos } from "@/lib/filtracion/completitud";
 import { ordenarProyectos } from "@/lib/filtracion/filtrosEvento";
 import { EventoFiltracionConsolidado } from "@/components/emergencias/evento-consolidado/EventoFiltracionConsolidado";
-import { InformeSeguroRuta } from "@/components/informe-seguro/InformeSeguroRuta";
-import { SeccionGastosInforme } from "@/components/informe-seguro/SeccionGastosInforme";
+import { EditorInformePrueba } from "@/components/emergencias/prueba-pestanas/EditorInformePrueba";
 import { CONTINGENCIAS_DEMO, DESTINOS_DEMO, SUB_LLUVIAS } from "@/app/dev/contingencias/datos";
 import {
   CATEGORIA_DEMO,
@@ -28,11 +26,9 @@ import { MenuDemo } from "@/app/dev/contingencias/MenuDemo";
 import { entradaEdicion, type EntradaHistorial } from "@/lib/contingencias/historial";
 import { TIPO_GASTO_LABEL, rangoFechasGastos, resumenContingencia, type Contingencia } from "@/lib/contingencias/gastos";
 import type { ContingenciaDesdeExcel } from "@/lib/contingencias/excelGastos";
-import { datosInforme } from "@/lib/contingencias/informe";
 import {
   aprobarAlFacturar,
   cotizacionesDesdeGastos,
-  resumenCotizacionesAprobadas,
   type Cotizacion,
 } from "@/lib/contingencias/cotizaciones";
 import { aplicarLecturaFactura } from "@/lib/contingencias/lecturaFactura";
@@ -46,7 +42,6 @@ import { ComparacionComprasPlanilla } from "@/components/contingencias/Comparaci
 import { totalMaterialesDeCompras } from "@/lib/filtracion/dashboardCostosEvento";
 import type { DatosDocumento } from "@/lib/contingencias/leerDocumento";
 import { borradorDemo, fuenteDemo, previewsDemo } from "@/lib/informe-seguro/demo-datos";
-import { armarVistaLiquidador } from "@/lib/informe-seguro/vista";
 import { formatFechaCl, formatMontoClp } from "@/lib/trabajos";
 import { cn } from "@/lib/utils";
 
@@ -76,15 +71,15 @@ function entradaDemo(accion: EntradaHistorial["accion"], cambios: EntradaHistori
   return { id: `demo-${accion}-${Date.now()}`, fecha: new Date().toISOString(), autor: AUTOR_DEMO, accion, cambios };
 }
 
-/** Informe del liquidador de la demo con el nombre nuevo del evento. */
-const vistaInforme = armarVistaLiquidador(fuenteDemo, {
+/** Borrador del informe de la demo (inventado) con el nombre nuevo del evento. */
+const borradorInformeDemo = {
   ...borradorDemo,
   encabezado: {
     ...borradorDemo.encabezado,
     nombre: `Informe para seguro — ${NOMBRE_EVENTO}`,
     nombreEvento: NOMBRE_EVENTO,
   },
-});
+};
 
 /** Demo sin base de datos. Nada se guarda: los cambios viven solo en esta pestaña. */
 export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: Props) {
@@ -336,7 +331,7 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
               ) : null}
 
               {vista.pestana === "informe" ? (
-                <PestanaInforme evento={evento} cotizaciones={cotizaciones[evento.id] ?? []} />
+                <PestanaInforme evento={evento} />
               ) : null}
 
               {vista.pestana === "dashboard" ? (
@@ -412,37 +407,23 @@ function Encabezado({ evento, pestana }: { evento: Contingencia; pestana: Seccio
 }
 
 /** Informe único: lo de hoy (recintos y fotos de antes y después) más la sección de gastos. */
-function PestanaInforme({ evento, cotizaciones }: { evento: Contingencia; cotizaciones: Cotizacion[] }) {
-  const datos = datosInforme(evento, { detallePersonal: false });
+/** "Visualización de informe": el mismo editor del informe para el seguro, sin guardar (sin gastos por ahora). */
+function PestanaInforme({ evento }: { evento: Contingencia }) {
   return (
-    <div className="flex flex-col gap-6">
-      <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
-        <p>
-          <strong>Un solo informe</strong> con los recintos, las fotos de antes y después y los gastos. Así lo vería el
-          liquidador.
-        </p>
-        <p className="mt-1">
-          El link que ya tiene el liquidador no cambia: sigue mostrando la versión que se publicó. Los gastos aparecen
-          cuando se publique una versión nueva. Recintos y fotos de esta vista son los del demo del informe (inventados).
-        </p>
-      </div>
-      <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
-        <Suspense>
-          <InformeSeguroRuta
-            modoInicial="liquidador"
-            controles={false}
-            fuente={vistaInforme.fuente}
-            inicial={vistaInforme.borrador}
-            urls={previewsDemo}
-          />
-        </Suspense>
-      </div>
-      <div className="rounded-xl border border-zinc-200 bg-white p-4 md:p-6">
-        <SeccionGastosInforme datos={datos} cotizaciones={resumenCotizacionesAprobadas(cotizaciones, evento.gastos)} />
-      </div>
-      <div className="flex flex-col gap-2">
-        <p className="text-sm font-medium">Descargar solo los gastos</p>
-        <BotonesInforme contingencia={evento} />
+    <div className="flex flex-col gap-4">
+      <p className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <strong>Demo:</strong>{" "}es el mismo editor del informe para el seguro, con recintos y fotos inventados.
+        &ldquo;Guardar cambios&rdquo; está desactivado: nada se guarda.
+      </p>
+      <div className="overflow-hidden rounded-xl border border-zinc-200">
+        <EditorInformePrueba
+          fuente={fuenteDemo}
+          inicial={borradorInformeDemo}
+          previews={previewsDemo}
+          tokenActivo={false}
+          linkPath={null}
+          dashboardHref={hrefEvento(evento.id, "dashboard")}
+        />
       </div>
     </div>
   );

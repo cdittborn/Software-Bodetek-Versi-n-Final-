@@ -45,7 +45,7 @@ export function GastosPrueba({ contingencia, destinos, hrefLista }: Props) {
   return (
     <div className="flex flex-col gap-4">
       <p className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-        <strong>Prueba sin guardar:</strong> puedes registrar gastos y cotizaciones, subir PDFs y ver cómo se leen los
+        <strong>Prueba sin guardar:</strong>{" "}puedes registrar gastos y cotizaciones, subir PDFs y ver cómo se leen los
         datos. Nada se guarda en la base ni se sube el archivo; al recargar la página todo vuelve a como estaba. Las{" "}
         {inicial.cotizaciones.length} cotizaciones de la planilla se armaron solas.
       </p>

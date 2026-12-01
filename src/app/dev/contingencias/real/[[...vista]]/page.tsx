@@ -198,7 +198,7 @@ function Marco({ children, enEvento, eventoId }: { children: React.ReactNode; en
       <div className="border-b border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
           <p>
-            <strong>Demo con datos reales · solo lectura.</strong> Filtraciones, recintos y fotos vienen de la base; los
+            <strong>Demo con datos reales · solo lectura.</strong>{" "}Filtraciones, recintos y fotos vienen de la base; los
             gastos, de la planilla corregida de este computador. No se guarda nada y el menú real y la base no cambian.
           </p>
           <nav aria-label="Vistas de la demo" className="flex flex-wrap gap-1">

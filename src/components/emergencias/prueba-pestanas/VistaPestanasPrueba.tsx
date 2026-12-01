@@ -3,7 +3,6 @@
  * con la ficha propuesta en pestañas. Solo lectura: no guarda nada, no cambia
  * el menú ni la base. Los gastos salen de la planilla local (data/), no de la base.
  */
-import { Suspense } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { GastosPrueba } from "@/components/emergencias/prueba-pestanas/GastosPrueba";
 import { EventoPestanas, type SeccionEvento } from "@/components/emergencias/EventoPestanas";
@@ -13,8 +12,6 @@ import { cargarTotalMaterialesEvento } from "@/lib/filtracion/cargarTotalMateria
 import { cargarComprasEvento } from "@/lib/filtracion/cargarComprasEvento";
 import { ordenarProyectos } from "@/lib/filtracion/filtrosEvento";
 import { EventoFiltracionConsolidado } from "@/components/emergencias/evento-consolidado/EventoFiltracionConsolidado";
-import { InformeSeguroRuta } from "@/components/informe-seguro/InformeSeguroRuta";
-import { SeccionGastosInforme } from "@/components/informe-seguro/SeccionGastosInforme";
 import { rangoFechasGastos } from "@/lib/contingencias/gastos";
 import {
   completarGastosDesdeCompras,
@@ -23,8 +20,6 @@ import {
 } from "@/lib/contingencias/comprasYGastos";
 import { compararCompras } from "@/lib/contingencias/compararMateriales";
 import { ComparacionComprasPlanilla } from "@/components/contingencias/ComparacionComprasPlanilla";
-import { datosInforme } from "@/lib/contingencias/informe";
-import { cotizacionesDesdeGastos, resumenCotizacionesAprobadas } from "@/lib/contingencias/cotizaciones";
 import { EVENTO_PLANILLA_ID, leerPlanillaLocal } from "@/lib/contingencias/planillaLocal";
 import type { cargarDatosEventoFiltracion } from "@/lib/filtracion/cargarDatosEventoFiltracion";
 import { enriquecerProyectos } from "@/lib/filtracion/completitud";
@@ -32,7 +27,8 @@ import { hoyIsoChile } from "@/lib/informe-seguro/fechas";
 import { fuenteDesdeProyectos } from "@/lib/informe-seguro/fuente";
 import { leerInforme } from "@/lib/informe-seguro/persistir";
 import { combinarBorrador, type EncabezadoInforme } from "@/lib/informe-seguro/snapshot";
-import { armarVistaLiquidador } from "@/lib/informe-seguro/vista";
+import { informeSeguroPublicoHref } from "@/lib/informe-seguro/rutas";
+import { EditorInformePrueba } from "@/components/emergencias/prueba-pestanas/EditorInformePrueba";
 import Link from "next/link";
 import { eventoHref, subtipoHref } from "@/lib/trabajos";
 
@@ -130,7 +126,7 @@ export async function VistaPestanasPrueba({
       {aviso !== undefined ? aviso : (
       <div className="rounded-xl border-2 border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-900">
         <p>
-          <strong>Vista de prueba en tu computador · solo lectura.</strong> Así se vería este evento dentro de
+          <strong>Vista de prueba en tu computador · solo lectura.</strong>{" "}Así se vería este evento dentro de
           Contingencias › Lluvias, con sus pestañas. No se guarda nada y el menú y la base no cambian.
         </p>
         <p className="mt-1">
@@ -222,7 +218,13 @@ export async function VistaPestanasPrueba({
       ) : null}
 
       {pestana === "informe" ? (
-        <PestanaInforme supabase={supabase} datos={datos} rol={rol} fechaEvento={fechaEvento} gastos={gastos} />
+        <PestanaInforme
+          supabase={supabase}
+          datos={datos}
+          rol={rol}
+          fechaEvento={fechaEvento}
+          hrefDashboard={href("dashboard")}
+        />
       ) : null}
     </div>
   );
@@ -282,18 +284,23 @@ function SeccionMateriales({
   );
 }
 
+/**
+ * "Visualización de informe": el mismo editor del informe para el seguro que se usa hoy,
+ * con los datos reales y el link del liquidador de siempre. Sin gastos por ahora.
+ * Solo lectura: "Guardar cambios" desactivado y el link no se cambia (EditorInformePrueba).
+ */
 async function PestanaInforme({
   supabase,
   datos,
   rol,
   fechaEvento,
-  gastos,
+  hrefDashboard,
 }: {
   supabase: SupabaseClient;
   datos: DatosEvento;
   rol: string | null;
   fechaEvento: string;
-  gastos: Parameters<typeof datosInforme>[0] | null;
+  hrefDashboard: string;
 }) {
   // Igual que la página del informe: solo Gerente General y Administrador.
   if (rol !== "admin" && rol !== "pablo") {
@@ -302,6 +309,7 @@ async function PestanaInforme({
   const leido = await leerInforme(supabase, datos.eventoId);
   if (leido.pendiente) return <Aviso>La tabla del informe todavía no está en la base.</Aviso>;
 
+  // Igual que la página del informe de hoy (…/e/[eventoId]/informe/page.tsx).
   const fuente = fuenteDesdeProyectos(enriquecerProyectos(datos.emergencias), datos.proveedores);
   const encabezado: EncabezadoInforme = {
     nombre: `Informe para seguro — ${datos.eventoNombre}`,
@@ -313,52 +321,26 @@ async function PestanaInforme({
     contactoBodetek: "",
     fechaEmision: hoyIsoChile(),
   };
-  const borrador = combinarBorrador(fuente, leido.informe?.borrador ?? null, encabezado);
-  // Lo que vería el liquidador con el borrador guardado hoy: solo recintos validados y archivos incluidos.
-  const vista = armarVistaLiquidador(fuente, borrador);
+  const inicial = combinarBorrador(fuente, leido.informe?.borrador ?? null, encabezado);
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
-        <p>
-          <strong>Un solo informe:</strong> recintos y fotos de antes y después (del borrador del informe guardado hoy) y,
-          debajo, los gastos. Así lo vería el liquidador.
-        </p>
-        <p className="mt-1">
-          El link que ya tiene el liquidador no cambia con esta vista: sigue mostrando la versión que se publicó.
-        </p>
+    <div className="flex flex-col gap-4">
+      <p className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <strong>Vista de prueba:</strong>{" "}es el mismo editor del informe para el seguro, con los datos reales. Puedes
+        revisar, marcar y usar &ldquo;Ver como liquidador&rdquo;, pero <strong>&ldquo;Guardar cambios&rdquo; está
+        desactivado</strong>: nada se guarda y al recargar vuelve a como está hoy. El link del liquidador es el mismo de
+        siempre.
+      </p>
+      <div className="overflow-hidden rounded-xl border border-zinc-200">
+        <EditorInformePrueba
+          fuente={fuente}
+          inicial={inicial}
+          previews={previewsDe(datos)}
+          tokenActivo={leido.informe?.tokenActivo ?? false}
+          linkPath={leido.informe ? informeSeguroPublicoHref(leido.informe.token) : null}
+          dashboardHref={hrefDashboard}
+        />
       </div>
-      {vista.fuente.length === 0 ? (
-        <Aviso>
-          El borrador del informe todavía no tiene recintos validados, así que el liquidador no vería recintos ni fotos.
-          Se validan en la página &ldquo;Informe para seguro&rdquo; de hoy.
-        </Aviso>
-      ) : (
-        <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
-          <Suspense>
-            <InformeSeguroRuta
-              modoInicial="liquidador"
-              controles={false}
-              fuente={vista.fuente}
-              inicial={vista.borrador}
-              urls={previewsDe(datos)}
-            />
-          </Suspense>
-        </div>
-      )}
-      {gastos ? (
-        <div className="rounded-xl border border-zinc-200 bg-white p-4 md:p-6">
-          <SeccionGastosInforme
-            datos={datosInforme(gastos, { detallePersonal: false })}
-            cotizaciones={(() => {
-              const armadas = cotizacionesDesdeGastos(gastos.gastos);
-              return resumenCotizacionesAprobadas(armadas.cotizaciones, armadas.gastos);
-            })()}
-          />
-        </div>
-      ) : (
-        <Aviso>Sin planilla de gastos para este evento en este computador.</Aviso>
-      )}
     </div>
   );
 }
