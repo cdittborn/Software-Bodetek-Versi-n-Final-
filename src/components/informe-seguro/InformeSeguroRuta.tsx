@@ -28,6 +28,7 @@ type InformeSeguroRutaProps = {
   /** Gastos del evento para la pestaña "Gastos" del liquidador (propuesta). */
   gastos?: Contingencia | null;
   mostrarGastosInicial?: boolean;
+  descargaPdf?: boolean;
 };
 
 export function InformeSeguroRuta(props: InformeSeguroRutaProps) {
@@ -77,6 +78,7 @@ export function InformeSeguroRuta(props: InformeSeguroRutaProps) {
       eleccionLibre={props.eleccionLibre}
       gastos={props.gastos}
       mostrarGastosInicial={props.mostrarGastosInicial}
+      descargaPdf={props.descargaPdf}
       onAlternarModo={
         props.controles && props.modoInicial !== "liquidador"
           ? () => setModo((actual) => (actual === "edicion" ? "liquidador" : "edicion"))

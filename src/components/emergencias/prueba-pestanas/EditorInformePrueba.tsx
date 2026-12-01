@@ -64,7 +64,9 @@ export function EditorInformePrueba({
         onDesactivar={noEnPrueba}
         onRegenerar={noEnPrueba}
         eleccionLibre
-        gastos={gastos}
+        // Lo que ve el liquidador no lleva la descripción interna de la planilla.
+        gastos={gastos ? { ...gastos, descripcion: "" } : null}
+        descargaPdf
       />
     </Suspense>
   );

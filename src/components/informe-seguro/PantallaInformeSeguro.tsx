@@ -24,6 +24,7 @@ import { urlInformeParaLiquidador } from "@/lib/informe-seguro/rutas";
 import type { BorradorInforme } from "@/lib/informe-seguro/snapshot";
 import type { Contingencia } from "@/lib/contingencias/gastos";
 import { GastosLiquidador } from "@/components/informe-seguro/GastosLiquidador";
+import { DescargasPdfLiquidador } from "@/components/informe-seguro/DescargasPdfLiquidador";
 import { TIPO_PROBLEMA_LABEL } from "@/lib/filtracion/problemas";
 import {
   armarVistaLiquidador,
@@ -68,6 +69,8 @@ type PantallaInformeSeguroProps = {
    */
   gastos?: Contingencia | null;
   mostrarGastosInicial?: boolean;
+  /** Propuesta: "Descargar PDF" e "informe completo" en la pestaña Recintos del liquidador. */
+  descargaPdf?: boolean;
 };
 
 type FiltroOrigen = "todas" | MomentoMedia;
@@ -150,6 +153,7 @@ export function PantallaInformeSeguro({
   eleccionLibre = false,
   gastos = null,
   mostrarGastosInicial = false,
+  descargaPdf = false,
 }: PantallaInformeSeguroProps) {
   const narrow = useNarrow();
   const editando = modo === "edicion";
@@ -660,6 +664,16 @@ export function PantallaInformeSeguro({
           error={error}
         />
 
+        {descargaPdf && !editando && !enGastos ? (
+          <div className={abierto ? "max-[759px]:hidden" : undefined}>
+            <DescargasPdfLiquidador
+              fuente={fuente}
+              borrador={borrador}
+              urls={urls}
+              gastos={mostrarGastos ? gastos : null}
+            />
+          </div>
+        ) : null}
         {enGastos && gastos ? <GastosLiquidador gastos={gastos} /> : (
         <div className="flex flex-col items-start gap-5 min-[760px]:flex-row">
           <aside

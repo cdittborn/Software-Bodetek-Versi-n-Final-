@@ -170,9 +170,14 @@ function alinear(derecha: number[], centro: number[] = []) {
   };
 }
 
-export function crearPdfInforme(d: DatosInforme): jsPDF {
-  const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" }) as Doc;
-  doc.setProperties({ title: `${d.titulo} · ${d.contingencia.nombre}`, creator: "Bodetek" });
+/**
+ * `opciones.doc`: agrega los gastos al final de un PDF ya empezado (informe completo),
+ * en una página nueva y sin sus pies de página (los pone quien arma el informe completo).
+ */
+export function crearPdfInforme(d: DatosInforme, opciones: { doc?: jsPDF } = {}): jsPDF {
+  const doc = (opciones.doc ?? new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" })) as Doc;
+  if (opciones.doc) doc.addPage();
+  else doc.setProperties({ title: `${d.titulo} · ${d.contingencia.nombre}`, creator: "Bodetek" });
 
   let y = encabezado(doc, d);
 
@@ -334,6 +339,6 @@ export function crearPdfInforme(d: DatosInforme): jsPDF {
   tablaFacturas(`Pendientes de adjuntar (${nP})`, ROJO, d.facturas.pendientes, "No hay facturas pendientes.");
   tablaFacturas(`Adjuntas (${nA})`, [21, 128, 61], d.facturas.adjuntas, "Aún no hay facturas adjuntas.");
 
-  pies(doc, d);
+  if (!opciones.doc) pies(doc, d);
   return doc;
 }
