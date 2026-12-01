@@ -27,8 +27,9 @@ import {
   armarVistaLiquidador,
   AVISO_CAMBIOS_SIN_GUARDAR,
   conteoArchivosRecinto,
-  contarMomento,
+  mediaEnSeccion,
   mediaSeleccionada,
+  seccionDe,
   puedeValidarRecinto,
   resumenPantalla,
   textoEnInforme,
@@ -54,7 +55,14 @@ type PantallaInformeSeguroProps = {
   onDesactivar?: () => Promise<ResultadoPersistir>;
   onRegenerar?: () => Promise<ResultadoPersistir>;
   onAlternarModo?: () => void;
+  /**
+   * Propuesta: ANTES y DESPUÉS muestran TODOS los archivos del recinto y se elige en
+   * cuál va cada uno (uno en una sola sección). Con filtro por cómo se subió.
+   */
+  eleccionLibre?: boolean;
 };
+
+type FiltroOrigen = "todas" | MomentoMedia;
 
 const ERROR_VALIDAR = "Para validar este recinto, pasa al menos un texto al informe.";
 const ERROR_TEXTO = "No hay texto para pasar al informe.";
@@ -131,6 +139,7 @@ export function PantallaInformeSeguro({
   onDesactivar,
   onRegenerar,
   onAlternarModo,
+  eleccionLibre = false,
 }: PantallaInformeSeguroProps) {
   const narrow = useNarrow();
   const editando = modo === "edicion";
@@ -157,6 +166,7 @@ export function PantallaInformeSeguro({
   const [filtroMedia, setFiltroMedia] = useState<Record<string, "todos" | "informe" | "fuera">>({});
   const [accion, setAccion] = useState<"guardar" | "copiar" | "desactivar" | "regenerar" | null>(null);
   const [mas, setMas] = useState<Record<string, boolean>>({});
+  const [filtroOrigen, setFiltroOrigen] = useState<Record<string, FiltroOrigen>>({});
   const [visor, setVisor] = useState<{ trabajoId: string; momento: MomentoMedia; index: number } | null>(null);
   const [activo, setActivo] = useState(tokenActivo);
   const [link, setLink] = useState(linkPath);
@@ -397,21 +407,35 @@ export function PantallaInformeSeguro({
     }));
   }
 
-  function marcarIds(ids: string[], incluido: boolean) {
+  /** `seccion`: con elección libre, en qué sección queda (al pasar al informe). */
+  function marcarIds(ids: string[], incluido: boolean, seccion?: MomentoMedia) {
     const setIds = new Set(ids);
     aplicarBorrador((prev) => ({
       ...prev,
-      media: prev.media.map((m) => (setIds.has(m.trabajoMediaId) ? { ...m, incluido } : m)),
+      media: prev.media.map((m) =>
+        setIds.has(m.trabajoMediaId) ? { ...m, incluido, ...(seccion && incluido ? { seccion } : {}) } : m,
+      ),
     }));
   }
 
-  function alternarMedia(id: string) {
+  /** Con `seccion` (elección libre): si ya está en esa sección se quita; si no, entra en ella. */
+  function alternarMedia(id: string, seccion?: MomentoMedia) {
+    const subida = fuente.flatMap((p) => p.media).find((m) => m.id === id)?.momento;
     aplicarBorrador((prev) => ({
       ...prev,
-      media: prev.media.map((m) =>
-        m.trabajoMediaId === id ? { ...m, incluido: !m.incluido } : m,
-      ),
+      media: prev.media.map((m) => {
+        if (m.trabajoMediaId !== id) return m;
+        if (!seccion) return { ...m, incluido: !m.incluido };
+        const enEsta = m.incluido && (m.seccion ?? subida) === seccion;
+        return enEsta ? { ...m, incluido: false } : { ...m, incluido: true, seccion };
+      }),
     }));
+  }
+
+  /** Archivos que se recorren en el visor desde una sección. */
+  function archivosDeSeccion(p: FuenteProyecto, seccion: MomentoMedia): FuenteMedia[] {
+    if (editando) return eleccionLibre ? p.media : p.media.filter((m) => m.momento === seccion);
+    return p.media.filter((m) => mediaEnSeccion(borrador, m, seccion));
   }
 
   const n = proyectos.length;
@@ -644,6 +668,9 @@ export function PantallaInformeSeguro({
                 narrow={narrow}
                 mas={mas}
                 filtroMedia={filtroMedia}
+                eleccionLibre={eleccionLibre}
+                filtroOrigen={filtroOrigen}
+                onFiltroOrigen={(clave, valor) => setFiltroOrigen((prev) => ({ ...prev, [clave]: valor }))}
                 textoDe={textoDe}
                 onTexto={cambiarTexto}
                 onPasar={pasarTexto}
@@ -670,10 +697,7 @@ export function PantallaInformeSeguro({
                 }
                 onMas={(clave) => setMas((prev) => ({ ...prev, [clave]: !prev[clave] }))}
                 onAbrir={(momento, id) => {
-                  const items = (editando
-                    ? actual.media
-                    : actual.media.filter((m) => mediaSeleccionada(borrador, m.id))
-                  ).filter((m) => m.momento === momento);
+                  const items = archivosDeSeccion(actual, momento);
                   const encontrado = items.findIndex((m) => m.id === id);
                   setVisor({
                     trabajoId: actual.trabajoId,
@@ -702,9 +726,7 @@ export function PantallaInformeSeguro({
       </div>
       {visor && actual ? (
         <Visor
-          items={(editando ? actual.media : actual.media.filter((m) => mediaSeleccionada(borrador, m.id))).filter(
-            (m) => m.momento === visor.momento,
-          )}
+          items={archivosDeSeccion(actual, visor.momento)}
           index={visor.index}
           urls={urls}
           onCerrar={() => setVisor(null)}
@@ -811,13 +833,16 @@ function Detalle(props: {
   narrow: boolean;
   mas: Record<string, boolean>;
   filtroMedia: Record<string, "todos" | "informe" | "fuera">;
+  eleccionLibre: boolean;
+  filtroOrigen: Record<string, FiltroOrigen>;
+  onFiltroOrigen: (clave: string, valor: FiltroOrigen) => void;
   textoDe: (trabajoId: string, tipo: string, guardado: string, nota: string) => string;
   onTexto: (trabajoId: string, tipo: string, valor: string) => void;
   onPasar: (trabajoId: string, tipo: string, texto: string) => void;
   onQuitar: (trabajoId: string, tipo: string) => void;
   onValidar: () => void;
-  onAlternar: (id: string) => void;
-  onMarcar: (ids: string[], incluido: boolean) => void;
+  onAlternar: (id: string, seccion?: MomentoMedia) => void;
+  onMarcar: (ids: string[], incluido: boolean, seccion?: MomentoMedia) => void;
   onFiltro: (clave: string, valor: "todos" | "informe" | "fuera") => void;
   onMas: (clave: string) => void;
   onAbrir: (momento: MomentoMedia, id: string) => void;
@@ -943,8 +968,8 @@ function Detalle(props: {
       <CajaMomento
         momento="antes"
         proyecto={proyecto}
-        items={visibles.filter((m) => m.momento === "antes")}
-        todos={proyecto.media.filter((m) => m.momento === "antes")}
+        items={visibles.filter((m) => seccionDe(borrador, m) === "antes")}
+        todos={props.eleccionLibre ? proyecto.media : proyecto.media.filter((m) => m.momento === "antes")}
         borrador={borrador}
         urls={props.urls}
         editando={editando}
@@ -953,15 +978,18 @@ function Detalle(props: {
         abierto={Boolean(props.mas[`${proyecto.trabajoId}:antes`])}
         onFiltro={(valor) => props.onFiltro(`${proyecto.trabajoId}:antes`, valor)}
         onMas={() => props.onMas(`${proyecto.trabajoId}:antes`)}
-        onAlternar={props.onAlternar}
-        onMarcar={props.onMarcar}
+        onAlternar={(id) => props.onAlternar(id, props.eleccionLibre ? "antes" : undefined)}
+        onMarcar={(ids, incluido) => props.onMarcar(ids, incluido, props.eleccionLibre ? "antes" : undefined)}
         onAbrir={(id) => props.onAbrir("antes", id)}
+        eleccionLibre={props.eleccionLibre}
+        origen={props.filtroOrigen[`${proyecto.trabajoId}:antes`] ?? "todas"}
+        onOrigen={(valor) => props.onFiltroOrigen(`${proyecto.trabajoId}:antes`, valor)}
       />
       <CajaMomento
         momento="despues"
         proyecto={proyecto}
-        items={visibles.filter((m) => m.momento === "despues")}
-        todos={proyecto.media.filter((m) => m.momento === "despues")}
+        items={visibles.filter((m) => seccionDe(borrador, m) === "despues")}
+        todos={props.eleccionLibre ? proyecto.media : proyecto.media.filter((m) => m.momento === "despues")}
         borrador={borrador}
         urls={props.urls}
         editando={editando}
@@ -970,9 +998,12 @@ function Detalle(props: {
         abierto={Boolean(props.mas[`${proyecto.trabajoId}:despues`])}
         onFiltro={(valor) => props.onFiltro(`${proyecto.trabajoId}:despues`, valor)}
         onMas={() => props.onMas(`${proyecto.trabajoId}:despues`)}
-        onAlternar={props.onAlternar}
-        onMarcar={props.onMarcar}
+        onAlternar={(id) => props.onAlternar(id, props.eleccionLibre ? "despues" : undefined)}
+        onMarcar={(ids, incluido) => props.onMarcar(ids, incluido, props.eleccionLibre ? "despues" : undefined)}
         onAbrir={(id) => props.onAbrir("despues", id)}
+        eleccionLibre={props.eleccionLibre}
+        origen={props.filtroOrigen[`${proyecto.trabajoId}:despues`] ?? "todas"}
+        onOrigen={(valor) => props.onFiltroOrigen(`${proyecto.trabajoId}:despues`, valor)}
       />
 
       <div className="flex flex-wrap justify-between gap-2.5 border-t border-[#E3E4E1] pt-5">
@@ -1015,6 +1046,9 @@ function CajaMomento({
   onAlternar,
   onMarcar,
   onAbrir,
+  eleccionLibre = false,
+  origen = "todas",
+  onOrigen,
 }: {
   momento: MomentoMedia;
   proyecto: FuenteProyecto;
@@ -1031,24 +1065,37 @@ function CajaMomento({
   onAlternar: (id: string) => void;
   onMarcar: (ids: string[], incluido: boolean) => void;
   onAbrir: (id: string) => void;
+  eleccionLibre?: boolean;
+  origen?: FiltroOrigen;
+  onOrigen?: (valor: FiltroOrigen) => void;
 }) {
   const antes = momento === "antes";
-  const base = editando ? todos : items;
+  const otra: MomentoMedia = antes ? "despues" : "antes";
+  // Con elección libre, "en el informe" es estar en ESTA sección; en la otra queda bloqueada.
+  const enInforme = (m: FuenteMedia) =>
+    eleccionLibre ? mediaEnSeccion(borrador, m, momento) : mediaSeleccionada(borrador, m.id);
+  const enLaOtra = (m: FuenteMedia) => eleccionLibre && mediaEnSeccion(borrador, m, otra);
+  const conOrigen = editando && eleccionLibre;
+  const base = (editando ? todos : items).filter((m) => !conOrigen || origen === "todas" || m.momento === origen);
   const filtrados = !editando
     ? base
     : filtro === "informe"
-      ? base.filter((m) => mediaSeleccionada(borrador, m.id))
+      ? base.filter(enInforme)
       : filtro === "fuera"
-        ? base.filter((m) => !mediaSeleccionada(borrador, m.id))
+        ? base.filter((m) => !enInforme(m))
         : base;
-  const cuenta = contarMomento(base, momento);
+  const cuenta = {
+    fotos: base.filter((m) => m.tipoArchivo !== "video").length,
+    videos: base.filter((m) => m.tipoArchivo === "video").length,
+  };
   const partes = [
     cuenta.fotos ? plural(cuenta.fotos, "foto", "fotos") : "",
     cuenta.videos ? plural(cuenta.videos, "video", "videos") : "",
   ].filter(Boolean);
   const limite = narrow ? 6 : 8;
   const mostrados = abierto ? filtrados : filtrados.slice(0, limite);
-  const seleccionadas = todos.filter((m) => mediaSeleccionada(borrador, m.id)).length;
+  const seleccionadas = todos.filter(enInforme).length;
+  const elegibles = filtrados.filter((m) => !enLaOtra(m));
 
   return (
     <div
@@ -1076,11 +1123,39 @@ function CajaMomento({
       {editando && todos.length > 0 ? (
         <div className="flex flex-col gap-2">
           <p className="text-sm" style={{ color: antes ? "#3A2A10" : "#1A3A2A" }}>
-            Toca una foto o video para pasarla al informe o quitarla.{" "}
+            {eleccionLibre
+              ? `Aquí están todas las fotos y videos del recinto. Toca los que van en ${antes ? "ANTES" : "DESPUÉS"}; elegirlos no cambia cómo están guardados en Lluvias. `
+              : "Toca una foto o video para pasarla al informe o quitarla. "}
             <strong>
-              {seleccionadas} de {todos.length} en el informe.
+              {seleccionadas} de {todos.length} {eleccionLibre ? `en ${antes ? "ANTES" : "DESPUÉS"}` : "en el informe"}.
             </strong>
           </p>
+          {conOrigen ? (
+            <div role="group" aria-label="Filtrar por cómo se subió" className="flex flex-wrap gap-2">
+              {(
+                [
+                  ["todas", "Todas"],
+                  ["antes", "Subidas como antes"],
+                  ["despues", "Subidas como después"],
+                ] as const
+              ).map(([valor, etiqueta]) => (
+                <button
+                  key={valor}
+                  type="button"
+                  aria-pressed={origen === valor}
+                  onClick={() => onOrigen?.(valor)}
+                  className="h-11 rounded-[10px] border px-3 text-[13px] font-bold"
+                  style={
+                    origen === valor
+                      ? { borderColor: "#1A1D21", background: "#1A1D21", color: "#FFFFFF" }
+                      : { borderColor: antes ? "#E2CFA6" : "#A9D5BF", background: "#FFFFFF", color: antes ? "#6B4200" : "#0B5E3E" }
+                  }
+                >
+                  {etiqueta}
+                </button>
+              ))}
+            </div>
+          ) : null}
           <div className="flex flex-wrap gap-2">
             {(
               [
@@ -1105,11 +1180,11 @@ function CajaMomento({
             ))}
           </div>
           <span className="flex flex-wrap gap-2">
-            <button type="button" disabled={filtrados.length === 0} onClick={() => onMarcar(filtrados.map((m) => m.id), true)} className="h-11 rounded-[10px] border bg-white px-3.5 text-[13px] font-bold disabled:opacity-50" style={{ borderColor: antes ? "#E2CFA6" : "#A9D5BF", color: antes ? "#6B4200" : "#0B5E3E" }}>
-              Pasar los {filtrados.length} visibles
+            <button type="button" disabled={elegibles.length === 0} onClick={() => onMarcar(elegibles.map((m) => m.id), true)} className="h-11 rounded-[10px] border bg-white px-3.5 text-[13px] font-bold disabled:opacity-50" style={{ borderColor: antes ? "#E2CFA6" : "#A9D5BF", color: antes ? "#6B4200" : "#0B5E3E" }}>
+              Pasar los {elegibles.length} visibles
             </button>
-            <button type="button" disabled={filtrados.length === 0} onClick={() => onMarcar(filtrados.map((m) => m.id), false)} className="h-11 rounded-[10px] border bg-white px-3.5 text-[13px] font-bold disabled:opacity-50" style={{ borderColor: antes ? "#E2CFA6" : "#A9D5BF", color: antes ? "#6B4200" : "#0B5E3E" }}>
-              Quitar los {filtrados.length} visibles
+            <button type="button" disabled={elegibles.length === 0} onClick={() => onMarcar(elegibles.filter(enInforme).map((m) => m.id), false)} className="h-11 rounded-[10px] border bg-white px-3.5 text-[13px] font-bold disabled:opacity-50" style={{ borderColor: antes ? "#E2CFA6" : "#A9D5BF", color: antes ? "#6B4200" : "#0B5E3E" }}>
+              Quitar los {eleccionLibre ? elegibles.filter(enInforme).length : elegibles.length} visibles
             </button>
           </span>
         </div>
@@ -1139,7 +1214,9 @@ function CajaMomento({
               key={media.id}
               media={media}
               url={urls[media.thumbnailKey ?? ""] || urls[media.key]}
-              seleccionada={mediaSeleccionada(borrador, media.id)}
+              seleccionada={enInforme(media)}
+              bloqueadaEn={enLaOtra(media) ? otra : null}
+              subidaComo={conOrigen ? media.momento : null}
               editando={editando}
               onAlternar={() => onAlternar(media.id)}
               onAbrir={() => onAbrir(media.id)}
@@ -1165,6 +1242,8 @@ function Miniatura({
   media,
   url,
   seleccionada,
+  bloqueadaEn = null,
+  subidaComo = null,
   editando,
   onAlternar,
   onAbrir,
@@ -1172,6 +1251,10 @@ function Miniatura({
   media: FuenteMedia;
   url: string | undefined;
   seleccionada: boolean;
+  /** Ya está en la otra sección: aquí se ve deshabilitada, con aviso. */
+  bloqueadaEn?: MomentoMedia | null;
+  /** Cómo se subió en Lluvias (etiqueta pequeña). */
+  subidaComo?: MomentoMedia | null;
   editando: boolean;
   onAlternar: () => void;
   onAbrir: () => void;
@@ -1191,9 +1274,14 @@ function Miniatura({
           <input
             type="checkbox"
             checked={seleccionada}
+            disabled={bloqueadaEn != null}
             onChange={onAlternar}
             aria-label={
-              seleccionada ? `Quitar ${etiqueta} del informe` : `Pasar ${etiqueta} al informe`
+              bloqueadaEn
+                ? `${etiqueta}: ya está en ${bloqueadaEn === "antes" ? "ANTES" : "DESPUÉS"}`
+                : seleccionada
+                  ? `Quitar ${etiqueta} del informe`
+                  : `Pasar ${etiqueta} al informe`
             }
             className="absolute top-1.5 left-1.5 z-10 m-0 size-[22px] accent-[#1F4FD1]"
           />
@@ -1205,11 +1293,21 @@ function Miniatura({
               {media.tipoArchivo === "video" ? <Play className="size-7" /> : null}
             </span>
           )}
-          {seleccionada ? (
-            <span className="absolute bottom-1.5 left-1.5 rounded bg-[#1F4FD1] px-1.5 py-0.5 text-[11px] font-bold text-white">
-              En el informe
+          {bloqueadaEn ? (
+            <span className="absolute inset-0 flex items-center justify-center bg-white/70 p-2 text-center text-[13px] font-bold text-[#1A1D21]">
+              Ya está en {bloqueadaEn === "antes" ? "ANTES" : "DESPUÉS"}
             </span>
           ) : null}
+          <span className="absolute bottom-1.5 left-1.5 flex flex-col items-start gap-1">
+            {subidaComo ? (
+              <span className="rounded bg-white/90 px-1.5 py-0.5 text-xs font-semibold text-[#3A3F46]">
+                Subida como {subidaComo === "antes" ? "antes" : "después"}
+              </span>
+            ) : null}
+            {seleccionada ? (
+              <span className="rounded bg-[#1F4FD1] px-1.5 py-0.5 text-[11px] font-bold text-white">En el informe</span>
+            ) : null}
+          </span>
         </label>
       ) : (
         <button type="button" onClick={onAbrir} className="absolute inset-0" aria-label={`Abrir ${etiqueta}`}>

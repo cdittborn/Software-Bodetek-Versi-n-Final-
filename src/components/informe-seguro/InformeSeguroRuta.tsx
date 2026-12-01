@@ -22,6 +22,8 @@ type InformeSeguroRutaProps = {
   onActivar?: () => Promise<ResultadoPersistir>;
   onDesactivar?: () => Promise<ResultadoPersistir>;
   onRegenerar?: () => Promise<ResultadoPersistir>;
+  /** ANTES y DESPUÉS muestran todos los archivos del recinto y se elige en cuál va cada uno. */
+  eleccionLibre?: boolean;
 };
 
 export function InformeSeguroRuta(props: InformeSeguroRutaProps) {
@@ -68,6 +70,7 @@ export function InformeSeguroRuta(props: InformeSeguroRutaProps) {
       onActivar={props.onActivar}
       onDesactivar={props.onDesactivar}
       onRegenerar={props.onRegenerar}
+      eleccionLibre={props.eleccionLibre}
       onAlternarModo={
         props.controles && props.modoInicial !== "liquidador"
           ? () => setModo((actual) => (actual === "edicion" ? "liquidador" : "edicion"))

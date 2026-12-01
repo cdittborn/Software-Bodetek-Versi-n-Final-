@@ -26,6 +26,7 @@ type Props = {
  *   con los del editor real).
  * - "Copiar link del liquidador" copia el link que ya existe, sin crearlo ni cambiarlo.
  * - Desactivar o generar un link nuevo no se hace aquí.
+ * - ANTES y DESPUÉS muestran todos los archivos del recinto y se elige en cuál va cada uno.
  */
 export function EditorInformePrueba({ fuente, inicial, previews, tokenActivo, linkPath, dashboardHref }: Props) {
   const soloCopiar = async (): Promise<ResultadoPersistir> =>
@@ -51,6 +52,7 @@ export function EditorInformePrueba({ fuente, inicial, previews, tokenActivo, li
         onActivar={soloCopiar}
         onDesactivar={noEnPrueba}
         onRegenerar={noEnPrueba}
+        eleccionLibre
       />
     </Suspense>
   );
