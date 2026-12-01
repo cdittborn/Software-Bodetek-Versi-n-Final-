@@ -15,7 +15,9 @@ import { ordenarProyectos } from "@/lib/filtracion/filtrosEvento";
 import { EventoFiltracionConsolidado } from "@/components/emergencias/evento-consolidado/EventoFiltracionConsolidado";
 import { InformeSeguroRuta } from "@/components/informe-seguro/InformeSeguroRuta";
 import { SeccionGastosInforme } from "@/components/informe-seguro/SeccionGastosInforme";
-import { rangoFechasGastos } from "@/lib/contingencias/gastos";
+import { rangoFechasGastos, type GastoContingencia } from "@/lib/contingencias/gastos";
+import { compararCompras } from "@/lib/contingencias/compararMateriales";
+import { ComparacionComprasPlanilla } from "@/components/contingencias/ComparacionComprasPlanilla";
 import { datosInforme } from "@/lib/contingencias/informe";
 import { cotizacionesDesdeGastos, resumenCotizacionesAprobadas } from "@/lib/contingencias/cotizaciones";
 import { EVENTO_PLANILLA_ID, leerPlanillaLocal } from "@/lib/contingencias/planillaLocal";
@@ -127,7 +129,9 @@ export async function VistaPestanasPrueba({
       />
 
       {pestana === "dashboard" ? <SeccionDashboard supabase={supabase} datos={datos} /> : null}
-      {pestana === "materiales" ? <SeccionMateriales supabase={supabase} datos={datos} /> : null}
+      {pestana === "materiales" ? (
+        <SeccionMateriales supabase={supabase} datos={datos} gastosPlanilla={gastos?.gastos ?? null} />
+      ) : null}
 
       {pestana === "filtraciones" ? (
         <EventoFiltracionConsolidado
@@ -190,10 +194,26 @@ async function SeccionDashboard({ supabase, datos }: { supabase: SupabaseClient;
 }
 
 /** "Materiales comprados" dentro de la ficha (solo lectura: sin registrar compras). */
-async function SeccionMateriales({ supabase, datos }: { supabase: SupabaseClient; datos: DatosEvento }) {
+async function SeccionMateriales({
+  supabase,
+  datos,
+  gastosPlanilla,
+}: {
+  supabase: SupabaseClient;
+  datos: DatosEvento;
+  /** Gastos de la planilla local, para comparar las compras con sus insumos. */
+  gastosPlanilla: GastoContingencia[] | null;
+}) {
   const proyectos = ordenarProyectos(enriquecerProyectos(datos.emergencias));
   const materiales = await cargarComprasEvento(supabase, datos.eventoId, proyectos);
   return (
+    <div className="flex flex-col gap-6">
+    {gastosPlanilla && materiales.compras.length > 0 ? (
+      <ComparacionComprasPlanilla
+        comparacion={compararCompras(materiales.compras, gastosPlanilla)}
+        insumos={gastosPlanilla.filter((g) => g.tipo === "insumo").length}
+      />
+    ) : null}
     <EventoMaterialesVista
       categoriaId={datos.categoriaId}
       subtipoId={datos.subtipoId}
@@ -204,7 +224,9 @@ async function SeccionMateriales({ supabase, datos }: { supabase: SupabaseClient
       puedeEditar={false}
       tablasPendientes={materiales.tablasPendientes}
       sinEncabezado
+      recintosCompactos
     />
+    </div>
   );
 }
 

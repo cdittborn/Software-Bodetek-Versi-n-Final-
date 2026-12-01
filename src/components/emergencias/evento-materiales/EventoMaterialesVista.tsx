@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { Fragment, useCallback, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,6 +26,7 @@ import {
   type ProyectoOpcionMaterial,
 } from "@/lib/filtracion/materiales";
 import { formatFechaCl, formatMontoClp } from "@/lib/trabajos";
+import { resumenRecintosCompra, type ResumenRecintosCompra } from "@/lib/filtracion/materiales";
 import { cn } from "@/lib/utils";
 
 type EventoMaterialesVistaProps = {
@@ -39,6 +40,11 @@ type EventoMaterialesVistaProps = {
   tablasPendientes: boolean;
   /** Dentro de la ficha con pestañas: el título y los botones los muestra la ficha. */
   sinEncabezado?: boolean;
+  /**
+   * Propuesta: la columna "Proyectos-Filtraciones" resumida ("Todos los recintos (29)"
+   * o 2 + "+N más") y la lista completa al hacer clic en la fila.
+   */
+  recintosCompactos?: boolean;
 };
 
 export function EventoMaterialesVista({
@@ -51,10 +57,13 @@ export function EventoMaterialesVista({
   puedeEditar,
   tablasPendientes,
   sinEncabezado = false,
+  recintosCompactos = false,
 }: EventoMaterialesVistaProps) {
   const router = useRouter();
   const [formAbierto, setFormAbierto] = useState(false);
   const [popup, setPopup] = useState<MaterialesPopupAbierto | null>(null);
+  const [compraAbierta, setCompraAbierta] = useState<string | null>(null);
+  const alternarCompra = (id: string) => setCompraAbierta((x) => (x === id ? null : id));
   const totales = useMemo(() => totalesCompras(compras), [compras]);
   const porProyecto = useMemo(
     () => agregarPorProyecto(compras, proyectos),
@@ -170,24 +179,40 @@ export function EventoMaterialesVista({
                   </TableCell>
                 </TableRow>
               ) : (
-                compras.map((c) => (
-                  <TableRow key={c.id}>
+                compras.map((c) => {
+                  const resumen = resumenRecintosCompra(c.trabajoIds, proyectos, etiquetaDe);
+                  const abierta = recintosCompactos && compraAbierta === c.id;
+                  return (
+                  <Fragment key={c.id}>
+                  <TableRow
+                    className={recintosCompactos ? "cursor-pointer" : undefined}
+                    onClick={recintosCompactos ? () => alternarCompra(c.id) : undefined}
+                  >
                     <TableCell>{formatFechaCl(c.fechaCompra)}</TableCell>
                     <TableCell>
                       <p className="font-semibold">{c.material}</p>
                       <p className="text-xs text-muted-foreground">{c.proveedor}</p>
                     </TableCell>
                     <TableCell>
-                      <div className="flex flex-wrap gap-1">
-                        {c.trabajoIds.map((id) => (
-                          <span
-                            key={id}
-                            className="rounded-md bg-zinc-100 px-1.5 py-0.5 text-[11px] font-medium"
-                          >
-                            {etiquetaDe(id)}
-                          </span>
-                        ))}
-                      </div>
+                      {recintosCompactos ? (
+                        <RecintosResumidos
+                          resumen={resumen}
+                          abierta={abierta}
+                          idLista={`recintos-compra-${c.id}`}
+                          onAlternar={() => alternarCompra(c.id)}
+                        />
+                      ) : (
+                        <div className="flex flex-wrap gap-1">
+                          {c.trabajoIds.map((id) => (
+                            <span
+                              key={id}
+                              className="rounded-md bg-zinc-100 px-1.5 py-0.5 text-[11px] font-medium"
+                            >
+                              {etiquetaDe(id)}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
                       {formatMontoClp(c.valorNeto)}
@@ -202,7 +227,16 @@ export function EventoMaterialesVista({
                       <CeldaFactura compra={c} />
                     </TableCell>
                   </TableRow>
-                ))
+                  {abierta ? (
+                    <TableRow className="bg-zinc-50 hover:bg-zinc-50">
+                      <TableCell colSpan={7} className="whitespace-normal">
+                        <ListaRecintos id={`recintos-compra-${c.id}`} resumen={resumen} />
+                      </TableCell>
+                    </TableRow>
+                  ) : null}
+                  </Fragment>
+                  );
+                })
               )}
             </TableBody>
             {compras.length > 0 ? (
@@ -243,16 +277,35 @@ export function EventoMaterialesVista({
                 </p>
                 <p className="mt-1 font-semibold">{c.material}</p>
                 <p className="text-sm text-muted-foreground">{c.proveedor}</p>
-                <div className="mt-2 flex flex-wrap gap-1">
-                  {c.trabajoIds.map((id) => (
-                    <span
-                      key={id}
-                      className="rounded-md bg-zinc-100 px-1.5 py-0.5 text-[11px] font-medium"
-                    >
-                      {etiquetaDe(id)}
-                    </span>
-                  ))}
-                </div>
+                {recintosCompactos ? (
+                  <div className="mt-2">
+                    <RecintosResumidos
+                      resumen={resumenRecintosCompra(c.trabajoIds, proyectos, etiquetaDe)}
+                      abierta={compraAbierta === c.id}
+                      idLista={`recintos-compra-m-${c.id}`}
+                      onAlternar={() => alternarCompra(c.id)}
+                    />
+                    {compraAbierta === c.id ? (
+                      <div className="mt-2 rounded-lg bg-zinc-50 p-3">
+                        <ListaRecintos
+                          id={`recintos-compra-m-${c.id}`}
+                          resumen={resumenRecintosCompra(c.trabajoIds, proyectos, etiquetaDe)}
+                        />
+                      </div>
+                    ) : null}
+                  </div>
+                ) : (
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    {c.trabajoIds.map((id) => (
+                      <span
+                        key={id}
+                        className="rounded-md bg-zinc-100 px-1.5 py-0.5 text-[11px] font-medium"
+                      >
+                        {etiquetaDe(id)}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 <dl className="mt-3 grid grid-cols-3 gap-2 text-sm">
                   <div>
                     <dt className="text-xs text-muted-foreground">Neto</dt>
@@ -443,6 +496,70 @@ function BarraProporcion({ n, max }: { n: number; max: number }) {
         style={{ width: `${pct}%` }}
         aria-hidden
       />
+    </div>
+  );
+}
+
+/** Resumen de los recintos de una compra, con botón para ver la lista completa. */
+function RecintosResumidos({
+  resumen,
+  abierta,
+  idLista,
+  onAlternar,
+}: {
+  resumen: ResumenRecintosCompra;
+  abierta: boolean;
+  idLista: string;
+  onAlternar: () => void;
+}) {
+  const chip = "rounded-md bg-zinc-100 px-2 py-0.5 text-xs font-medium";
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <div className="flex flex-wrap items-center gap-1">
+        {resumen.todos ? (
+          <span className={chip}>Todos los recintos ({resumen.total})</span>
+        ) : (
+          <>
+            {resumen.primeros.map((e) => (
+              <span key={e} className={chip}>
+                {e}
+              </span>
+            ))}
+            {resumen.resto > 0 ? <span className="text-xs font-medium text-muted-foreground">+{resumen.resto} más</span> : null}
+          </>
+        )}
+      </div>
+      {resumen.total > 2 || resumen.todos ? (
+        <button
+          type="button"
+          aria-expanded={abierta}
+          aria-controls={idLista}
+          onClick={(e) => {
+            e.stopPropagation();
+            onAlternar();
+          }}
+          className="inline-flex min-h-[44px] items-center text-xs font-medium text-[#c8102e] underline-offset-2 hover:underline"
+        >
+          {abierta ? "Ocultar recintos" : `Ver los ${resumen.total} recintos`}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+function ListaRecintos({ id, resumen }: { id: string; resumen: ResumenRecintosCompra }) {
+  return (
+    <div id={id}>
+      <p className="mb-2 text-xs font-medium text-muted-foreground">
+        {resumen.todos ? `Todos los recintos del evento (${resumen.total})` : `${resumen.total} recintos`}
+      </p>
+      <ul className="flex flex-wrap gap-1.5">
+        {resumen.lista.map((e) => (
+          <li key={e} className="rounded-md border border-zinc-200 bg-white px-2 py-1 text-sm">
+            {e}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

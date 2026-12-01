@@ -34,7 +34,7 @@ function simple(s: string): string {
     .replace(/[^a-z0-9]/g, "");
 }
 
-function mismaEmpresa(a: string, b: string): boolean {
+export function mismaEmpresa(a: string, b: string): boolean {
   const x = simple(a);
   const y = simple(b);
   return !!x && !!y && (x.includes(y) || y.includes(x));

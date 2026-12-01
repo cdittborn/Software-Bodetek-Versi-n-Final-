@@ -4,6 +4,7 @@
  */
 import { problemasVacios, type ProblemasFiltracion } from "@/lib/filtracion/problemas";
 import { emptyEmergenciaMedia, type EmergenciaConMedia, type RecintoOption, type TrabajoMediaItem } from "@/lib/trabajos";
+import type { CompraMaterial } from "@/lib/filtracion/materiales";
 
 export const CATEGORIA_DEMO = "demo-cat-contingencias";
 export const SUBTIPO_DEMO = "demo-sub-lluvias";
@@ -101,3 +102,52 @@ export const FILTRACIONES_DEMO: EmergenciaConMedia[] = FILAS.map((f) => {
     media,
   };
 });
+
+/** Compras de materiales INVENTADAS (pantalla "Materiales comprados" de la demo). */
+export const COMPRAS_DEMO: CompraMaterial[] = [
+  {
+    id: "demo-compra-1",
+    eventoId: EVENTO_ID_DEMO,
+    fechaCompra: "2026-08-17",
+    proveedor: "Ferretería Demo",
+    numeroFactura: "5501",
+    material: "Plásticos y cinta para cubrir",
+    valorNeto: 240_000,
+    valorIva: 45_600,
+    valorBruto: 285_600,
+    facturaKey: null,
+    facturaNombre: null,
+    facturaUrl: null,
+    trabajoIds: FILAS.map((f) => `demo-trabajo-${f.n}`),
+  },
+  {
+    id: "demo-compra-2",
+    eventoId: EVENTO_ID_DEMO,
+    fechaCompra: "2026-08-19",
+    proveedor: "Zinc y Techos Demo",
+    numeroFactura: "88",
+    material: "Planchas de zinc",
+    valorNeto: 610_000,
+    valorIva: 115_900,
+    valorBruto: 725_900,
+    facturaKey: null,
+    facturaNombre: null,
+    facturaUrl: null,
+    trabajoIds: ["demo-trabajo-1", "demo-trabajo-2", "demo-trabajo-3", "demo-trabajo-6"],
+  },
+  {
+    id: "demo-compra-3",
+    eventoId: EVENTO_ID_DEMO,
+    fechaCompra: "2026-08-22",
+    proveedor: "Electricidad Demo",
+    numeroFactura: "",
+    material: "Tablero y automáticos",
+    valorNeto: 180_000,
+    valorIva: 34_200,
+    valorBruto: 214_200,
+    facturaKey: null,
+    facturaNombre: null,
+    facturaUrl: null,
+    trabajoIds: ["demo-trabajo-3"],
+  },
+];

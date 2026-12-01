@@ -17,6 +17,7 @@ import { SeccionGastosInforme } from "@/components/informe-seguro/SeccionGastosI
 import { CONTINGENCIAS_DEMO, DESTINOS_DEMO, SUB_LLUVIAS } from "@/app/dev/contingencias/datos";
 import {
   CATEGORIA_DEMO,
+  COMPRAS_DEMO,
   EVENTO_ID_DEMO,
   FILTRACIONES_DEMO,
   RECINTOS_DEMO,
@@ -334,11 +335,12 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
                   subtipoId={SUBTIPO_DEMO}
                   eventoId={EVENTO_ID_DEMO}
                   eventoNombre={evento.nombre}
-                  compras={[]}
+                  compras={COMPRAS_DEMO}
                   proyectos={opcionesProyectoMaterial(ordenarProyectos(enriquecerProyectos(FILTRACIONES_DEMO)))}
                   puedeEditar={false}
                   tablasPendientes={false}
                   sinEncabezado
+                  recintosCompactos
                 />
               ) : null}
             </div>

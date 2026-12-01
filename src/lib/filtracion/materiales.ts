@@ -223,3 +223,28 @@ export function mensajePieFormulario(faltantes: string[]): {
   }
   return { ok: false, texto: `Falta: ${faltantes.join(", ")}` };
 }
+
+/** Resumen de los recintos de una compra, para no listar los 29 uno por uno. */
+export type ResumenRecintosCompra = {
+  /** La compra va a todas las filtraciones del evento. */
+  todos: boolean;
+  total: number;
+  /** Los primeros 2 (para mostrar en la fila). */
+  primeros: string[];
+  /** Cuántos más hay después de los primeros. */
+  resto: number;
+  /** Lista completa (al abrir la fila). */
+  lista: string[];
+};
+
+export function resumenRecintosCompra(
+  trabajoIds: string[],
+  proyectos: ProyectoOpcionMaterial[],
+  etiquetaDe: (id: string) => string,
+): ResumenRecintosCompra {
+  const ids = [...new Set(trabajoIds)];
+  const delEvento = new Set(proyectos.map((p) => p.id));
+  const todos = proyectos.length > 1 && ids.length === proyectos.length && ids.every((id) => delEvento.has(id));
+  const lista = ids.map(etiquetaDe);
+  return { todos, total: lista.length, primeros: lista.slice(0, 2), resto: Math.max(lista.length - 2, 0), lista };
+}
