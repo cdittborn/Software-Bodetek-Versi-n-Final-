@@ -28,6 +28,14 @@ export function comprasTambienEnGastos(compras: CompraMaterial[], gastos: GastoC
     .map((c) => c.compra.id);
 }
 
+/** Ids de las compras desde las que se agregó un gasto a la planilla (por corrección). */
+export function comprasAgregadasAGastos(compras: CompraMaterial[], gastos: GastoContingencia[]): string[] {
+  return gastos
+    .filter((g) => g.origenCompra)
+    .map((g) => compraDe(g, compras)?.id)
+    .filter((id): id is string => !!id);
+}
+
 /** Recinto de cada filtración (para repartir la compra). */
 export type RecintoDeTrabajo = {
   trabajoId: string;

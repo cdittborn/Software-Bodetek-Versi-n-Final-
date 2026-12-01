@@ -50,6 +50,8 @@ type EventoMaterialesVistaProps = {
    * Solo llevan la etiqueta "También en Gastos": aquí se muestran y suman igual que antes.
    */
   tambienEnGastos?: string[];
+  /** Contenido extra al final de la página, debajo de todas las tablas (ej. la comparación con la planilla). */
+  alFinal?: React.ReactNode;
 };
 
 export function EventoMaterialesVista({
@@ -64,6 +66,7 @@ export function EventoMaterialesVista({
   sinEncabezado = false,
   recintosCompactos = false,
   tambienEnGastos = [],
+  alFinal,
 }: EventoMaterialesVistaProps) {
   const router = useRouter();
   const [formAbierto, setFormAbierto] = useState(false);
@@ -459,6 +462,8 @@ export function EventoMaterialesVista({
           ))}
         </div>
       </section>
+
+      {alFinal}
 
       {popup ? (
         <MaterialesPopup popup={popup} onCerrar={cerrarPopup} />

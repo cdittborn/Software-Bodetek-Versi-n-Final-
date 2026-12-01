@@ -36,7 +36,13 @@ import {
   type Cotizacion,
 } from "@/lib/contingencias/cotizaciones";
 import { aplicarLecturaFactura } from "@/lib/contingencias/lecturaFactura";
-import { completarGastosDesdeCompras, comprasTambienEnGastos } from "@/lib/contingencias/comprasYGastos";
+import {
+  completarGastosDesdeCompras,
+  comprasAgregadasAGastos,
+  comprasTambienEnGastos,
+} from "@/lib/contingencias/comprasYGastos";
+import { compararCompras } from "@/lib/contingencias/compararMateriales";
+import { ComparacionComprasPlanilla } from "@/components/contingencias/ComparacionComprasPlanilla";
 import { totalMaterialesDeCompras } from "@/lib/filtracion/dashboardCostosEvento";
 import type { DatosDocumento } from "@/lib/contingencias/leerDocumento";
 import { borradorDemo, fuenteDemo, previewsDemo } from "@/lib/informe-seguro/demo-datos";
@@ -361,6 +367,16 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
                   sinEncabezado
                   recintosCompactos
                   tambienEnGastos={comprasTambienEnGastos(COMPRAS_DEMO, evento.gastos)}
+                  alFinal={
+                    <ComparacionComprasPlanilla
+                      comparacion={compararCompras(
+                        COMPRAS_DEMO,
+                        evento.gastos.filter((g) => !g.origenCompra),
+                      )}
+                      insumos={evento.gastos.filter((g) => g.tipo === "insumo" && !g.origenCompra).length}
+                      agregadas={comprasAgregadasAGastos(COMPRAS_DEMO, evento.gastos)}
+                    />
+                  }
                 />
               ) : null}
             </div>

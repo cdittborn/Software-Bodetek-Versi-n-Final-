@@ -16,7 +16,13 @@ import { EventoFiltracionConsolidado } from "@/components/emergencias/evento-con
 import { InformeSeguroRuta } from "@/components/informe-seguro/InformeSeguroRuta";
 import { SeccionGastosInforme } from "@/components/informe-seguro/SeccionGastosInforme";
 import { rangoFechasGastos } from "@/lib/contingencias/gastos";
-import { completarGastosDesdeCompras, comprasTambienEnGastos } from "@/lib/contingencias/comprasYGastos";
+import {
+  completarGastosDesdeCompras,
+  comprasAgregadasAGastos,
+  comprasTambienEnGastos,
+} from "@/lib/contingencias/comprasYGastos";
+import { compararCompras } from "@/lib/contingencias/compararMateriales";
+import { ComparacionComprasPlanilla } from "@/components/contingencias/ComparacionComprasPlanilla";
 import { datosInforme } from "@/lib/contingencias/informe";
 import { cotizacionesDesdeGastos, resumenCotizacionesAprobadas } from "@/lib/contingencias/cotizaciones";
 import { EVENTO_PLANILLA_ID, leerPlanillaLocal } from "@/lib/contingencias/planillaLocal";
@@ -155,7 +161,24 @@ export async function VistaPestanasPrueba({
         <SeccionDashboard supabase={supabase} datos={datos} />
       ) : null}
       {pestana === "materiales" ? (
-        <SeccionMateriales datos={datos} materiales={compras} tambienEnGastos={tambienEnGastos} />
+        <SeccionMateriales
+          datos={datos}
+          materiales={compras}
+          tambienEnGastos={tambienEnGastos}
+          comparacion={
+            gastosPlanilla && compras.compras.length > 0 ? (
+              <ComparacionComprasPlanilla
+                // Se compara con la planilla tal como venía (sin los gastos agregados desde una compra).
+                comparacion={compararCompras(
+                  compras.compras,
+                  gastosPlanilla.filter((g) => !g.origenCompra),
+                )}
+                insumos={gastosPlanilla.filter((g) => g.tipo === "insumo" && !g.origenCompra).length}
+                agregadas={comprasAgregadasAGastos(compras.compras, gastosPlanilla)}
+              />
+            ) : null
+          }
+        />
       ) : null}
 
       {pestana === "filtraciones" ? (
@@ -223,11 +246,14 @@ function SeccionMateriales({
   datos,
   materiales,
   tambienEnGastos,
+  comparacion,
 }: {
   datos: DatosEvento;
   materiales: Awaited<ReturnType<typeof cargarComprasEvento>>;
   /** Compras que también están en la planilla: solo llevan una etiqueta. */
   tambienEnGastos: string[];
+  /** Comparación con la planilla: al final de la página y cerrada. */
+  comparacion: React.ReactNode;
 }) {
   return (
     <EventoMaterialesVista
@@ -242,6 +268,7 @@ function SeccionMateriales({
       sinEncabezado
       recintosCompactos
       tambienEnGastos={tambienEnGastos}
+      alFinal={comparacion}
     />
   );
 }
