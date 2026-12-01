@@ -9,7 +9,7 @@ export type SeccionExtraEvento = "dashboard";
 export type SeccionEvento = PestanaEvento | SeccionExtraEvento;
 
 const ETIQUETA_EXTRA: Record<SeccionExtraEvento, string> = {
-  dashboard: "Dashboard general",
+  dashboard: "DASHBOARD GENERAL",
 };
 
 /** Las pestañas, en este orden. */
