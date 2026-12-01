@@ -1,36 +1,34 @@
 /**
- * Conversión entre las filas de Supabase (contingencias, contingencia_gastos,
- * contingencia_gasto_repartos) y los tipos de pantalla de gastos.ts.
+ * Conversión entre las filas de Supabase (contingencia_gastos, contingencia_gasto_repartos,
+ * contingencia_cotizaciones…) y los tipos de pantalla de gastos.ts y cotizaciones.ts.
+ * Los gastos y las cotizaciones cuelgan del evento (el evento es la contingencia).
  * Sin dependencias de servidor: se puede probar con node:test.
  */
 import {
   TIPOS_GASTO,
   type Contingencia,
-  type EventoEnlazado,
   type GastoContingencia,
   type OpcionDestino,
   type TipoDocumento,
   type TipoGasto,
 } from "@/lib/contingencias/gastos";
+import {
+  ESTADOS_COTIZACION,
+  type Cotizacion,
+  type EstadoCotizacion,
+} from "@/lib/contingencias/cotizaciones";
 import { cambioDesdeBase, type AccionHistorial, type EntradaHistorial } from "@/lib/contingencias/historial";
-import { eventoHref } from "@/lib/trabajos";
 
-// Las relaciones van con nombre (!…_fkey): eventos y trabajo_subtipos también se
-// unen a través de trabajos y de la propia tabla contingencias.
-export const SELECT_CONTINGENCIA = `
-  id, nombre, subtipo_id, fecha_inicio, fecha_fin, descripcion, aprendizajes, evento_id,
-  subtipo:trabajo_subtipos!contingencias_subtipo_id_fkey ( id, nombre, categoria_id ),
-  evento:eventos!contingencias_evento_id_fkey (
-    id, nombre, fecha, subtipo_id,
-    evento_subtipo:trabajo_subtipos!eventos_subtipo_id_fkey ( categoria_id )
-  ),
-  contingencia_gastos (
-    id, tipo_gasto, empresa, fecha, detalle, tipo_documento, numero_documento,
-    numero_cotizacion, monto_cotizacion, cuota_numero, cuota_total, quien_paga,
-    valor_neto, valor_iva, valor_total,
-    documento_key, documento_nombre, cotizacion_key, cotizacion_nombre, created_at,
-    contingencia_gasto_repartos ( id, recinto_id, destino_texto, monto_neto, created_at )
-  )
+export const SELECT_GASTO = `
+  id, evento_id, tipo_gasto, empresa, fecha, detalle, tipo_documento, numero_documento,
+  cotizacion_id, cuota_numero, cuota_total, quien_paga,
+  valor_neto, valor_iva, valor_total, documento_key, documento_nombre, created_at,
+  contingencia_gasto_repartos ( id, recinto_id, destino_texto, monto_neto, created_at )
+`;
+
+export const SELECT_COTIZACION = `
+  id, evento_id, tipo_gasto, empresa, numero, fecha, monto_neto, estado, pdf_key, pdf_nombre, created_at,
+  contingencia_cotizacion_bodegas ( id, recinto_id, destino_texto )
 `;
 
 export type FilaReparto = {
@@ -43,14 +41,14 @@ export type FilaReparto = {
 
 export type FilaGasto = {
   id: string;
+  evento_id?: string;
   tipo_gasto: string;
   empresa: string;
   fecha: string | null;
   detalle: string | null;
   tipo_documento: string;
   numero_documento: string | null;
-  numero_cotizacion: string | null;
-  monto_cotizacion: number | null;
+  cotizacion_id?: string | null;
   cuota_numero?: number | null;
   cuota_total?: number | null;
   quien_paga?: string | null;
@@ -59,39 +57,32 @@ export type FilaGasto = {
   valor_total: number;
   documento_key: string | null;
   documento_nombre: string | null;
-  cotizacion_key: string | null;
-  cotizacion_nombre: string | null;
   created_at?: string;
   contingencia_gasto_repartos?: FilaReparto[] | null;
 };
 
-type Relacion<T> = T | T[] | null | undefined;
+export type FilaCotizacion = {
+  id: string;
+  evento_id?: string;
+  tipo_gasto: string;
+  empresa: string;
+  numero: string | null;
+  fecha: string | null;
+  monto_neto: number;
+  estado: string;
+  pdf_key: string | null;
+  pdf_nombre: string | null;
+  created_at?: string;
+  contingencia_cotizacion_bodegas?: { id: string; recinto_id: string | null; destino_texto: string }[] | null;
+};
 
-function una<T>(v: Relacion<T>): T | null {
-  if (!v) return null;
-  return Array.isArray(v) ? (v[0] ?? null) : v;
-}
-
-export type FilaEventoEnlazado = {
+/** Evento (la contingencia) con sus columnas descripcion y aprendizajes. */
+export type FilaEventoContingencia = {
   id: string;
   nombre: string;
   fecha: string | null;
-  subtipo_id: string;
-  evento_subtipo?: Relacion<{ categoria_id: string }>;
-};
-
-export type FilaContingencia = {
-  id: string;
-  nombre: string;
-  subtipo_id: string;
-  subtipo?: Relacion<{ id: string; nombre: string; categoria_id: string }>;
-  evento?: Relacion<FilaEventoEnlazado>;
-  fecha_inicio: string;
-  fecha_fin: string | null;
-  descripcion: string | null;
-  aprendizajes: string | null;
-  evento_id?: string | null;
-  contingencia_gastos?: FilaGasto[] | null;
+  descripcion?: string | null;
+  aprendizajes?: string | null;
 };
 
 const TIPOS_DOCUMENTO: TipoDocumento[] = ["factura", "boleta_honorarios", "otro"];
@@ -136,17 +127,6 @@ function tipoGasto(v: string): TipoGasto {
   return (TIPOS_GASTO as string[]).includes(v) ? (v as TipoGasto) : "servicio";
 }
 
-export function mapearEvento(fila: FilaEventoEnlazado | null): EventoEnlazado | null {
-  if (!fila) return null;
-  const categoriaId = una(fila.evento_subtipo)?.categoria_id;
-  return {
-    id: fila.id,
-    nombre: fila.nombre,
-    fecha: fila.fecha,
-    href: categoriaId ? eventoHref(categoriaId, fila.subtipo_id, fila.id) : null,
-  };
-}
-
 function tipoDocumento(v: string): TipoDocumento {
   return (TIPOS_DOCUMENTO as string[]).includes(v) ? (v as TipoDocumento) : "otro";
 }
@@ -155,9 +135,67 @@ function porFecha(a?: string, b?: string): number {
   return (a ?? "").localeCompare(b ?? "");
 }
 
+// ---------------------------------------------------------------------------
+// Cotizaciones
+// ---------------------------------------------------------------------------
+
+export function mapearCotizacion(
+  fila: FilaCotizacion,
+  urlDe: (key: string) => string | null,
+): Cotizacion {
+  return {
+    id: fila.id,
+    tipo: tipoGasto(fila.tipo_gasto),
+    empresa: fila.empresa,
+    numero: fila.numero,
+    fecha: fila.fecha,
+    montoNeto: fila.monto_neto,
+    estado: (ESTADOS_COTIZACION as string[]).includes(fila.estado)
+      ? (fila.estado as EstadoCotizacion)
+      : "pendiente",
+    bodegas: [...(fila.contingencia_cotizacion_bodegas ?? [])]
+      .sort((a, b) => a.destino_texto.localeCompare(b.destino_texto, "es"))
+      .map((b) => ({ recintoId: b.recinto_id, destino: b.destino_texto })),
+    tienePdf: !!fila.pdf_key,
+    pdfNombre: fila.pdf_nombre,
+    pdfUrl: fila.pdf_key ? urlDe(fila.pdf_key) : null,
+  };
+}
+
+export function mapearCotizaciones(
+  filas: FilaCotizacion[],
+  urlDe: (key: string) => string | null,
+): Cotizacion[] {
+  return [...filas]
+    .sort((a, b) => porFecha(a.fecha ?? undefined, b.fecha ?? undefined) || porFecha(a.created_at, b.created_at) || a.id.localeCompare(b.id))
+    .map((f) => mapearCotizacion(f, urlDe));
+}
+
+/** Bodegas que cubre una cotización (sin montos). */
+export function filasBodegasCotizacion(
+  cotizacionId: string,
+  bodegas: OpcionDestino[],
+): { cotizacion_id: string; recinto_id: string | null; destino_texto: string }[] {
+  const vistos = new Set<string>();
+  const filas: { cotizacion_id: string; recinto_id: string | null; destino_texto: string }[] = [];
+  for (const b of bodegas) {
+    const destino = b.destino.trim();
+    const clave = b.recintoId ?? `texto:${destino}`;
+    if (!destino || vistos.has(clave)) continue;
+    vistos.add(clave);
+    filas.push({ cotizacion_id: cotizacionId, recinto_id: b.recintoId, destino_texto: destino });
+  }
+  return filas;
+}
+
+// ---------------------------------------------------------------------------
+// Gastos
+// ---------------------------------------------------------------------------
+
 export function mapearGasto(
   fila: FilaGasto,
   urlDe: (key: string) => string | null,
+  cotizaciones: Map<string, Cotizacion> = new Map(),
 ): GastoContingencia {
   const repartos = [...(fila.contingencia_gasto_repartos ?? [])]
     .sort((a, b) => porFecha(a.created_at, b.created_at) || a.id.localeCompare(b.id))
@@ -166,6 +204,7 @@ export function mapearGasto(
       destino: r.destino_texto,
       montoNeto: r.monto_neto,
     }));
+  const cot = fila.cotizacion_id ? (cotizaciones.get(fila.cotizacion_id) ?? null) : null;
   return {
     id: fila.id,
     tipo: tipoGasto(fila.tipo_gasto),
@@ -174,13 +213,15 @@ export function mapearGasto(
     detalle: fila.detalle ?? "",
     tipoDocumento: tipoDocumento(fila.tipo_documento),
     numeroDocumento: fila.numero_documento,
-    numeroCotizacion: fila.numero_cotizacion,
-    montoCotizacion: fila.monto_cotizacion,
+    // N° y monto de la cotización salen de la cotización asociada (tabla aparte).
+    numeroCotizacion: cot?.numero ?? null,
+    montoCotizacion: cot?.montoNeto ?? null,
+    cotizacionId: fila.cotizacion_id ?? null,
     valorNeto: fila.valor_neto,
     valorIva: fila.valor_iva,
     valorTotal: fila.valor_total,
     tieneDocumentoAdjunto: !!fila.documento_key,
-    tieneCotizacionAdjunta: !!fila.cotizacion_key,
+    tieneCotizacionAdjunta: cot?.tienePdf === true,
     cuota:
       fila.cuota_numero != null && fila.cuota_total != null
         ? { numero: fila.cuota_numero, de: fila.cuota_total }
@@ -189,33 +230,45 @@ export function mapearGasto(
       ? (fila.quien_paga as (typeof PAGADORES_BASE)[number])
       : "por_definir",
     documentoUrl: fila.documento_key ? urlDe(fila.documento_key) : null,
-    cotizacionUrl: fila.cotizacion_key ? urlDe(fila.cotizacion_key) : null,
+    cotizacionUrl: cot?.pdfUrl ?? null,
     repartos,
   };
 }
 
-export function mapearContingencia(
-  fila: FilaContingencia,
+/** Gastos del evento, por fecha (sin fecha al principio) y luego por creación. */
+export function mapearGastos(
+  filas: FilaGasto[],
   urlDe: (key: string) => string | null,
-): Contingencia {
-  const gastos = [...(fila.contingencia_gastos ?? [])]
+  cotizaciones: Cotizacion[] = [],
+): GastoContingencia[] {
+  const porId = new Map(cotizaciones.map((c) => [c.id, c]));
+  return [...filas]
     .sort(
       (a, b) =>
         porFecha(a.fecha ?? undefined, b.fecha ?? undefined) ||
         porFecha(a.created_at, b.created_at) ||
         a.id.localeCompare(b.id),
     )
-    .map((g) => mapearGasto(g, urlDe));
+    .map((g) => mapearGasto(g, urlDe, porId));
+}
+
+/** El evento visto como contingencia (ficha de gastos). */
+export function contingenciaDeEvento(
+  evento: FilaEventoContingencia,
+  subtipoId: string,
+  subcategoria: string,
+  gastos: GastoContingencia[],
+): Contingencia {
   return {
-    id: fila.id,
-    nombre: fila.nombre,
-    subtipoId: fila.subtipo_id,
-    subcategoria: una(fila.subtipo)?.nombre ?? "Contingencia",
-    evento: mapearEvento(una(fila.evento)),
-    fechaInicio: fila.fecha_inicio,
-    fechaFin: fila.fecha_fin,
-    descripcion: fila.descripcion ?? "",
-    aprendizajes: fila.aprendizajes ?? "",
+    id: evento.id,
+    nombre: evento.nombre,
+    subtipoId,
+    subcategoria: subcategoria.trim() || "Contingencia",
+    evento: null,
+    fechaInicio: evento.fecha ?? "",
+    fechaFin: null,
+    descripcion: evento.descripcion ?? "",
+    aprendizajes: evento.aprendizajes ?? "",
     gastos,
   };
 }

@@ -2,93 +2,136 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { readFileSync } from "node:fs";
 import {
-  SELECT_CONTINGENCIA,
+  SELECT_COTIZACION,
+  SELECT_GASTO,
   SELECT_HISTORIAL,
   conHistorial,
-  mapearHistorial,
-  type FilaHistorial,
+  contingenciaDeEvento,
   etiquetaDestinoRecinto,
+  filasBodegasCotizacion,
   filasReparto,
-  mapearContingencia,
+  mapearCotizaciones,
+  mapearGastos,
+  mapearHistorial,
   opcionesDestino,
   tablaNoExiste,
-  type FilaContingencia,
+  type FilaCotizacion,
+  type FilaGasto,
+  type FilaHistorial,
 } from "./filas";
 import { isProtectedDashboardPath, moduloFromPathname } from "@/lib/modulos";
-import { contingenciaHref, isCategoriaContingencias } from "@/lib/trabajos";
+import { isCategoriaContingencias } from "@/lib/trabajos";
 
-const fila: FilaContingencia = {
-  id: "c1",
-  nombre: "Lluvias · Agosto 2026",
-  subtipo_id: "sub-lluvias",
-  subtipo: { id: "sub-lluvias", nombre: "Lluvias", categoria_id: "cat-contingencias" },
-  evento_id: "ev-1",
-  evento: [
-    {
-      id: "ev-1",
-      nombre: "Temporal 16 ago 2026",
-      fecha: "2026-08-16",
-      subtipo_id: "sub-lluvias-temporales",
-      evento_subtipo: { categoria_id: "cat-techumbres" },
-    },
-  ],
-  fecha_inicio: "2026-08-16",
-  fecha_fin: null,
-  descripcion: null,
-  aprendizajes: null,
-  contingencia_gastos: [
-    {
-      id: "g2",
-      tipo_gasto: "insumo",
-      empresa: "Ferretería",
-      fecha: "2026-09-02",
-      detalle: "Planchas",
-      tipo_documento: "factura",
-      numero_documento: "10",
-      numero_cotizacion: null,
-      monto_cotizacion: null,
-      valor_neto: 1000,
-      valor_iva: 190,
-      valor_total: 1190,
-      documento_key: "contingencias/c1/gastos/a.pdf",
-      documento_nombre: "a.pdf",
-      cotizacion_key: null,
-      cotizacion_nombre: null,
-      contingencia_gasto_repartos: [
-        { id: "r2", recinto_id: null, destino_texto: "Espacio común", monto_neto: 400, created_at: "2026-09-02T10:00:01Z" },
-        { id: "r1", recinto_id: "rec-1", destino_texto: "Arrendatario A", monto_neto: 600, created_at: "2026-09-02T10:00:00Z" },
+const cotizaciones: FilaCotizacion[] = [
+  {
+    id: "cot-1",
+    evento_id: "ev-1",
+    tipo_gasto: "contratista",
+    empresa: "Techos Sur",
+    numero: "77",
+    fecha: "2026-08-20",
+    monto_neto: 2000,
+    estado: "aprobada",
+    pdf_key: "eventos/ev-1/cotizaciones/c.pdf",
+    pdf_nombre: "c.pdf",
+    contingencia_cotizacion_bodegas: [
+      { id: "b2", recinto_id: null, destino_texto: "Espacio común" },
+      { id: "b1", recinto_id: "rec-1", destino_texto: "Arrendatario A" },
+    ],
+  },
+  {
+    id: "cot-2",
+    tipo_gasto: "insumo",
+    empresa: "Ferretería",
+    numero: null,
+    fecha: null,
+    monto_neto: 500,
+    estado: "raro",
+    pdf_key: null,
+    pdf_nombre: null,
+  },
+];
+
+const gastos: FilaGasto[] = [
+  {
+    id: "g2",
+    evento_id: "ev-1",
+    tipo_gasto: "contratista",
+    empresa: "Techos Sur",
+    fecha: "2026-09-02",
+    detalle: "Cambio de planchas",
+    tipo_documento: "factura",
+    numero_documento: "10",
+    cotizacion_id: "cot-1",
+    cuota_numero: 1,
+    cuota_total: 2,
+    quien_paga: "seguro",
+    valor_neto: 1000,
+    valor_iva: 190,
+    valor_total: 1190,
+    documento_key: "eventos/ev-1/gastos/a.pdf",
+    documento_nombre: "a.pdf",
+    contingencia_gasto_repartos: [
+      { id: "r2", recinto_id: null, destino_texto: "Espacio común", monto_neto: 400, created_at: "2026-09-02T10:00:01Z" },
+      { id: "r1", recinto_id: "rec-1", destino_texto: "Arrendatario A", monto_neto: 600, created_at: "2026-09-02T10:00:00Z" },
+    ],
+  },
+  {
+    id: "g1",
+    tipo_gasto: "personal",
+    empresa: "Maestro",
+    fecha: "2026-08-30",
+    detalle: null,
+    tipo_documento: "otro",
+    numero_documento: null,
+    quien_paga: "otro",
+    valor_neto: 500,
+    valor_iva: 0,
+    valor_total: 500,
+    documento_key: null,
+    documento_nombre: null,
+    contingencia_gasto_repartos: [],
+  },
+];
+
+const url = (k: string) => `https://archivos/${k}`;
+
+describe("cotizaciones de la base → pantalla", () => {
+  const cots = mapearCotizaciones(cotizaciones, url);
+
+  it("ordena por fecha, lee bodegas y el PDF; un estado raro queda pendiente", () => {
+    assert.deepEqual(cots.map((c) => c.id), ["cot-2", "cot-1"]);
+    const c = cots.find((x) => x.id === "cot-1")!;
+    assert.deepEqual(c.bodegas.map((b) => b.destino), ["Arrendatario A", "Espacio común"]);
+    assert.equal(c.tienePdf, true);
+    assert.equal(c.pdfUrl, "https://archivos/eventos/ev-1/cotizaciones/c.pdf");
+    assert.equal(cots.find((x) => x.id === "cot-2")!.estado, "pendiente");
+  });
+
+  it("las bodegas de una cotización no se repiten y se recortan", () => {
+    assert.deepEqual(
+      filasBodegasCotizacion("c", [
+        { recintoId: "r", destino: " GMS " },
+        { recintoId: "r", destino: "GMS" },
+        { recintoId: null, destino: "Espacio común" },
+        { recintoId: null, destino: " " },
+      ]),
+      [
+        { cotizacion_id: "c", recinto_id: "r", destino_texto: "GMS" },
+        { cotizacion_id: "c", recinto_id: null, destino_texto: "Espacio común" },
       ],
-    },
-    {
-      id: "g1",
-      tipo_gasto: "personal",
-      empresa: "Maestro",
-      fecha: "2026-08-30",
-      detalle: null,
-      tipo_documento: "otro",
-      numero_documento: null,
-      numero_cotizacion: null,
-      monto_cotizacion: null,
-      valor_neto: 500,
-      valor_iva: 0,
-      valor_total: 500,
-      documento_key: null,
-      documento_nombre: null,
-      cotizacion_key: null,
-      cotizacion_nombre: null,
-      contingencia_gasto_repartos: [],
-    },
-  ],
-};
+    );
+  });
+});
 
-describe("filas de la base → pantalla", () => {
-  it("ordena gastos por fecha y repartos por creación, y arma la URL del PDF", () => {
-    const c = mapearContingencia(fila, (k) => `https://archivos/${k}`);
-    assert.deepEqual(c.gastos.map((g) => g.id), ["g1", "g2"]);
-    const g = c.gastos[1]!;
-    assert.equal(g.tieneDocumentoAdjunto, true);
-    assert.equal(g.documentoUrl, "https://archivos/contingencias/c1/gastos/a.pdf");
-    assert.equal(g.tieneCotizacionAdjunta, false);
+describe("gastos de la base → pantalla", () => {
+  const cots = mapearCotizaciones(cotizaciones, url);
+  const lista = mapearGastos(gastos, url, cots);
+
+  it("ordena por fecha, repartos por creación y arma la URL de la factura", () => {
+    assert.deepEqual(lista.map((g) => g.id), ["g1", "g2"]);
+    const g = lista[1]!;
+    assert.equal(g.documentoUrl, "https://archivos/eventos/ev-1/gastos/a.pdf");
     assert.deepEqual(
       g.repartos.map((r) => [r.recintoId, r.montoNeto]),
       [
@@ -96,8 +139,40 @@ describe("filas de la base → pantalla", () => {
         [null, 400],
       ],
     );
+    assert.equal(lista[0]!.detalle, "");
+  });
+
+  it("N° y monto de la cotización salen de la cotización asociada", () => {
+    const g = lista[1]!;
+    assert.equal(g.cotizacionId, "cot-1");
+    assert.equal(g.numeroCotizacion, "77");
+    assert.equal(g.montoCotizacion, 2000);
+    assert.equal(g.tieneCotizacionAdjunta, true);
+    assert.deepEqual(g.cuota, { numero: 1, de: 2 });
+    const p = lista[0]!;
+    assert.equal(p.cotizacionId, null);
+    assert.equal(p.numeroCotizacion, null);
+    assert.equal(p.cuota, null);
+  });
+
+  it("quién paga: un valor raro queda por definir", () => {
+    assert.equal(lista[1]!.quienPaga, "seguro");
+    assert.equal(lista[0]!.quienPaga, "por_definir");
+  });
+
+  it("el evento es la contingencia: mismo id, nombre, fecha y aprendizajes", () => {
+    const c = contingenciaDeEvento(
+      { id: "ev-1", nombre: "Lluvias · Agosto 2026", fecha: "2026-08-16", descripcion: null, aprendizajes: "Revisar canaletas" },
+      "sub",
+      "Lluvias",
+      lista,
+    );
+    assert.equal(c.id, "ev-1");
+    assert.equal(c.subcategoria, "Lluvias");
+    assert.equal(c.fechaInicio, "2026-08-16");
     assert.equal(c.descripcion, "");
-    assert.equal(c.gastos[0]!.detalle, "");
+    assert.equal(c.aprendizajes, "Revisar canaletas");
+    assert.equal(c.gastos.length, 2);
   });
 });
 
@@ -139,36 +214,17 @@ describe("migración pendiente", () => {
 });
 
 describe("ruta /contingencias", () => {
-  it("sigue protegida y con el permiso de Trabajos (ahora redirige al menú)", () => {
+  it("sigue protegida y con el permiso de Trabajos (redirige a Contingencias › Lluvias)", () => {
     assert.equal(moduloFromPathname("/contingencias"), "trabajos");
-    assert.equal(moduloFromPathname("/contingencias/abc"), "trabajos");
     assert.equal(isProtectedDashboardPath("/contingencias"), true);
     assert.equal(moduloFromPathname("/contingenciasx"), null);
+    assert.equal(isCategoriaContingencias("contingencias"), true);
+    assert.equal(isCategoriaContingencias("techumbres"), false);
   });
 });
 
-describe("columnas nuevas e historial de la base", () => {
-  it("lee cuota y quién paga; si viene un valor raro, queda por definir", () => {
-    const base = fila.contingencia_gastos![0]!;
-    const c = mapearContingencia(
-      {
-        ...fila,
-        contingencia_gastos: [
-          { ...base, id: "a", cuota_numero: 1, cuota_total: 2, quien_paga: "seguro" },
-          { ...base, id: "b", cuota_numero: 1, cuota_total: null, quien_paga: "otro" },
-        ],
-      },
-      () => null,
-    );
-    const a = c.gastos.find((g) => g.id === "a")!;
-    const b = c.gastos.find((g) => g.id === "b")!;
-    assert.deepEqual(a.cuota, { numero: 1, de: 2 });
-    assert.equal(a.quienPaga, "seguro");
-    assert.equal(b.cuota, null);
-    assert.equal(b.quienPaga, "por_definir");
-  });
-
-  it("convierte el historial de la base a palabras y lo une a cada gasto", () => {
+describe("historial de la base", () => {
+  it("convierte el historial a palabras y lo une a cada gasto", () => {
     const filasH: FilaHistorial[] = [
       {
         id: "h1",
@@ -184,7 +240,10 @@ describe("columnas nuevas e historial de la base", () => {
         autor: { nombre: "Administrador" },
       },
     ];
-    const c = conHistorial(mapearContingencia(fila, () => null), filasH);
+    const c = conHistorial(
+      contingenciaDeEvento({ id: "ev-1", nombre: "x", fecha: null }, "s", "Lluvias", mapearGastos(gastos, () => null)),
+      filasH,
+    );
     const h = c.gastos.find((g) => g.id === "g2")!.historial!;
     assert.equal(h[0]!.autor, "Administrador");
     assert.deepEqual(h[0]!.cambios.map((x) => `${x.campo}: ${x.antes} → ${x.despues}`), [
@@ -215,43 +274,25 @@ describe("la app y la migración calzan", () => {
       .filter((s) => /^[a-z_]+$/.test(s));
 
   it("toda columna que lee la app existe en la migración", () => {
-    for (const col of [...columnas(SELECT_CONTINGENCIA), ...columnas(SELECT_HISTORIAL)]) {
+    for (const col of [...columnas(SELECT_GASTO), ...columnas(SELECT_COTIZACION), ...columnas(SELECT_HISTORIAL)]) {
       if (["perfiles", "nombre", "autor"].includes(col)) continue;
       assert.ok(new RegExp("\\b" + col + "\\b").test(migracion), `falta la columna ${col}`);
     }
   });
 
+  it("los gastos y cotizaciones cuelgan del evento; la tabla contingencias ya no existe", () => {
+    assert.match(migracion, /contingencia_gastos[\s\S]*evento_id uuid not null references public\.eventos/);
+    assert.match(migracion, /contingencia_cotizaciones[\s\S]*evento_id uuid not null references public\.eventos/);
+    assert.doesNotMatch(migracion, /create table public\.contingencias\b/);
+    assert.match(migracion, /add column mostrar_gastos boolean not null default false/);
+    assert.match(migracion, /add column seccion text/);
+  });
+
   it("el archivo para el editor de Supabase trae la migración idéntica", () => {
-    const editor = readFileSync("scripts/aplicar-contingencias-editor-supabase.sql", "utf8");
-    assert.ok(editor.includes(migracion.trim()), "regenera scripts/aplicar-contingencias-editor-supabase.sql");
+    const editor = readFileSync("scripts/aplicar-contingencias-editor-supabase.sql", "utf8").replace(/\r\n/g, "\n");
+    assert.ok(editor.includes(migracion.replace(/\r\n/g, "\n").trim()), "regenera scripts/aplicar-contingencias-editor-supabase.sql");
     assert.match(editor, /^BEGIN;$/m);
     assert.match(editor, /^COMMIT;$/m);
     assert.doesNotMatch(editor, /^\s*ROLLBACK\s*;/m);
-  });
-});
-
-describe("subcategoría y evento enlazado", () => {
-  it("lee la subcategoría y arma el enlace al evento de Lluvias", () => {
-    const c = mapearContingencia(fila, () => null);
-    assert.equal(c.subtipoId, "sub-lluvias");
-    assert.equal(c.subcategoria, "Lluvias");
-    assert.deepEqual(c.evento, {
-      id: "ev-1",
-      nombre: "Temporal 16 ago 2026",
-      fecha: "2026-08-16",
-      href: "/trabajos/c/cat-techumbres/s/sub-lluvias-temporales/e/ev-1",
-    });
-  });
-
-  it("sin evento queda en null; sin datos de la subcategoría muestra 'Contingencia'", () => {
-    const c = mapearContingencia({ ...fila, evento: null, evento_id: null, subtipo: null }, () => null);
-    assert.equal(c.evento, null);
-    assert.equal(c.subcategoria, "Contingencia");
-  });
-
-  it("el enlace a la ficha queda dentro de la subcategoría del menú", () => {
-    assert.equal(contingenciaHref("cat", "sub", "c1"), "/trabajos/c/cat/s/sub/contingencia/c1");
-    assert.equal(isCategoriaContingencias("contingencias"), true);
-    assert.equal(isCategoriaContingencias("techumbres"), false);
   });
 });

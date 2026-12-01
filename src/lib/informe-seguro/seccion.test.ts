@@ -46,3 +46,12 @@ describe("sección del informe (ANTES / DESPUÉS) elegida en el informe", () => 
     assert.equal(resumenPantalla(fuenteDemo, movida).conDespues, 0);
   });
 });
+
+describe("guardar la sección elegida", () => {
+  it("cambiar solo la sección (ANTES ↔ DESPUÉS) cuenta como cambio del recinto", async () => {
+    const { firmaRecinto } = await import("@/lib/informe-seguro/parcial");
+    const id = recinto.trabajoId;
+    assert.notEqual(firmaRecinto(fuenteDemo, con("antes"), id), firmaRecinto(fuenteDemo, con("despues"), id));
+    assert.equal(firmaRecinto(fuenteDemo, con("despues"), id), firmaRecinto(fuenteDemo, con("despues"), id));
+  });
+});

@@ -120,7 +120,16 @@ function TarjetaCotizacion({
           <p className="font-semibold">{c.empresa}</p>
           <p className="text-xs text-muted-foreground">
             {c.numero ? `N° ${c.numero}` : "Sin N°"} · {TIPO_GASTO_LABEL[c.tipo]}
-            {c.fecha ? ` · ${formatFechaCl(c.fecha)}` : ""} · {c.tienePdf ? "con PDF" : "sin PDF"}
+            {c.fecha ? ` · ${formatFechaCl(c.fecha)}` : ""} ·{" "}
+            {c.pdfUrl ? (
+              <a href={c.pdfUrl} target="_blank" rel="noreferrer" className="font-medium text-zinc-900 underline">
+                Ver PDF
+              </a>
+            ) : c.tienePdf ? (
+              "con PDF"
+            ) : (
+              "sin PDF"
+            )}
           </p>
         </div>
         <span className={cn("shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium", CHIP[c.estado])}>

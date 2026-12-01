@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Aplica Contingencias (20261128120000) en producción: BEGIN … COMMIT.
-# Crea 4 tablas nuevas; el resto de las tablas debe quedar con los mismos conteos.
+# Mueve Lluvias a Contingencias y crea tablas nuevas; el resto debe quedar con los mismos conteos.
 # NO ejecutar salvo OK explícito. Antes: respaldo de la base del día.
 set -euo pipefail
 
@@ -110,11 +110,17 @@ psql "$URL" \
 echo
 echo "→ Conteos después (conexión NUEVA, solo lectura)…"
 psql "$URL" --set ON_ERROR_STOP=1 -X -At -f "$CONTEOS" > "$DESPUES"
-# Las 4 tablas nuevas aparecen recién después: se comparan solo las que ya existían.
-NUEVAS='^public\.(contingencias|contingencia_gastos|contingencia_gasto_repartos|contingencia_gasto_historial)\|'
-if ! diff -u "$ANTES" <(grep -Ev "$NUEVAS" "$DESPUES"); then
+# Tablas nuevas (aparecen recién después) y las dos que cambian a propósito:
+# trabajo_categorias (+1: Contingencias) y usuario_visibilidad (+ quienes reciben Lluvias).
+NUEVAS='^public\.(contingencia_cotizaciones|contingencia_cotizacion_bodegas|contingencia_gastos|contingencia_gasto_repartos|contingencia_gasto_historial|contingencias_migracion_visibilidad)\|'
+CAMBIAN='^public\.(trabajo_categorias|usuario_visibilidad)\|'
+if ! diff -u <(grep -Ev "$CAMBIAN" "$ANTES") <(grep -Ev "$NUEVAS|$CAMBIAN" "$DESPUES"); then
   echo "ATENCIÓN: cambió la cantidad de filas de alguna tabla existente." >&2
   exit 3
 fi
-echo "Conteos iguales en todas las tablas existentes. Tablas nuevas:"
+echo "Conteos iguales en todas las demás tablas existentes."
+echo "Cambian a propósito (antes → después):"
+grep -E "$CAMBIAN" "$ANTES" || true
+grep -E "$CAMBIAN" "$DESPUES" || true
+echo "Tablas nuevas:"
 grep -E "$NUEVAS" "$DESPUES" || true

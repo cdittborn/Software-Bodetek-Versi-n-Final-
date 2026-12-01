@@ -1,19 +1,19 @@
 /**
- * Guardado de Contingencias desde el navegador (mismo patrón que
- * guardarCompraMaterial): inserts directos con RLS y PDFs a R2 con URL prefirmada.
+ * Guardado de los gastos y cotizaciones de un evento (Contingencias › Lluvias) desde el
+ * navegador (mismo patrón que guardarCompraMaterial): inserts directos con RLS y PDFs a R2
+ * con URL prefirmada. El evento es la contingencia: todo cuelga de evento_id.
  */
 import { createClient } from "@/lib/supabase/client";
 import type { ArchivosGasto, GastoNuevo } from "@/components/contingencias/FormularioGasto";
-import { filasReparto } from "@/lib/contingencias/filas";
+import type { CotizacionNueva } from "@/components/contingencias/FormularioCotizacion";
+import type { EstadoCotizacion } from "@/lib/contingencias/cotizaciones";
+import { filasBodegasCotizacion, filasReparto } from "@/lib/contingencias/filas";
 
-export function carpetaContingencia(contingenciaId: string): string {
-  return `contingencias/${contingenciaId}/gastos`;
+export function carpetaEvento(eventoId: string, tipo: "gastos" | "cotizaciones"): string {
+  return `eventos/${eventoId}/${tipo}`;
 }
 
-async function subirArchivo(
-  contingenciaId: string,
-  file: File,
-): Promise<{ key: string; nombre: string }> {
+async function subirArchivo(carpeta: string, file: File): Promise<{ key: string; nombre: string }> {
   const nombre = file.name || "documento.pdf";
   const res = await fetch("/api/storage/presign", {
     method: "POST",
@@ -21,7 +21,7 @@ async function subirArchivo(
     body: JSON.stringify({
       nombreArchivo: nombre,
       tipoArchivo: file.type || "application/octet-stream",
-      carpeta: carpetaContingencia(contingenciaId),
+      carpeta,
     }),
   });
   const data = (await res.json().catch(() => ({}))) as { url?: string; key?: string; error?: string };
@@ -39,79 +39,44 @@ async function subirArchivo(
   return { key: data.key, nombre };
 }
 
-export type NuevaContingencia = {
-  /** Subcategoría del menú Contingencias donde se crea (Lluvias, Robos…). */
-  subtipoId: string;
-  /** Nombre automático (ver nombre.ts). */
-  nombre: string;
-  fechaInicio: string;
-  fechaFin: string | null;
-  descripcion: string;
-  /** Evento de Lluvias y temporales enlazado (opcional). */
-  eventoId: string | null;
-};
-
 /** Mensaje en simple para los rechazos esperables de la base. */
-export function mensajeErrorCrear(error: { code?: string; message?: string }): string {
+export function mensajeErrorGasto(error: { code?: string; message?: string }): string {
   const m = error.message ?? "";
-  if (error.code === "23505" && m.includes("contingencias_nombre_unico")) {
-    return "Ya existe una contingencia con ese nombre en esta subcategoría. Recarga la página e intenta de nuevo.";
-  }
-  if (error.code === "23505" && m.includes("evento_id")) {
-    return "Ese evento ya está enlazado a otra contingencia. Elige otro o deja el campo vacío.";
-  }
-  return `No se pudo crear la contingencia: ${m}`;
+  if (m.includes("rechazada")) return "Esa cotización está rechazada: no acepta facturas. Elige otra o cámbiale el estado.";
+  if (m.includes("contingencia_gastos_cuota_check")) return "La cuota necesita una cotización y un número válido (ej. 1 de 2).";
+  if (m.includes("contingencia_gastos_personal_check")) return "Los gastos de personal no llevan cotización.";
+  if (m.includes("contingencia_gastos_total_check")) return "El total debe ser neto + IVA.";
+  return `No se pudo guardar el gasto: ${m}`;
 }
 
-export async function crearContingencia(input: NuevaContingencia): Promise<string> {
+export async function guardarGasto(eventoId: string, gasto: GastoNuevo, archivos: ArchivosGasto): Promise<void> {
   const supabase = createClient();
-  const id = crypto.randomUUID();
-  const { error } = await supabase.from("contingencias").insert({
-    id,
-    subtipo_id: input.subtipoId,
-    nombre: input.nombre.trim(),
-    fecha_inicio: input.fechaInicio,
-    fecha_fin: input.fechaFin || null,
-    descripcion: input.descripcion.trim(),
-    evento_id: input.eventoId || null,
-  });
-  if (error) throw new Error(mensajeErrorCrear(error));
-  return id;
-}
-
-export async function guardarGasto(
-  contingenciaId: string,
-  gasto: GastoNuevo,
-  archivos: ArchivosGasto,
-): Promise<void> {
-  const supabase = createClient();
-  const documento = archivos.documento ? await subirArchivo(contingenciaId, archivos.documento) : null;
-  const cotizacion = archivos.cotizacion ? await subirArchivo(contingenciaId, archivos.cotizacion) : null;
+  const documento = archivos.documento
+    ? await subirArchivo(carpetaEvento(eventoId, "gastos"), archivos.documento)
+    : null;
 
   const gastoId = crypto.randomUUID();
+  const cotizacionId = gasto.tipo === "personal" ? null : (gasto.cotizacionId ?? null);
   const { error } = await supabase.from("contingencia_gastos").insert({
     id: gastoId,
-    contingencia_id: contingenciaId,
+    evento_id: eventoId,
     tipo_gasto: gasto.tipo,
     empresa: gasto.empresa.trim(),
     fecha: gasto.fecha,
     detalle: gasto.detalle.trim(),
     tipo_documento: gasto.tipoDocumento,
     numero_documento: gasto.numeroDocumento,
-    numero_cotizacion: gasto.numeroCotizacion,
-    monto_cotizacion: gasto.montoCotizacion,
-    cuota_numero: gasto.cuota?.numero ?? null,
-    cuota_total: gasto.cuota?.de ?? null,
+    cotizacion_id: cotizacionId,
+    cuota_numero: cotizacionId ? (gasto.cuota?.numero ?? null) : null,
+    cuota_total: cotizacionId ? (gasto.cuota?.de ?? null) : null,
     quien_paga: gasto.quienPaga ?? "por_definir",
     valor_neto: gasto.valorNeto,
     valor_iva: gasto.valorIva,
     valor_total: gasto.valorNeto + gasto.valorIva,
     documento_key: documento?.key ?? null,
     documento_nombre: documento?.nombre ?? null,
-    cotizacion_key: cotizacion?.key ?? null,
-    cotizacion_nombre: cotizacion?.nombre ?? null,
   });
-  if (error) throw new Error(`No se pudo guardar el gasto: ${error.message}`);
+  if (error) throw new Error(mensajeErrorGasto(error));
 
   const filas = filasReparto(gastoId, gasto.repartos);
   if (filas.length > 0) {
@@ -124,20 +89,35 @@ export async function guardarGasto(
   }
 }
 
+/**
+ * Adjunta la factura a un gasto ya registrado, o el PDF de su cotización
+ * (la cotización es aparte: el PDF queda en la cotización).
+ */
 export async function adjuntarArchivoGasto(
-  contingenciaId: string,
-  gastoId: string,
+  eventoId: string,
+  gasto: { id: string; cotizacionId?: string | null },
   tipo: "documento" | "cotizacion",
   file: File,
 ): Promise<void> {
   const supabase = createClient();
-  const { key, nombre } = await subirArchivo(contingenciaId, file);
-  const cambios =
-    tipo === "documento"
-      ? { documento_key: key, documento_nombre: nombre }
-      : { cotizacion_key: key, cotizacion_nombre: nombre };
-  const { error } = await supabase.from("contingencia_gastos").update(cambios).eq("id", gastoId);
-  if (error) throw new Error(`No se pudo adjuntar el archivo: ${error.message}`);
+  if (tipo === "cotizacion") {
+    if (!gasto.cotizacionId) {
+      throw new Error("Este gasto no tiene cotización asociada. Agrega la cotización en la sección Cotizaciones.");
+    }
+    const { key, nombre } = await subirArchivo(carpetaEvento(eventoId, "cotizaciones"), file);
+    const { error } = await supabase
+      .from("contingencia_cotizaciones")
+      .update({ pdf_key: key, pdf_nombre: nombre })
+      .eq("id", gasto.cotizacionId);
+    if (error) throw new Error(`No se pudo adjuntar la cotización: ${error.message}`);
+    return;
+  }
+  const { key, nombre } = await subirArchivo(carpetaEvento(eventoId, "gastos"), file);
+  const { error } = await supabase
+    .from("contingencia_gastos")
+    .update({ documento_key: key, documento_nombre: nombre })
+    .eq("id", gasto.id);
+  if (error) throw new Error(`No se pudo adjuntar la factura: ${error.message}`);
 }
 
 /** quienPaga (propuesta). El cambio queda solo en el historial (lo anota la base). */
@@ -150,11 +130,42 @@ export async function cambiarQuienPaga(
   if (error) throw new Error(`No se pudo cambiar quién paga: ${error.message}`);
 }
 
-export async function guardarAprendizajes(contingenciaId: string, texto: string): Promise<void> {
+/** Aprendizajes del evento (columna eventos.aprendizajes). */
+export async function guardarAprendizajes(eventoId: string, texto: string): Promise<void> {
   const supabase = createClient();
-  const { error } = await supabase
-    .from("contingencias")
-    .update({ aprendizajes: texto.trim() })
-    .eq("id", contingenciaId);
+  const { error } = await supabase.from("eventos").update({ aprendizajes: texto.trim() }).eq("id", eventoId);
   if (error) throw new Error(`No se pudieron guardar los aprendizajes: ${error.message}`);
+}
+
+export async function crearCotizacion(eventoId: string, c: CotizacionNueva, pdf: File | null): Promise<void> {
+  const supabase = createClient();
+  const archivo = pdf ? await subirArchivo(carpetaEvento(eventoId, "cotizaciones"), pdf) : null;
+  const id = crypto.randomUUID();
+  const { error } = await supabase.from("contingencia_cotizaciones").insert({
+    id,
+    evento_id: eventoId,
+    tipo_gasto: c.tipo,
+    empresa: c.empresa.trim(),
+    numero: c.numero?.trim() || null,
+    fecha: c.fecha,
+    monto_neto: c.montoNeto,
+    estado: c.estado,
+    pdf_key: archivo?.key ?? null,
+    pdf_nombre: archivo?.nombre ?? null,
+  });
+  if (error) throw new Error(`No se pudo guardar la cotización: ${error.message}`);
+  const bodegas = filasBodegasCotizacion(id, c.bodegas);
+  if (bodegas.length > 0) {
+    const { error: errorBodegas } = await supabase.from("contingencia_cotizacion_bodegas").insert(bodegas);
+    if (errorBodegas) {
+      await supabase.from("contingencia_cotizaciones").delete().eq("id", id);
+      throw new Error(`No se pudieron guardar las bodegas de la cotización: ${errorBodegas.message}`);
+    }
+  }
+}
+
+export async function cambiarEstadoCotizacion(id: string, estado: EstadoCotizacion): Promise<void> {
+  const supabase = createClient();
+  const { error } = await supabase.from("contingencia_cotizaciones").update({ estado }).eq("id", id);
+  if (error) throw new Error(`No se pudo cambiar el estado de la cotización: ${error.message}`);
 }

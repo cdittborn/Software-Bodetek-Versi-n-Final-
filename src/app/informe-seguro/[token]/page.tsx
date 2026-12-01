@@ -39,6 +39,9 @@ export default async function InformeSeguroPublicoPage({ params }: PageProps) {
         fuente={vista.fuente}
         inicial={vista.borrador}
         urls={vista.urls}
+        gastos={vista.gastos}
+        mostrarGastosInicial={vista.gastos !== null}
+        descargaPdf
       />
     </Suspense>
   );

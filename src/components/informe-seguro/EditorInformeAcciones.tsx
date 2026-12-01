@@ -4,12 +4,14 @@ import { Suspense } from "react";
 import { InformeSeguroRuta } from "@/components/informe-seguro/InformeSeguroRuta";
 import {
   activarLinkDelInforme,
+  cambiarMostrarGastosInforme,
   desactivarTokenInforme,
   guardarInforme,
   regenerarTokenInforme,
 } from "@/lib/informe-seguro/acciones";
 import type { FuenteProyecto } from "@/lib/informe-seguro/fuente";
 import type { BorradorInforme } from "@/lib/informe-seguro/snapshot";
+import type { Contingencia } from "@/lib/contingencias/gastos";
 import { eventoDashboardHref } from "@/lib/trabajos";
 
 type EditorInformeAccionesProps = {
@@ -22,8 +24,16 @@ type EditorInformeAccionesProps = {
   subtipoId: string;
   eventoId: string;
   guardadoPorVersion?: boolean;
+  /** Gastos del evento, ya limpios para el liquidador (ver gastosParaLiquidador). */
+  gastos?: Contingencia | null;
+  /** Interruptor "Mostrar gastos al liquidador" tal como está guardado. */
+  mostrarGastos?: boolean;
 };
 
+/**
+ * Editor del informe para el seguro (pestaña "Visualización de informe"): ANTES y DESPUÉS
+ * con todos los archivos del recinto, gastos para el liquidador y descargas en PDF.
+ */
 export function EditorInformeAcciones(props: EditorInformeAccionesProps) {
   return (
     <Suspense>
@@ -50,6 +60,11 @@ export function EditorInformeAcciones(props: EditorInformeAccionesProps) {
       onActivar={() => activarLinkDelInforme(props.eventoId)}
       onDesactivar={() => desactivarTokenInforme(props.eventoId)}
       onRegenerar={() => regenerarTokenInforme(props.eventoId)}
+      eleccionLibre
+      gastos={props.gastos ?? null}
+      mostrarGastosInicial={props.mostrarGastos ?? false}
+      onCambiarMostrarGastos={(mostrar) => cambiarMostrarGastosInforme(props.eventoId, mostrar)}
+      descargaPdf
     />
     </Suspense>
   );

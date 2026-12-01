@@ -69,6 +69,8 @@ type PantallaInformeSeguroProps = {
    */
   gastos?: Contingencia | null;
   mostrarGastosInicial?: boolean;
+  /** Guarda el interruptor en la base al cambiarlo. Sin esto, el cambio queda solo en pantalla. */
+  onCambiarMostrarGastos?: (mostrar: boolean) => Promise<{ ok: boolean; error?: string }>;
   /** Propuesta: "Descargar PDF" e "informe completo" en la pestaña Recintos del liquidador. */
   descargaPdf?: boolean;
 };
@@ -153,6 +155,7 @@ export function PantallaInformeSeguro({
   eleccionLibre = false,
   gastos = null,
   mostrarGastosInicial = false,
+  onCambiarMostrarGastos,
   descargaPdf = false,
 }: PantallaInformeSeguroProps) {
   const narrow = useNarrow();
@@ -182,6 +185,27 @@ export function PantallaInformeSeguro({
   const [mas, setMas] = useState<Record<string, boolean>>({});
   const [filtroOrigen, setFiltroOrigen] = useState<Record<string, FiltroOrigen>>({});
   const [mostrarGastos, setMostrarGastos] = useState(mostrarGastosInicial);
+  const [cambiandoGastos, setCambiandoGastos] = useState(false);
+
+  async function alternarMostrarGastos() {
+    const nuevo = !mostrarGastos;
+    setMostrarGastos(nuevo);
+    if (!onCambiarMostrarGastos) return;
+    setCambiandoGastos(true);
+    setError(null);
+    try {
+      const r = await onCambiarMostrarGastos(nuevo);
+      if (!r.ok) {
+        setMostrarGastos(!nuevo);
+        setError(r.error ?? "No se pudo cambiar lo que ve el liquidador.");
+      }
+    } catch {
+      setMostrarGastos(!nuevo);
+      setError("No se pudo cambiar lo que ve el liquidador.");
+    } finally {
+      setCambiandoGastos(false);
+    }
+  }
   const [pestanaLiquidador, setPestanaLiquidador] = useState<"recintos" | "gastos">("recintos");
   // Vista del liquidador con gastos visibles: pestañas "Recintos" y "Gastos".
   const conPestanasGastos = !editando && Boolean(gastos) && mostrarGastos;
@@ -557,7 +581,8 @@ export function PantallaInformeSeguro({
                 type="button"
                 role="switch"
                 aria-checked={mostrarGastos}
-                onClick={() => setMostrarGastos((v) => !v)}
+                disabled={cambiandoGastos}
+                onClick={() => void alternarMostrarGastos()}
                 className="mt-1 inline-flex min-h-11 w-full items-center justify-between gap-3 rounded-[10px] border border-[#D5D7D3] bg-white px-3.5 py-2 text-left text-sm font-semibold min-[760px]:w-auto"
               >
                 <span>

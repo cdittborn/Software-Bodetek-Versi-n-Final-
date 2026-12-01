@@ -8,6 +8,9 @@ import { FormularioEvento } from "@/components/emergencias/FormularioEvento";
 import { eventoHref, type EventoListado } from "@/lib/trabajos";
 
 type EventosListadoProps = {
+  /** Nombre de la subcategoría (ej. "Lluvias") y de su categoría (ej. "Contingencias"). */
+  titulo: string;
+  categoria?: string;
   eventos: EventoListado[];
   categoriaId: string;
   subtipoId: string;
@@ -24,6 +27,8 @@ function formatDate(value: string) {
 }
 
 export function EventosListado({
+  titulo,
+  categoria,
   eventos,
   categoriaId,
   subtipoId,
@@ -36,11 +41,10 @@ export function EventosListado({
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Lluvias y temporales
-          </h1>
+          {categoria ? <p className="text-sm text-muted-foreground">{categoria}</p> : null}
+          <h1 className="text-2xl font-semibold tracking-tight">{titulo}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Eventos — cada uno agrupa filtración-proyectos por bodega
+            Eventos — cada uno agrupa sus filtraciones, gastos, materiales e informe
           </p>
         </div>
         {puedeEditar ? (
@@ -52,7 +56,7 @@ export function EventosListado({
 
       {eventos.length === 0 ? (
         <p className="rounded-lg border border-dashed px-4 py-10 text-center text-sm text-muted-foreground">
-          No hay eventos todavía. Creá uno (por ejemplo “Lluvias agosto 2026”)
+          No hay eventos todavía. Crea uno (por ejemplo “{titulo} · Agosto 2026”)
           para cargar las bodegas afectadas.
         </p>
       ) : (
@@ -81,6 +85,8 @@ export function EventosListado({
         open={open}
         onOpenChange={setOpen}
         subtipoId={subtipoId}
+        subcategoria={titulo}
+        existentes={eventos.map((e) => e.nombre)}
         onSuccess={(id) => {
           router.push(eventoHref(categoriaId, subtipoId, id));
         }}

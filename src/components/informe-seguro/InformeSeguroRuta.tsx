@@ -28,6 +28,7 @@ type InformeSeguroRutaProps = {
   /** Gastos del evento para la pestaña "Gastos" del liquidador (propuesta). */
   gastos?: Contingencia | null;
   mostrarGastosInicial?: boolean;
+  onCambiarMostrarGastos?: (mostrar: boolean) => Promise<{ ok: boolean; error?: string }>;
   descargaPdf?: boolean;
 };
 
@@ -78,6 +79,7 @@ export function InformeSeguroRuta(props: InformeSeguroRutaProps) {
       eleccionLibre={props.eleccionLibre}
       gastos={props.gastos}
       mostrarGastosInicial={props.mostrarGastosInicial}
+      onCambiarMostrarGastos={props.onCambiarMostrarGastos}
       descargaPdf={props.descargaPdf}
       onAlternarModo={
         props.controles && props.modoInicial !== "liquidador"

@@ -5,10 +5,7 @@ import { EventosListado } from "@/components/emergencias/EventosListado";
 import { ProyectosPatentesListado } from "@/components/patentes/ProyectosPatentesListado";
 import { TechosListado } from "@/components/techos/TechosListado";
 import { TareasPrivadasListado } from "@/components/tareas-privadas/TareasPrivadasListado";
-import { ContingenciasVista } from "@/components/contingencias/ContingenciasVista";
-import { cargarContingencias, cargarEventosLluvias } from "@/lib/contingencias/cargar";
 import {
-  isCategoriaContingencias,
   isCategoriaOtrosTrabajosCD,
   isSubtipoClientesPatentes,
   isSubtipoLluviasYTemporales,
@@ -56,33 +53,6 @@ export default async function SubtipoTrabajosPage({ params }: PageProps) {
     .eq("rol", perfil?.rol ?? "")
     .eq("modulo", "trabajos")
     .maybeSingle();
-
-  // Contingencias: toda subcategoría (Lluvias, y las que agregue el Gerente General)
-  // muestra su lista de contingencias.
-  if (isCategoriaContingencias(categoria.clave)) {
-    const [{ data: permiso }, listado, eventos] = await Promise.all([
-      permisoQuery,
-      cargarContingencias(supabase, subtipoId),
-      cargarEventosLluvias(supabase),
-    ]);
-    return (
-      <main className="mx-auto w-full max-w-6xl px-4 py-10">
-        {listado.error ? (
-          <p className="text-sm text-destructive">{listado.error}</p>
-        ) : (
-          <ContingenciasVista
-            categoriaId={categoriaId}
-            subtipoId={subtipoId}
-            subcategoria={subtipo.nombre}
-            contingencias={listado.contingencias}
-            eventos={eventos}
-            puedeEditar={permiso?.puede_editar === true}
-            tablasPendientes={listado.tablasPendientes}
-          />
-        )}
-      </main>
-    );
-  }
 
   if (isCategoriaOtrosTrabajosCD(categoria.clave)) {
     const [{ data: permiso }, { data: tareasRaw }] = await Promise.all([
@@ -300,6 +270,8 @@ export default async function SubtipoTrabajosPage({ params }: PageProps) {
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-10">
       <EventosListado
+        titulo={subtipo.nombre}
+        categoria={categoria.nombre}
         eventos={eventos}
         categoriaId={categoriaId}
         subtipoId={subtipoId}

@@ -205,27 +205,33 @@ export async function autorizarCarpeta(
     return { ok: true };
   }
 
-  const contingenciaMatch = new RegExp(`^contingencias/(${UUID_RE})/gastos$`, "i").exec(carpeta);
-  if (contingenciaMatch) {
-    const mensajeContingencia =
+  // Gastos y cotizaciones de un evento de Contingencias (el evento es la contingencia).
+  const eventoMatch = new RegExp(`^eventos/(${UUID_RE})/(gastos|cotizaciones)$`, "i").exec(carpeta);
+  if (eventoMatch) {
+    const mensajeEvento =
       accion === "eliminar"
-        ? "No tienes permiso para eliminar documentos de contingencias"
-        : "No tienes permiso para subir documentos de contingencias";
+        ? "No tienes permiso para eliminar documentos de gastos"
+        : "No tienes permiso para subir documentos de gastos";
     const rol = await rolUsuario(supabase, userId);
     if (!["admin", "pablo", "asistente"].includes(rol ?? "")) {
-      return { ok: false, status: 403, error: mensajeContingencia };
+      return { ok: false, status: 403, error: mensajeEvento };
     }
-    const { data: contingencia, error } = await supabase
-      .from("contingencias")
+    const { data: evento, error } = await supabase
+      .from("eventos")
       .select("id")
-      .eq("id", contingenciaMatch[1])
+      .eq("id", eventoMatch[1])
       .maybeSingle();
     if (error) {
-      return { ok: false, status: 500, error: "No se pudo comprobar la contingencia" };
+      return { ok: false, status: 500, error: "No se pudo comprobar el evento" };
     }
-    if (!contingencia) {
-      return { ok: false, status: 403, error: "Contingencia no encontrada o sin acceso" };
+    if (!evento) {
+      return { ok: false, status: 403, error: "Evento no encontrado o sin acceso" };
     }
+    const visto = await consultarVisibilidad(supabase, "ve_evento", {
+      p_evento_id: eventoMatch[1],
+    });
+    const bloqueo = respuestaVisibilidad(visto, mensajeEvento);
+    if (bloqueo) return bloqueo;
     return { ok: true };
   }
 

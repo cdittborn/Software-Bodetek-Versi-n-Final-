@@ -44,7 +44,7 @@ export function EventoDashboardHeader({
             href={`/trabajos/c/${categoriaId}/s/${subtipoId}`}
             className="hover:underline"
           >
-            Lluvias y temporales
+            Contingencias › Lluvias
           </Link>
           {" / "}
           {eventoNombre}

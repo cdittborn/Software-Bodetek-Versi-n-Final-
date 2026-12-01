@@ -32,6 +32,8 @@ export type Cotizacion = {
   bodegas: OpcionDestino[];
   tienePdf: boolean;
   pdfNombre?: string | null;
+  /** Enlace para abrir el PDF (solo con la base de datos). */
+  pdfUrl?: string | null;
 };
 
 export type AvanceCotizacion = {

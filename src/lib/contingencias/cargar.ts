@@ -1,19 +1,28 @@
-/** Carga de Contingencias desde el servidor (categoría Contingencias del menú). */
+/**
+ * Carga de los gastos y cotizaciones de un evento (Contingencias › Lluvias) desde el servidor.
+ * El evento es la contingencia: todo cuelga de evento_id.
+ */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  SELECT_CONTINGENCIA,
+  SELECT_COTIZACION,
+  SELECT_GASTO,
   SELECT_HISTORIAL,
   conHistorial,
-  mapearContingencia,
+  contingenciaDeEvento,
+  mapearCotizaciones,
+  mapearGastos,
   opcionesDestino,
   tablaNoExiste,
-  type FilaContingencia,
+  type FilaCotizacion,
+  type FilaEventoContingencia,
+  type FilaGasto,
   type FilaHistorial,
   type FilaRecintoDestino,
 } from "@/lib/contingencias/filas";
-import type { Contingencia, OpcionDestino } from "@/lib/contingencias/gastos";
+import type { Cotizacion } from "@/lib/contingencias/cotizaciones";
+import type { Contingencia, GastoContingencia, OpcionDestino } from "@/lib/contingencias/gastos";
 import { construirUrlPublica } from "@/lib/r2/utils";
-import { CLAVE_CATEGORIA, CLAVE_SUBTIPO, contingenciaHref, subtipoHref } from "@/lib/trabajos";
+import { CATEGORIA_CONTINGENCIAS_ID, SUBTIPO_LLUVIAS_ID, subtipoHref } from "@/lib/trabajos";
 
 function urlPublica(key: string): string | null {
   try {
@@ -23,75 +32,105 @@ function urlPublica(key: string): string | null {
   }
 }
 
-export type ResultadoListado = {
-  contingencias: Contingencia[];
+export type GastosEvento = {
+  gastos: GastoContingencia[];
+  cotizaciones: Cotizacion[];
+  /** Las tablas todavía no están en la base (SQL sin aplicar). */
   tablasPendientes: boolean;
   error: string | null;
 };
 
-/** Contingencias de una subcategoría (Lluvias, Robos…). */
-export async function cargarContingencias(
+/**
+ * Gastos (con su reparto) y cotizaciones de un evento. Sirve con la sesión de la persona
+ * (respeta los permisos) y con el cliente de administración (link del liquidador).
+ */
+export async function cargarGastosEvento(
   supabase: SupabaseClient,
-  subtipoId: string,
-): Promise<ResultadoListado> {
-  const { data, error } = await supabase
-    .from("contingencias")
-    .select(SELECT_CONTINGENCIA)
-    .eq("subtipo_id", subtipoId)
-    .order("fecha_inicio", { ascending: false });
-  if (error) {
-    if (tablaNoExiste(error)) return { contingencias: [], tablasPendientes: true, error: null };
-    return { contingencias: [], tablasPendientes: false, error: error.message };
+  eventoId: string,
+  opciones: { historial?: boolean; urls?: boolean } = {},
+): Promise<GastosEvento> {
+  const urlDe = opciones.urls === false ? () => null : urlPublica;
+  const [gastos, cotizaciones, historial] = await Promise.all([
+    supabase.from("contingencia_gastos").select(SELECT_GASTO).eq("evento_id", eventoId),
+    supabase.from("contingencia_cotizaciones").select(SELECT_COTIZACION).eq("evento_id", eventoId),
+    opciones.historial
+      ? supabase
+          .from("contingencia_gasto_historial")
+          .select(SELECT_HISTORIAL)
+          .eq("evento_id", eventoId)
+          .order("ocurrido_at", { ascending: true })
+      : Promise.resolve({ data: [] as FilaHistorial[], error: null }),
+  ]);
+  for (const res of [gastos, cotizaciones, historial]) {
+    if (res.error) {
+      if (tablaNoExiste(res.error)) return { gastos: [], cotizaciones: [], tablasPendientes: true, error: null };
+      return { gastos: [], cotizaciones: [], tablasPendientes: false, error: res.error.message };
+    }
   }
-  return {
-    contingencias: ((data ?? []) as unknown as FilaContingencia[]).map((f) => mapearContingencia(f, urlPublica)),
-    tablasPendientes: false,
-    error: null,
-  };
+  const cots = mapearCotizaciones((cotizaciones.data ?? []) as unknown as FilaCotizacion[], urlDe);
+  let lista = mapearGastos((gastos.data ?? []) as unknown as FilaGasto[], urlDe, cots);
+  if (opciones.historial) {
+    lista = conHistorial(
+      { id: eventoId, nombre: "", subtipoId: "", subcategoria: "", evento: null, fechaInicio: "", fechaFin: null, descripcion: "", aprendizajes: "", gastos: lista },
+      (historial.data ?? []) as unknown as FilaHistorial[],
+    ).gastos;
+  }
+  return { gastos: lista, cotizaciones: cots, tablasPendientes: false, error: null };
 }
 
-export type ResultadoFicha = {
+export type FichaGastos = {
   contingencia: Contingencia | null;
+  cotizaciones: Cotizacion[];
   destinos: OpcionDestino[];
   tablasPendientes: boolean;
   error: string | null;
 };
 
-export async function cargarFichaContingencia(
+/** Todo lo de la pestaña "Gastos": el evento como contingencia, sus cotizaciones y los destinos del reparto. */
+export async function cargarFichaGastos(
   supabase: SupabaseClient,
-  id: string,
-): Promise<ResultadoFicha> {
-  const [{ data, error }, { data: recintos }, { data: historial }] = await Promise.all([
-    supabase.from("contingencias").select(SELECT_CONTINGENCIA).eq("id", id).maybeSingle(),
+  input: { eventoId: string; subtipoId: string; subcategoria: string },
+): Promise<FichaGastos> {
+  const [evento, recintos, gastos] = await Promise.all([
+    supabase
+      .from("eventos")
+      .select("id, nombre, fecha, descripcion, aprendizajes")
+      .eq("id", input.eventoId)
+      .maybeSingle(),
     supabase
       .from("recintos")
       .select("id, codigo, nombre, arrendatario_actual")
       .order("codigo", { ascending: true }),
-    supabase
-      .from("contingencia_gasto_historial")
-      .select(SELECT_HISTORIAL)
-      .eq("contingencia_id", id)
-      .order("ocurrido_at", { ascending: true }),
+    cargarGastosEvento(supabase, input.eventoId, { historial: true }),
   ]);
-  const destinos = opcionesDestino((recintos ?? []) as FilaRecintoDestino[]);
-  if (error) {
-    if (tablaNoExiste(error)) return { contingencia: null, destinos, tablasPendientes: true, error: null };
-    return { contingencia: null, destinos, tablasPendientes: false, error: error.message };
+  const destinos = opcionesDestino((recintos.data ?? []) as FilaRecintoDestino[]);
+  const vacia = { contingencia: null, cotizaciones: [], destinos };
+  if (evento.error) {
+    // Columnas descripcion/aprendizajes sin crear: el SQL todavía no se aplicó.
+    if (evento.error.code === "42703" || tablaNoExiste(evento.error)) {
+      return { ...vacia, tablasPendientes: true, error: null };
+    }
+    return { ...vacia, tablasPendientes: false, error: evento.error.message };
   }
+  if (gastos.tablasPendientes || gastos.error) {
+    return { ...vacia, tablasPendientes: gastos.tablasPendientes, error: gastos.error };
+  }
+  if (!evento.data) return { ...vacia, tablasPendientes: false, error: null };
   return {
-    contingencia: data
-      ? conHistorial(
-          mapearContingencia(data as unknown as FilaContingencia, urlPublica),
-          (historial ?? []) as unknown as FilaHistorial[],
-        )
-      : null,
+    contingencia: contingenciaDeEvento(
+      evento.data as FilaEventoContingencia,
+      input.subtipoId,
+      input.subcategoria,
+      gastos.gastos,
+    ),
+    cotizaciones: gastos.cotizaciones,
     destinos,
     tablasPendientes: false,
     error: null,
   };
 }
 
-/** Permiso del módulo Trabajos, que es el que usa Contingencias. */
+/** Permiso del módulo Trabajos, que es el que usan los gastos. */
 export async function permisoContingencias(
   supabase: SupabaseClient,
   rol: string,
@@ -105,82 +144,41 @@ export async function permisoContingencias(
   return { puedeVer: data?.puede_ver === true, puedeEditar: data?.puede_editar === true };
 }
 
-/** Evento de Lluvias y temporales que se puede enlazar al crear una contingencia. */
-export type OpcionEvento = {
-  id: string;
-  nombre: string;
-  fecha: string | null;
-  /** Ya está enlazado a otra contingencia (cada evento va con una sola). */
-  ocupado: boolean;
+/** Contingencias › Lluvias (ids fijos de la migración). */
+export function hrefContingenciasLluvias(): string {
+  return subtipoHref(CATEGORIA_CONTINGENCIAS_ID, SUBTIPO_LLUVIAS_ID);
+}
+
+export type ResumenEncabezadoEvento = {
+  fechaEvento: string;
+  primerGasto: string | null;
+  ultimoGasto: string | null;
+  /** null si las tablas de gastos todavía no existen. */
+  gastos: number | null;
+  compras: number;
 };
 
-export async function cargarEventosLluvias(supabase: SupabaseClient): Promise<OpcionEvento[]> {
-  const { data: subtipos } = await supabase
-    .from("trabajo_subtipos")
-    .select("id")
-    .eq("clave", CLAVE_SUBTIPO.lluviasTemporales);
-  const ids = (subtipos ?? []).map((s) => s.id as string);
-  if (ids.length === 0) return [];
-  const [{ data: eventos }, { data: enlazados }] = await Promise.all([
-    supabase.from("eventos").select("id, nombre, fecha").in("subtipo_id", ids).order("fecha", { ascending: false }),
-    supabase.from("contingencias").select("evento_id").not("evento_id", "is", null),
-  ]);
-  const ocupados = new Set((enlazados ?? []).map((c) => c.evento_id as string));
-  return (eventos ?? []).map((e) => ({
-    id: e.id as string,
-    nombre: e.nombre as string,
-    fecha: (e.fecha as string | null) ?? null,
-    ocupado: ocupados.has(e.id as string),
-  }));
-}
-
-/** Enlace "Ver gastos de la contingencia" desde un evento de Lluvias (null si no hay o no se ve). */
-export async function hrefContingenciaDeEvento(
+/** Datos livianos para el encabezado con pestañas: período y contadores. */
+export async function cargarResumenEncabezado(
   supabase: SupabaseClient,
   eventoId: string,
-): Promise<string | null> {
-  const { data, error } = await supabase
-    .from("contingencias")
-    .select("id, subtipo_id, subtipo:trabajo_subtipos!contingencias_subtipo_id_fkey ( categoria_id )")
-    .eq("evento_id", eventoId)
-    .maybeSingle();
-  if (error || !data) return null;
-  const sub = Array.isArray(data.subtipo) ? data.subtipo[0] : data.subtipo;
-  const categoriaId = (sub as { categoria_id?: string } | null)?.categoria_id;
-  return categoriaId ? contingenciaHref(categoriaId, data.subtipo_id as string, data.id as string) : null;
-}
-
-/**
- * Para las direcciones antiguas /contingencias y /contingencias/[id]: a dónde ir
- * dentro del menú. null = la categoría todavía no existe (migración pendiente)
- * o la contingencia no se encontró.
- */
-export async function hrefCategoriaContingencias(supabase: SupabaseClient): Promise<string | null> {
-  const { data: categoria } = await supabase
-    .from("trabajo_categorias")
-    .select("id")
-    .eq("clave", CLAVE_CATEGORIA.contingencias)
-    .maybeSingle();
-  if (!categoria) return null;
-  const { data: subtipos } = await supabase
-    .from("trabajo_subtipos")
-    .select("id, orden, nombre")
-    .eq("categoria_id", categoria.id)
-    .order("orden", { ascending: true, nullsFirst: false })
-    .order("nombre", { ascending: true })
-    .limit(1);
-  const primero = subtipos?.[0];
-  return primero ? subtipoHref(categoria.id as string, primero.id as string) : null;
-}
-
-export async function hrefContingencia(supabase: SupabaseClient, id: string): Promise<string | null> {
-  const { data, error } = await supabase
-    .from("contingencias")
-    .select("id, subtipo_id, subtipo:trabajo_subtipos!contingencias_subtipo_id_fkey ( categoria_id )")
-    .eq("id", id)
-    .maybeSingle();
-  if (error || !data) return null;
-  const sub = Array.isArray(data.subtipo) ? data.subtipo[0] : data.subtipo;
-  const categoriaId = (sub as { categoria_id?: string } | null)?.categoria_id;
-  return categoriaId ? contingenciaHref(categoriaId, data.subtipo_id as string, data.id as string) : null;
+): Promise<ResumenEncabezadoEvento> {
+  const [evento, gastos, compras] = await Promise.all([
+    supabase.from("eventos").select("fecha").eq("id", eventoId).maybeSingle(),
+    supabase.from("contingencia_gastos").select("fecha").eq("evento_id", eventoId),
+    supabase.from("compras_materiales").select("id", { count: "exact", head: true }).eq("evento_id", eventoId),
+  ]);
+  const fechas = gastos.error
+    ? []
+    : ((gastos.data ?? []) as { fecha: string | null }[])
+        .map((g) => g.fecha)
+        .filter((f): f is string => !!f)
+        .sort();
+  return {
+    fechaEvento: (evento.data?.fecha as string | null) ?? "",
+    primerGasto: fechas[0] ?? null,
+    ultimoGasto: fechas[fechas.length - 1] ?? null,
+    gastos: gastos.error ? null : (gastos.data ?? []).length,
+    compras: compras.error ? 0 : (compras.count ?? 0),
+  };
 }

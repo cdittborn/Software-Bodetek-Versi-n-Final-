@@ -13,9 +13,19 @@ export const CLAVE_SUBTIPO = {
 
 export const CLAVE_CATEGORIA = {
   otrosTrabajosCD: "otros_trabajos_cd",
-  /** Contingencias: cada subcategoría (Lluvias, Robos…) muestra su lista de contingencias. */
+  /** Contingencias: Lluvias (antes en Techumbres y canales). Cada evento es una contingencia. */
   contingencias: "contingencias",
 } as const;
+
+/**
+ * Ids fijos de la migración 20261128120000_contingencias: la categoría Contingencias
+ * se crea con este id y la subcategoría Lluvias (antes "Lluvias y temporales") se
+ * mueve desde Techumbres y canales con su mismo id. Sirven para redirigir los links
+ * antiguos sin consultar la base.
+ */
+export const CATEGORIA_CONTINGENCIAS_ID = "5b2f3c1e-8d4a-4c6b-9e7f-2a1b3c4d5e6f";
+export const CATEGORIA_TECHUMBRES_ID = "8fc81213-50bb-4403-ae8c-f6a2902059c4";
+export const SUBTIPO_LLUVIAS_ID = "9595d715-d7eb-4c0d-85d7-cfea3168b600";
 
 type Clave = string | null | undefined;
 
@@ -523,11 +533,6 @@ export function subtipoHref(categoriaId: string, subtipoId: string) {
   return `/trabajos/c/${categoriaId}/s/${subtipoId}`;
 }
 
-/** Ficha de una contingencia, dentro de su subcategoría del menú. */
-export function contingenciaHref(categoriaId: string, subtipoId: string, contingenciaId: string) {
-  return `${subtipoHref(categoriaId, subtipoId)}/contingencia/${contingenciaId}`;
-}
-
 export function eventoHref(
   categoriaId: string,
   subtipoId: string,
@@ -550,6 +555,11 @@ export function eventoMaterialesHref(
   eventoId: string,
 ) {
   return `${eventoHref(categoriaId, subtipoId, eventoId)}/materiales`;
+}
+
+/** Pestaña "Gastos" del evento (Contingencias › Lluvias). */
+export function eventoGastosHref(categoriaId: string, subtipoId: string, eventoId: string) {
+  return `${eventoHref(categoriaId, subtipoId, eventoId)}/gastos`;
 }
 
 export type EventoListado = {

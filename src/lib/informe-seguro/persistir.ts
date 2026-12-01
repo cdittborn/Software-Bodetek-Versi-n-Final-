@@ -9,6 +9,7 @@ import {
   type VersionLista,
 } from "@/lib/informe-seguro/resultado";
 import { MENSAJE_GUARDADO_OTRA_PESTANA } from "@/lib/informe-seguro/parcial";
+import { columnaAusente, leerMediaInforme, leerMostrarGastos, mapearMediaInforme } from "@/lib/informe-seguro/lecturaMedia";
 import {
   type BorradorInforme,
   type EncabezadoInforme,
@@ -102,21 +103,19 @@ export async function leerInforme(
         .from("informe_seguro_recintos")
         .select("trabajo_id, incluido, descripcion_seguro, descripcion_validada, validada_at, validada_por")
         .eq("informe_id", fila.id);
-  const [recintos, subproyectos, media, versionesRaw] = await Promise.all([
+  const [recintos, subproyectos, media, versionesRaw, mostrarGastos] = await Promise.all([
     recintosQuery,
     supabase
       .from("informe_seguro_subproyectos")
       .select("trabajo_id, tipo_problema, incluido, descripcion_seguro")
       .eq("informe_id", fila.id),
-    supabase
-      .from("informe_seguro_media")
-      .select("trabajo_media_id, incluido, orden, es_portada")
-      .eq("informe_id", fila.id),
+    leerMediaInforme(supabase, fila.id),
     supabase
       .from("informe_seguro_versiones")
       .select("numero, publicado_at, publicado_por")
       .eq("informe_id", fila.id)
       .order("numero", { ascending: false }),
+    leerMostrarGastos(supabase, fila.id),
   ]);
 
   for (const res of [recintos, subproyectos, media, versionesRaw]) {
@@ -179,18 +178,9 @@ export async function leerInforme(
           incluido: s.incluido,
           descripcionSeguro: s.descripcion_seguro ?? "",
         })),
-        media: ((media.data ?? []) as {
-          trabajo_media_id: string;
-          incluido: boolean;
-          orden: number;
-          es_portada: boolean;
-        }[]).map((m) => ({
-          trabajoMediaId: m.trabajo_media_id,
-          incluido: m.incluido,
-          orden: m.orden,
-          esPortada: m.es_portada,
-        })),
+        media: mapearMediaInforme(media.data ?? []),
       },
+      mostrarGastos,
       versiones: ((versionesRaw.data ?? []) as {
         numero: number;
         publicado_at: string;
@@ -340,6 +330,8 @@ export async function guardarInformeEnBase(input: {
         incluido: m.incluido,
         orden: m.orden,
         es_portada: m.esPortada,
+        // En qué sección va (ANTES o DESPUÉS); sin dato, la del momento en que se subió.
+        seccion: m.seccion ?? null,
       };
     }),
   });
@@ -367,6 +359,29 @@ export async function guardarInformeEnBase(input: {
       )
       .map((r) => ({ trabajoId: r.trabajo_id, version: r.version })),
   };
+}
+
+/** Interruptor "Mostrar gastos al liquidador". El informe tiene que estar guardado. */
+export async function cambiarMostrarGastos(input: {
+  supabase: SupabaseClient;
+  eventoId: string;
+  mostrar: boolean;
+}): Promise<{ ok: boolean; error?: string }> {
+  const { data, error } = await input.supabase
+    .from("informes_seguro")
+    .update({ mostrar_gastos: input.mostrar })
+    .eq("evento_id", input.eventoId)
+    .select("id");
+  if (error) {
+    if (columnaAusente(error, "mostrar_gastos")) {
+      return { ok: false, error: "Falta aplicar el SQL de Contingencias en la base." };
+    }
+    return { ok: false, error: error.message };
+  }
+  if (!data || data.length === 0) {
+    return { ok: false, error: "Guarda el informe una vez antes de mostrar los gastos al liquidador." };
+  }
+  return { ok: true };
 }
 
 /** Enciende el link que ya existe. No guarda textos ni archivos. */

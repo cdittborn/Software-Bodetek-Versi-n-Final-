@@ -1,17 +1,21 @@
 import { notFound, redirect } from "next/navigation";
 import { EditorInformeAcciones } from "@/components/informe-seguro/EditorInformeAcciones";
+import { AvisoPestana, EventoFicha } from "@/components/emergencias/EventoFicha";
 import { hoyIsoChile } from "@/lib/informe-seguro/fechas";
 import { fuenteDesdeProyectos } from "@/lib/informe-seguro/fuente";
 import { informeSeguroPublicoHref } from "@/lib/informe-seguro/rutas";
 import { leerInforme } from "@/lib/informe-seguro/persistir";
-import {
-  combinarBorrador,
-  type EncabezadoInforme,
-} from "@/lib/informe-seguro/snapshot";
+import { combinarBorrador, type EncabezadoInforme } from "@/lib/informe-seguro/snapshot";
 import { createClient } from "@/lib/supabase/server";
 import { getPerfil } from "@/lib/supabase/sesion";
-import { cargarDatosEventoFiltracion } from "@/lib/filtracion/cargarDatosEventoFiltracion";
+import {
+  cargarDatosEventoFiltracion,
+  type DatosEventoFiltracion,
+} from "@/lib/filtracion/cargarDatosEventoFiltracion";
 import { enriquecerProyectos } from "@/lib/filtracion/completitud";
+import { cargarFichaGastos } from "@/lib/contingencias/cargar";
+import { gastosParaLiquidador } from "@/lib/contingencias/liquidador";
+import { leerSubtipo } from "@/lib/categorias/lectura";
 import { eventoDashboardHref } from "@/lib/trabajos";
 
 type PageProps = {
@@ -20,11 +24,9 @@ type PageProps = {
 
 export const dynamic = "force-dynamic";
 
-function previewsDe(
-  emergencias: Awaited<ReturnType<typeof cargarDatosEventoFiltracion>>,
-): Record<string, string> {
+function previewsDe(datos: DatosEventoFiltracion): Record<string, string> {
   const urls: Record<string, string> = {};
-  for (const emergencia of emergencias?.emergencias ?? []) {
+  for (const emergencia of datos.emergencias) {
     for (const media of [...emergencia.media.antes, ...emergencia.media.despues]) {
       if (media.url && media.publicUrl) urls[media.url] = media.publicUrl;
       if (media.thumbnail_key && media.thumbnailPublicUrl) {
@@ -35,6 +37,7 @@ function previewsDe(
   return urls;
 }
 
+/** Pestaña "Visualización de informe": el editor del informe para el seguro. */
 export default async function InformeSeguroPage({ params }: PageProps) {
   const { categoriaId, subtipoId, eventoId } = await params;
   const supabase = await createClient();
@@ -44,27 +47,38 @@ export default async function InformeSeguroPage({ params }: PageProps) {
   if (!user) redirect("/login");
 
   const perfil = await getPerfil(user.id);
-  const destino = eventoDashboardHref(categoriaId, subtipoId, eventoId);
-  if (perfil?.rol !== "admin" && perfil?.rol !== "pablo") redirect(destino);
+  // Solo el Gerente General y el Administrador (como hasta ahora).
+  if (perfil?.rol !== "admin" && perfil?.rol !== "pablo") {
+    redirect(eventoDashboardHref(categoriaId, subtipoId, eventoId));
+  }
 
-  const datos = await cargarDatosEventoFiltracion(supabase, {
-    categoriaId,
-    subtipoId,
-    eventoId,
-  });
+  const datos = await cargarDatosEventoFiltracion(supabase, { categoriaId, subtipoId, eventoId });
   if (!datos) notFound();
 
-  const { data: evento } = await supabase
-    .from("eventos")
-    .select("fecha")
-    .eq("id", eventoId)
-    .maybeSingle();
+  const [{ data: evento }, leido, subtipo] = await Promise.all([
+    supabase.from("eventos").select("fecha").eq("id", eventoId).maybeSingle(),
+    leerInforme(supabase, eventoId),
+    leerSubtipo(supabase, subtipoId),
+  ]);
 
-  const leido = await leerInforme(supabase, eventoId);
-  const fuente = fuenteDesdeProyectos(
-    enriquecerProyectos(datos.emergencias),
-    datos.proveedores,
-  );
+  if (leido.pendiente) {
+    return (
+      <EventoFicha supabase={supabase} datos={datos} activa="informe">
+        <AvisoPestana>
+          La tabla del informe todavía no está en la base. El editor queda disponible cuando se
+          aplique la migración.
+        </AvisoPestana>
+      </EventoFicha>
+    );
+  }
+
+  const gastos = await cargarFichaGastos(supabase, {
+    eventoId,
+    subtipoId,
+    subcategoria: subtipo?.nombre ?? "Lluvias",
+  });
+
+  const fuente = fuenteDesdeProyectos(enriquecerProyectos(datos.emergencias), datos.proveedores);
   const encabezado: EncabezadoInforme = {
     nombre: `Informe para seguro — ${datos.eventoNombre}`,
     nombreEvento: datos.eventoNombre,
@@ -75,38 +89,29 @@ export default async function InformeSeguroPage({ params }: PageProps) {
     contactoBodetek: "",
     fechaEmision: hoyIsoChile(),
   };
-
-  if (leido.pendiente) {
-    return (
-      <main className="mx-auto w-full max-w-3xl px-4 py-10">
-        <h1 className="text-2xl font-bold">Informe para seguro</h1>
-        <p className="mt-3 text-sm text-zinc-700">
-          La tabla del informe todavía no está en la base. El editor queda
-          disponible cuando se aplique la migración. El resto de Lluvias no cambia.
-        </p>
-      </main>
-    );
-  }
-
-  const inicial = combinarBorrador(
-    fuente,
-    leido.informe?.borrador ?? null,
-    encabezado,
-  );
+  const inicial = combinarBorrador(fuente, leido.informe?.borrador ?? null, encabezado);
 
   return (
-    <EditorInformeAcciones
-      fuente={fuente}
-      inicial={inicial}
-      previews={previewsDe(datos)}
-      tokenActivo={leido.informe?.tokenActivo ?? false}
-      linkPath={
-        leido.informe ? informeSeguroPublicoHref(leido.informe.token) : null
-      }
-      categoriaId={categoriaId}
-      subtipoId={subtipoId}
-      eventoId={eventoId}
-      guardadoPorVersion={leido.conVersion}
-    />
+    <EventoFicha supabase={supabase} datos={datos} activa="informe">
+      <div className="overflow-hidden rounded-xl border border-zinc-200">
+        <EditorInformeAcciones
+          fuente={fuente}
+          inicial={inicial}
+          previews={previewsDe(datos)}
+          tokenActivo={leido.informe?.tokenActivo ?? false}
+          linkPath={leido.informe ? informeSeguroPublicoHref(leido.informe.token) : null}
+          categoriaId={categoriaId}
+          subtipoId={subtipoId}
+          eventoId={eventoId}
+          guardadoPorVersion={leido.conVersion}
+          gastos={
+            gastos.contingencia && gastos.contingencia.gastos.length > 0
+              ? gastosParaLiquidador(gastos.contingencia)
+              : null
+          }
+          mostrarGastos={leido.informe?.mostrarGastos ?? false}
+        />
+      </div>
+    </EventoFicha>
   );
 }

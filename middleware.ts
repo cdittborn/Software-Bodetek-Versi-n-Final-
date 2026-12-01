@@ -1,7 +1,15 @@
-import { type NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
+import { redireccionLluviasAntigua } from "@/lib/contingencias/rutas";
 
 export async function middleware(request: NextRequest) {
+  // Links antiguos de Techumbres y canales › Lluvias y temporales → Contingencias › Lluvias.
+  const nueva = redireccionLluviasAntigua(request.nextUrl.pathname);
+  if (nueva) {
+    const url = request.nextUrl.clone();
+    url.pathname = nueva;
+    return NextResponse.redirect(url, 308);
+  }
   return updateSession(request);
 }
 

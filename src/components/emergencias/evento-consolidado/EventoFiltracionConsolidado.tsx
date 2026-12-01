@@ -37,8 +37,6 @@ type EventoFiltracionConsolidadoProps = {
   eventoId: string;
   eventoNombre: string;
   puedeEditar: boolean;
-  /** "Ver gastos de la contingencia" (si el evento tiene una enlazada). */
-  hrefGastosContingencia?: string | null;
   /** Dentro de la ficha con pestañas: el título y los botones los muestra la ficha. */
   sinEncabezado?: boolean;
   /** Propuesta: sin columna, contador ni pendientes de cotización (ver ocultarCotizacion.ts). */
@@ -54,7 +52,6 @@ export function EventoFiltracionConsolidado({
   eventoId,
   eventoNombre,
   puedeEditar,
-  hrefGastosContingencia = null,
   sinEncabezado = false,
   ocultarCotizacion = false,
 }: EventoFiltracionConsolidadoProps) {
@@ -123,7 +120,6 @@ export function EventoFiltracionConsolidado({
           subtipoId={subtipoId}
           eventoId={eventoId}
           eventoNombre={eventoNombre}
-          hrefGastosContingencia={hrefGastosContingencia}
           totalProyectos={0}
           ultimaActividad={null}
           puedeEditar={puedeEditar}
@@ -160,12 +156,23 @@ export function EventoFiltracionConsolidado({
 
   return (
     <div className="flex flex-col gap-6">
-      {sinEncabezado ? null : <EventoFiltracionHeader
+      {sinEncabezado ? (
+        puedeEditar ? (
+          <div className="flex justify-end">
+            <Button
+              type="button"
+              className="h-11 min-h-[44px] w-full bg-[#c8102e] text-white hover:bg-[#a4131f] sm:w-auto"
+              onClick={abrirCrear}
+            >
+              Nueva filtración-proyecto
+            </Button>
+          </div>
+        ) : null
+      ) : <EventoFiltracionHeader
         categoriaId={categoriaId}
         subtipoId={subtipoId}
         eventoId={eventoId}
         eventoNombre={eventoNombre}
-        hrefGastosContingencia={hrefGastosContingencia}
         totalProyectos={proyectos.length}
         ultimaActividad={ultimaActividad}
         puedeEditar={puedeEditar}

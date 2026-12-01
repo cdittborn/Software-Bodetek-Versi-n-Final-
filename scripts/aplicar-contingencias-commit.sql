@@ -1,6 +1,7 @@
--- Aplica Contingencias (20261128120000): categoría del menú + 4 tablas nuevas.
+-- Aplica Contingencias › Lluvias (20261128120000). REEMPLAZA a la versión anterior.
 -- UNA sesión: BEGIN → COMMIT. No usar salvo OK explícito.
--- No modifica ni borra filas de ninguna tabla existente.
+-- Mueve "Lluvias y temporales" a la categoría Contingencias, crea las tablas de gastos y
+-- cotizaciones y columnas opcionales. No borra filtraciones, fotos, materiales ni informes.
 
 BEGIN;
 
@@ -15,8 +16,8 @@ begin
   ) then
     raise exception '20261128120000 ya está aplicada';
   end if;
-  if to_regclass('public.contingencias') is not null then
-    raise exception 'La tabla contingencias ya existe';
+  if to_regclass('public.contingencia_gastos') is not null then
+    raise exception 'La tabla contingencia_gastos ya existe';
   end if;
   if to_regprocedure('public.set_updated_at()') is null then
     raise exception 'Falta la función set_updated_at() (migración de Fachadas)';
@@ -24,8 +25,11 @@ begin
   if to_regprocedure('public.mi_rol()') is null then
     raise exception 'Falta la función mi_rol()';
   end if;
-  if to_regprocedure('public.ve_categoria_o_subtipo(uuid,uuid)') is null then
-    raise exception 'Falta la función ve_categoria_o_subtipo (migración de visibilidad)';
+  if to_regprocedure('public.ve_evento(uuid)') is null then
+    raise exception 'Falta la función ve_evento (migración de visibilidad por persona)';
+  end if;
+  if to_regprocedure('public.guardar_borrador_informe_seguro(uuid,text,jsonb,jsonb,jsonb)') is null then
+    raise exception 'Falta la función guardar_borrador_informe_seguro (migraciones del informe para el seguro)';
   end if;
 end $$;
 

@@ -14,6 +14,11 @@ import {
 } from "@/lib/informe-seguro/snapshot";
 import { armarVistaLiquidador } from "@/lib/informe-seguro/vista";
 import type { FuenteProyecto } from "@/lib/informe-seguro/fuente";
+import { leerMediaInforme, leerMostrarGastos, mapearMediaInforme } from "@/lib/informe-seguro/lecturaMedia";
+import { cargarGastosEvento } from "@/lib/contingencias/cargar";
+import { contingenciaDeEvento } from "@/lib/contingencias/filas";
+import { gastosParaLiquidador } from "@/lib/contingencias/liquidador";
+import type { Contingencia } from "@/lib/contingencias/gastos";
 
 const ENCABEZADO_VACIO: EncabezadoInforme = {
   nombre: "",
@@ -30,7 +35,44 @@ export type VistaPublicaInforme = {
   fuente: FuenteProyecto[];
   borrador: BorradorInforme;
   urls: Record<string, string>;
+  /** Gastos del evento, solo si "Mostrar gastos al liquidador" está encendido. Ya limpios. */
+  gastos: Contingencia | null;
 };
+
+/**
+ * Gastos para el liquidador (sin nombres ni sueldos del personal; ver gastosParaLiquidador).
+ * null si el interruptor está apagado, si no hay gastos o si las tablas aún no existen.
+ */
+async function gastosPublicos(
+  admin: ReturnType<typeof createAdminClient>,
+  informeId: string,
+  eventoId: string,
+): Promise<Contingencia | null> {
+  if (!(await leerMostrarGastos(admin, informeId))) return null;
+  const [{ data: evento }, gastos] = await Promise.all([
+    admin
+      .from("eventos")
+      .select("id, nombre, fecha, subtipo_id")
+      .eq("id", eventoId)
+      .maybeSingle(),
+    cargarGastosEvento(admin, eventoId, { urls: false }),
+  ]);
+  if (!evento || gastos.error || gastos.tablasPendientes || gastos.gastos.length === 0) return null;
+  const fila = evento as { id: string; nombre: string; fecha: string | null; subtipo_id: string };
+  const { data: subtipo } = await admin
+    .from("trabajo_subtipos")
+    .select("nombre")
+    .eq("id", fila.subtipo_id)
+    .maybeSingle();
+  return gastosParaLiquidador(
+    contingenciaDeEvento(
+      { id: fila.id, nombre: fila.nombre, fecha: fila.fecha },
+      fila.subtipo_id,
+      subtipo?.nombre ?? "Lluvias",
+      gastos.gastos,
+    ),
+  );
+}
 
 /**
  * Lee el informe guardado del token y las fotos actuales de la ficha.
@@ -140,10 +182,7 @@ export async function cargarVistaPublica(token: string): Promise<VistaPublicaInf
       .from("informe_seguro_subproyectos")
       .select("trabajo_id, tipo_problema, incluido, descripcion_seguro")
       .eq("informe_id", fila.id),
-    admin
-      .from("informe_seguro_media")
-      .select("trabajo_media_id, incluido, orden, es_portada")
-      .eq("informe_id", fila.id),
+    leerMediaInforme(admin, fila.id),
   ]);
   if (recintos.error || subproyectos.error || mediaInforme.error) return null;
 
@@ -174,17 +213,7 @@ export async function cargarVistaPublica(token: string): Promise<VistaPublicaInf
       incluido: s.incluido,
       descripcionSeguro: s.descripcion_seguro ?? "",
     })),
-    media: ((mediaInforme.data ?? []) as {
-      trabajo_media_id: string;
-      incluido: boolean;
-      orden: number;
-      es_portada: boolean;
-    }[]).map((m) => ({
-      trabajoMediaId: m.trabajo_media_id,
-      incluido: m.incluido,
-      orden: m.orden,
-      esPortada: m.es_portada,
-    })),
+    media: mapearMediaInforme(mediaInforme.data ?? []),
   };
   const borrador = combinarBorrador(fuente, guardado, ENCABEZADO_VACIO);
   const vista = armarVistaLiquidador(fuente, borrador);
@@ -207,5 +236,13 @@ export async function cargarVistaPublica(token: string): Promise<VistaPublicaInf
     );
   }
 
-  return { fuente: vista.fuente, borrador: vista.borrador, urls };
+  let gastos: Contingencia | null = null;
+  try {
+    gastos = await gastosPublicos(admin, fila.id, fila.evento_id);
+  } catch (error) {
+    // Si los gastos fallan, el liquidador igual ve los recintos.
+    console.error("informe-seguro gastos", error instanceof Error ? error.name : "error");
+  }
+
+  return { fuente: vista.fuente, borrador: vista.borrador, urls, gastos };
 }

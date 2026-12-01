@@ -13,6 +13,8 @@ export type InformeGuardado = {
   tokenActivo: boolean;
   borrador: BorradorInforme;
   versiones: VersionLista[];
+  /** Interruptor "Mostrar gastos al liquidador" (informes_seguro.mostrar_gastos). */
+  mostrarGastos: boolean;
 };
 
 export type ResultadoPersistir = {
