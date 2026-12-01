@@ -269,6 +269,7 @@ function SeccionMateriales({
       recintosCompactos
       tambienEnGastos={tambienEnGastos}
       alFinal={comparacion}
+      comprasAlFinal
     />
   );
 }

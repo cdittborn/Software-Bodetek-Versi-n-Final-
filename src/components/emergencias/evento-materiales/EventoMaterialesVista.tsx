@@ -52,6 +52,8 @@ type EventoMaterialesVistaProps = {
   tambienEnGastos?: string[];
   /** Contenido extra al final de la página, debajo de todas las tablas (ej. la comparación con la planilla). */
   alFinal?: React.ReactNode;
+  /** Orden propuesto: totales, tabla por Proyecto-Filtración y al final las compras registradas. */
+  comprasAlFinal?: boolean;
 };
 
 export function EventoMaterialesVista({
@@ -67,6 +69,7 @@ export function EventoMaterialesVista({
   recintosCompactos = false,
   tambienEnGastos = [],
   alFinal,
+  comprasAlFinal = false,
 }: EventoMaterialesVistaProps) {
   const router = useRouter();
   const [formAbierto, setFormAbierto] = useState(false);
@@ -86,6 +89,197 @@ export function EventoMaterialesVista({
   const etiquetaDe = useCallback(
     (id: string) => proyectos.find((p) => p.id === id)?.etiqueta ?? id,
     [proyectos],
+  );
+
+  /** Lista de compras (arriba, o al final con comprasAlFinal). */
+  const seccionCompras = (
+  <section className="rounded-xl border border-zinc-200 bg-white p-4 md:p-5">
+    <div className="flex items-baseline justify-between gap-2">
+      <h2 className="text-base font-semibold">Compras registradas</h2>
+      <p className="text-sm text-muted-foreground">
+        {totales.n} compra{totales.n === 1 ? "" : "s"}
+      </p>
+    </div>
+
+    <div className="mt-3 hidden md:block">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Fecha</TableHead>
+            <TableHead>Material y proveedor</TableHead>
+            <TableHead>Proyectos-Filtraciones</TableHead>
+            <TableHead className="text-right">Neto</TableHead>
+            <TableHead className="text-right">IVA</TableHead>
+            <TableHead className="text-right">Bruto</TableHead>
+            <TableHead>Factura</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {compras.length === 0 ? (
+            <TableRow>
+              <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
+                Aún no hay compras registradas.
+              </TableCell>
+            </TableRow>
+          ) : (
+            compras.map((c) => {
+              const resumen = resumenRecintosCompra(c.trabajoIds, proyectos, etiquetaDe);
+              const abierta = recintosCompactos && compraAbierta === c.id;
+              return (
+              <Fragment key={c.id}>
+              <TableRow
+                className={recintosCompactos ? "cursor-pointer" : undefined}
+                onClick={recintosCompactos ? () => alternarCompra(c.id) : undefined}
+              >
+                <TableCell>{formatFechaCl(c.fechaCompra)}</TableCell>
+                <TableCell>
+                  <p className="font-semibold">{c.material}</p>
+                  <p className="text-xs text-muted-foreground">{c.proveedor}</p>
+                  {enGastos(c.id) ? <EtiquetaTambienEnGastos /> : null}
+                </TableCell>
+                <TableCell>
+                  {recintosCompactos ? (
+                    <RecintosResumidos
+                      resumen={resumen}
+                      abierta={abierta}
+                      idLista={`recintos-compra-${c.id}`}
+                      onAlternar={() => alternarCompra(c.id)}
+                    />
+                  ) : (
+                    <div className="flex flex-wrap gap-1">
+                      {c.trabajoIds.map((id) => (
+                        <span
+                          key={id}
+                          className="rounded-md bg-zinc-100 px-1.5 py-0.5 text-[11px] font-medium"
+                        >
+                          {etiquetaDe(id)}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {formatMontoClp(c.valorNeto)}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {formatMontoClp(c.valorIva)}
+                </TableCell>
+                <TableCell className="text-right tabular-nums font-medium">
+                  {formatMontoClp(c.valorBruto)}
+                </TableCell>
+                <TableCell>
+                  <CeldaFactura compra={c} />
+                </TableCell>
+              </TableRow>
+              {abierta ? (
+                <TableRow className="bg-zinc-50 hover:bg-zinc-50">
+                  <TableCell colSpan={7} className="whitespace-normal">
+                    <ListaRecintos id={`recintos-compra-${c.id}`} resumen={resumen} />
+                  </TableCell>
+                </TableRow>
+              ) : null}
+              </Fragment>
+              );
+            })
+          )}
+        </TableBody>
+        {compras.length > 0 ? (
+          <TableFooter>
+            <TableRow>
+              <TableCell colSpan={3}>
+                Total · {totales.n} compra{totales.n === 1 ? "" : "s"}
+              </TableCell>
+              <TableCell className="text-right tabular-nums">
+                {formatMontoClp(totales.neto)}
+              </TableCell>
+              <TableCell className="text-right tabular-nums">
+                {formatMontoClp(totales.iva)}
+              </TableCell>
+              <TableCell className="text-right tabular-nums">
+                {formatMontoClp(totales.bruto)}
+              </TableCell>
+              <TableCell />
+            </TableRow>
+          </TableFooter>
+        ) : null}
+      </Table>
+    </div>
+
+    <div className="mt-3 flex flex-col gap-3 md:hidden">
+      {compras.length === 0 ? (
+        <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
+          Aún no hay compras registradas.
+        </p>
+      ) : (
+        compras.map((c) => (
+          <article
+            key={c.id}
+            className="rounded-xl border border-border bg-card p-4"
+          >
+            <p className="text-xs text-muted-foreground">
+              {formatFechaCl(c.fechaCompra)}
+            </p>
+            <p className="mt-1 font-semibold">{c.material}</p>
+            <p className="text-sm text-muted-foreground">{c.proveedor}</p>
+            {enGastos(c.id) ? <EtiquetaTambienEnGastos /> : null}
+            {recintosCompactos ? (
+              <div className="mt-2">
+                <RecintosResumidos
+                  resumen={resumenRecintosCompra(c.trabajoIds, proyectos, etiquetaDe)}
+                  abierta={compraAbierta === c.id}
+                  idLista={`recintos-compra-m-${c.id}`}
+                  onAlternar={() => alternarCompra(c.id)}
+                />
+                {compraAbierta === c.id ? (
+                  <div className="mt-2 rounded-lg bg-zinc-50 p-3">
+                    <ListaRecintos
+                      id={`recintos-compra-m-${c.id}`}
+                      resumen={resumenRecintosCompra(c.trabajoIds, proyectos, etiquetaDe)}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            ) : (
+              <div className="mt-2 flex flex-wrap gap-1">
+                {c.trabajoIds.map((id) => (
+                  <span
+                    key={id}
+                    className="rounded-md bg-zinc-100 px-1.5 py-0.5 text-[11px] font-medium"
+                  >
+                    {etiquetaDe(id)}
+                  </span>
+                ))}
+              </div>
+            )}
+            <dl className="mt-3 grid grid-cols-3 gap-2 text-sm">
+              <div>
+                <dt className="text-xs text-muted-foreground">Neto</dt>
+                <dd className="tabular-nums">{formatMontoClp(c.valorNeto)}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">IVA</dt>
+                <dd className="tabular-nums">{formatMontoClp(c.valorIva)}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Bruto</dt>
+                <dd className="font-medium tabular-nums">
+                  {formatMontoClp(c.valorBruto)}
+                </dd>
+              </div>
+            </dl>
+            <div className="mt-3">
+              <CeldaFactura compra={c} />
+            </div>
+          </article>
+        ))
+      )}
+      {compras.length > 0 ? (
+        <p className="px-1 text-sm font-medium">
+          Total · {totales.n} · {formatMontoClp(totales.bruto)} bruto
+        </p>
+      ) : null}
+    </div>
+  </section>
   );
 
   return (
@@ -160,193 +354,7 @@ export function EventoMaterialesVista({
         />
       ) : null}
 
-      <section className="rounded-xl border border-zinc-200 bg-white p-4 md:p-5">
-        <div className="flex items-baseline justify-between gap-2">
-          <h2 className="text-base font-semibold">Compras registradas</h2>
-          <p className="text-sm text-muted-foreground">
-            {totales.n} compra{totales.n === 1 ? "" : "s"}
-          </p>
-        </div>
-
-        <div className="mt-3 hidden md:block">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Fecha</TableHead>
-                <TableHead>Material y proveedor</TableHead>
-                <TableHead>Proyectos-Filtraciones</TableHead>
-                <TableHead className="text-right">Neto</TableHead>
-                <TableHead className="text-right">IVA</TableHead>
-                <TableHead className="text-right">Bruto</TableHead>
-                <TableHead>Factura</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {compras.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
-                    Aún no hay compras registradas.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                compras.map((c) => {
-                  const resumen = resumenRecintosCompra(c.trabajoIds, proyectos, etiquetaDe);
-                  const abierta = recintosCompactos && compraAbierta === c.id;
-                  return (
-                  <Fragment key={c.id}>
-                  <TableRow
-                    className={recintosCompactos ? "cursor-pointer" : undefined}
-                    onClick={recintosCompactos ? () => alternarCompra(c.id) : undefined}
-                  >
-                    <TableCell>{formatFechaCl(c.fechaCompra)}</TableCell>
-                    <TableCell>
-                      <p className="font-semibold">{c.material}</p>
-                      <p className="text-xs text-muted-foreground">{c.proveedor}</p>
-                      {enGastos(c.id) ? <EtiquetaTambienEnGastos /> : null}
-                    </TableCell>
-                    <TableCell>
-                      {recintosCompactos ? (
-                        <RecintosResumidos
-                          resumen={resumen}
-                          abierta={abierta}
-                          idLista={`recintos-compra-${c.id}`}
-                          onAlternar={() => alternarCompra(c.id)}
-                        />
-                      ) : (
-                        <div className="flex flex-wrap gap-1">
-                          {c.trabajoIds.map((id) => (
-                            <span
-                              key={id}
-                              className="rounded-md bg-zinc-100 px-1.5 py-0.5 text-[11px] font-medium"
-                            >
-                              {etiquetaDe(id)}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatMontoClp(c.valorNeto)}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatMontoClp(c.valorIva)}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums font-medium">
-                      {formatMontoClp(c.valorBruto)}
-                    </TableCell>
-                    <TableCell>
-                      <CeldaFactura compra={c} />
-                    </TableCell>
-                  </TableRow>
-                  {abierta ? (
-                    <TableRow className="bg-zinc-50 hover:bg-zinc-50">
-                      <TableCell colSpan={7} className="whitespace-normal">
-                        <ListaRecintos id={`recintos-compra-${c.id}`} resumen={resumen} />
-                      </TableCell>
-                    </TableRow>
-                  ) : null}
-                  </Fragment>
-                  );
-                })
-              )}
-            </TableBody>
-            {compras.length > 0 ? (
-              <TableFooter>
-                <TableRow>
-                  <TableCell colSpan={3}>
-                    Total · {totales.n} compra{totales.n === 1 ? "" : "s"}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatMontoClp(totales.neto)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatMontoClp(totales.iva)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatMontoClp(totales.bruto)}
-                  </TableCell>
-                  <TableCell />
-                </TableRow>
-              </TableFooter>
-            ) : null}
-          </Table>
-        </div>
-
-        <div className="mt-3 flex flex-col gap-3 md:hidden">
-          {compras.length === 0 ? (
-            <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-              Aún no hay compras registradas.
-            </p>
-          ) : (
-            compras.map((c) => (
-              <article
-                key={c.id}
-                className="rounded-xl border border-border bg-card p-4"
-              >
-                <p className="text-xs text-muted-foreground">
-                  {formatFechaCl(c.fechaCompra)}
-                </p>
-                <p className="mt-1 font-semibold">{c.material}</p>
-                <p className="text-sm text-muted-foreground">{c.proveedor}</p>
-                {enGastos(c.id) ? <EtiquetaTambienEnGastos /> : null}
-                {recintosCompactos ? (
-                  <div className="mt-2">
-                    <RecintosResumidos
-                      resumen={resumenRecintosCompra(c.trabajoIds, proyectos, etiquetaDe)}
-                      abierta={compraAbierta === c.id}
-                      idLista={`recintos-compra-m-${c.id}`}
-                      onAlternar={() => alternarCompra(c.id)}
-                    />
-                    {compraAbierta === c.id ? (
-                      <div className="mt-2 rounded-lg bg-zinc-50 p-3">
-                        <ListaRecintos
-                          id={`recintos-compra-m-${c.id}`}
-                          resumen={resumenRecintosCompra(c.trabajoIds, proyectos, etiquetaDe)}
-                        />
-                      </div>
-                    ) : null}
-                  </div>
-                ) : (
-                  <div className="mt-2 flex flex-wrap gap-1">
-                    {c.trabajoIds.map((id) => (
-                      <span
-                        key={id}
-                        className="rounded-md bg-zinc-100 px-1.5 py-0.5 text-[11px] font-medium"
-                      >
-                        {etiquetaDe(id)}
-                      </span>
-                    ))}
-                  </div>
-                )}
-                <dl className="mt-3 grid grid-cols-3 gap-2 text-sm">
-                  <div>
-                    <dt className="text-xs text-muted-foreground">Neto</dt>
-                    <dd className="tabular-nums">{formatMontoClp(c.valorNeto)}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-muted-foreground">IVA</dt>
-                    <dd className="tabular-nums">{formatMontoClp(c.valorIva)}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-muted-foreground">Bruto</dt>
-                    <dd className="font-medium tabular-nums">
-                      {formatMontoClp(c.valorBruto)}
-                    </dd>
-                  </div>
-                </dl>
-                <div className="mt-3">
-                  <CeldaFactura compra={c} />
-                </div>
-              </article>
-            ))
-          )}
-          {compras.length > 0 ? (
-            <p className="px-1 text-sm font-medium">
-              Total · {totales.n} · {formatMontoClp(totales.bruto)} bruto
-            </p>
-          ) : null}
-        </div>
-      </section>
+      {comprasAlFinal ? null : seccionCompras}
 
       <section className="rounded-xl border border-zinc-200 bg-white p-4 md:p-5">
         <h2 className="text-base font-semibold">
@@ -462,6 +470,8 @@ export function EventoMaterialesVista({
           ))}
         </div>
       </section>
+
+      {comprasAlFinal ? seccionCompras : null}
 
       {alFinal}
 
