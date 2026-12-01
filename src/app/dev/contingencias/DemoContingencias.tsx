@@ -366,7 +366,6 @@ export function DemoContingencias({ vista, excel, excelOriginal, errorExcel }: P
                   tablasPendientes={false}
                   sinEncabezado
                   recintosCompactos
-                  comprasAlFinal
                   tambienEnGastos={comprasTambienEnGastos(COMPRAS_DEMO, evento.gastos)}
                   alFinal={
                     <ComparacionComprasPlanilla
