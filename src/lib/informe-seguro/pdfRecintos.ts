@@ -53,13 +53,13 @@ export type DatosPdfRecintos = {
   avisoFaltantes?: { texto: string; recintos: string[] } | null;
 };
 
-function fecha(iso: string | null): string {
+export function fecha(iso: string | null): string {
   if (!iso) return "Sin fecha";
   const [a, m, d] = iso.slice(0, 10).split("-");
   return a && m && d ? `${d}-${m}-${a}` : iso;
 }
 
-function archivo(m: FuenteMedia, urls: Record<string, string>): ArchivoPdf {
+export function archivo(m: FuenteMedia, urls: Record<string, string>): ArchivoPdf {
   const video = m.tipoArchivo === "video";
   // Para fotos se prefiere la miniatura (más liviana); para videos solo sirve la miniatura.
   const url = (m.thumbnailKey ? urls[m.thumbnailKey] : undefined) ?? (video ? undefined : urls[m.key]) ?? null;
@@ -134,7 +134,7 @@ export function datosPdfRecintos(
 const LADO_MAX = 1000;
 const CALIDAD = 0.6;
 
-type ImagenLista = { dataUrl: string; ancho: number; alto: number };
+export type ImagenLista = { dataUrl: string; ancho: number; alto: number };
 
 function cargar(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -146,7 +146,7 @@ function cargar(url: string): Promise<HTMLImageElement> {
   });
 }
 
-async function achicar(url: string): Promise<ImagenLista | null> {
+export async function achicar(url: string): Promise<ImagenLista | null> {
   try {
     const img = await cargar(url);
     const escala = Math.min(1, LADO_MAX / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
@@ -170,18 +170,18 @@ async function achicar(url: string): Promise<ImagenLista | null> {
 // PDF
 // ---------------------------------------------------------------------------
 
-const MARGEN = 14;
-const ROJO: [number, number, number] = [200, 16, 46];
-const NEGRO: [number, number, number] = [24, 24, 27];
-const GRIS: [number, number, number] = [113, 113, 122];
-const ANTES_COLOR: [number, number, number] = [138, 75, 0];
-const DESPUES_COLOR: [number, number, number] = [11, 94, 62];
-const AMBAR_FONDO: [number, number, number] = [253, 241, 216];
-const AMBAR_BORDE: [number, number, number] = [232, 176, 75];
-const AMBAR_TEXTO: [number, number, number] = [122, 67, 0];
+export const MARGEN = 14;
+export const ROJO: [number, number, number] = [200, 16, 46];
+export const NEGRO: [number, number, number] = [24, 24, 27];
+export const GRIS: [number, number, number] = [113, 113, 122];
+export const ANTES_COLOR: [number, number, number] = [138, 75, 0];
+export const DESPUES_COLOR: [number, number, number] = [11, 94, 62];
+export const AMBAR_FONDO: [number, number, number] = [253, 241, 216];
+export const AMBAR_BORDE: [number, number, number] = [232, 176, 75];
+export const AMBAR_TEXTO: [number, number, number] = [122, 67, 0];
 
 /** Recuadro ámbar con texto (marcas "No incluido en su inspección"). Devuelve la nueva y. */
-function cajaAmbar(doc: jsPDF, lineas: string[], y: number, negrita = true): number {
+export function cajaAmbar(doc: jsPDF, lineas: string[], y: number, negrita = true): number {
   const w = doc.internal.pageSize.getWidth();
   doc.setFont("helvetica", negrita ? "bold" : "normal");
   doc.setFontSize(10);

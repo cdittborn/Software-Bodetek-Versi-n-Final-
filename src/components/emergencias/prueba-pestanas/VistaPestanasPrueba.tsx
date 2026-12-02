@@ -328,25 +328,32 @@ async function PestanaInforme({
     fechaEmision: hoyIsoChile(),
   };
   const inicial = combinarBorrador(fuente, leido.informe?.borrador ?? null, encabezado);
-  // Marcas "No incluido en su inspección": lista inicial local (data/), solo en pantalla.
-  const locales = await leerMarcasLocales(datos.eventoId);
-  const resueltas = locales.marcas ? resolverMarcasIniciales(fuente, locales.marcas) : null;
+  // Marcas "No incluido en su inspección": las de la base (las reales). Si la base no tiene,
+  // la lista local (data/). En esta vista se pueden poner y quitar, pero nada se guarda.
+  const deLaBase = leido.informe?.marcas && leido.informe.marcas.length > 0 ? leido.informe.marcas : null;
+  const locales = deLaBase ? null : await leerMarcasLocales(datos.eventoId);
+  const resueltas = deLaBase
+    ? { marcas: deLaBase, sinRecinto: [] }
+    : locales?.marcas
+      ? resolverMarcasIniciales(fuente, locales.marcas)
+      : null;
 
   return (
     <div className="flex flex-col gap-4">
       {resueltas ? (
         <p className="rounded-xl border-2 border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          <strong>Marcas &ldquo;No incluido en su inspección&rdquo; (prueba):</strong>{" "}vienen del cruce del anexo del
-          liquidador con nuestro levantamiento: {resueltas.marcas.filter((m) => m.zona).length} zonas marcadas, más{" "}
+          <strong>Marcas &ldquo;No incluido en su inspección&rdquo; (prueba):</strong>{" "}
+          {deLaBase ? "son las de la base (las reales)" : "vienen de la lista local (la base todavía no tiene marcas)"}:{" "}
+          {resueltas.marcas.filter((m) => m.zona).length} zonas marcadas, más{" "}
           {resueltas.marcas.filter((m) => !m.zona).length} recintos no levantados o vistos solo con fotos. Usa
           &ldquo;Ver como liquidador&rdquo; para verlo como él. Puedes ponerlas y quitarlas, y bajar el PDF, pero{" "}
-          <strong>nada se guarda</strong>: al recargar vuelven a la lista inicial.
-          {locales.supuestos.length > 0 ? ` Supuestos por confirmar con Cristóbal: ${locales.supuestos.join("; ")}.` : null}
+          <strong>nada se guarda</strong>: al recargar vuelven a como están.
+          {locales && locales.supuestos.length > 0 ? ` Supuestos por confirmar con Cristóbal: ${locales.supuestos.join("; ")}.` : null}
           {resueltas.sinRecinto.length > 0
             ? ` No calzaron con ningún recinto: ${resueltas.sinRecinto.map((m) => `${m.codigo} ${m.arrendatario ?? ""}`.trim()).join(", ")}.`
             : null}
         </p>
-      ) : locales.error ? (
+      ) : locales?.error ? (
         <Aviso>{locales.error}</Aviso>
       ) : null}
       <p className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">

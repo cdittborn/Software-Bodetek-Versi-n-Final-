@@ -25,6 +25,9 @@ import type { BorradorInforme } from "@/lib/informe-seguro/snapshot";
 import type { Contingencia } from "@/lib/contingencias/gastos";
 import { GastosLiquidador } from "@/components/informe-seguro/GastosLiquidador";
 import { DescargasPdfLiquidador } from "@/components/informe-seguro/DescargasPdfLiquidador";
+import { BotonAnexo } from "@/components/informe-seguro/BotonAnexo";
+import { DanosNoConsiderados } from "@/components/informe-seguro/DanosNoConsiderados";
+import { PESTANA_ANEXO, datosAnexo } from "@/lib/informe-seguro/anexoNoConsiderados";
 import { TIPO_PROBLEMA_LABEL } from "@/lib/filtracion/problemas";
 import {
   AvisoMarcas,
@@ -101,6 +104,7 @@ type PantallaInformeSeguroProps = {
 };
 
 type FiltroOrigen = "todas" | MomentoMedia;
+type FiltroEdicion = "todos" | "pendientes" | "sin_observaciones" | "sin_validar";
 
 const ERROR_VALIDAR = "Para validar este recinto, pasa al menos un texto al informe.";
 const ERROR_TEXTO = "No hay texto para pasar al informe.";
@@ -258,10 +262,13 @@ export function PantallaInformeSeguro({
       setCambiandoMarca(false);
     }
   }
-  const [pestanaLiquidador, setPestanaLiquidador] = useState<"recintos" | "gastos">("recintos");
+  const [pestanaLiquidador, setPestanaLiquidador] = useState<"recintos" | "anexo" | "gastos">("recintos");
+  /** Edición: filtro de la lista de recintos. */
+  const [filtroEdicion, setFiltroEdicion] = useState<FiltroEdicion>("todos");
   // Vista del liquidador con gastos visibles: pestañas "Recintos" y "Gastos".
   const conPestanasGastos = !editando && Boolean(gastos) && mostrarGastos;
   const enGastos = conPestanasGastos && pestanaLiquidador === "gastos";
+  // Gastos y "Daños no considerados" ocupan la página: sin lista de recintos ni sus avisos.
   const [visor, setVisor] = useState<{ trabajoId: string; momento: MomentoMedia; index: number } | null>(null);
   const [activo, setActivo] = useState(tokenActivo);
   const [link, setLink] = useState(linkPath);
@@ -322,14 +329,43 @@ export function PantallaInformeSeguro({
   );
   const puntosVisibles = puntos.filter((p) => p.visible).length;
   const porRevisar = conMarcas ? marcas.filter((m) => m.porRevisar).length : 0;
-  const filtrando = conMarcas && soloFaltante && (editando || puntosVisibles > 0);
+  // Liquidador: "Ver solo lo que falta".
+  const filtrando = conMarcas && soloFaltante && !editando && puntosVisibles > 0;
+  // Edición: "Todos" | "Pendientes de inspección" (con ⚠) | "Sin observaciones" | "Sin validar".
+  const conMarca = (trabajoId: string) => marcas.some((m) => m.trabajoId === trabajoId);
+  const validado = (trabajoId: string) =>
+    borrador.recintos.find((r) => r.trabajoId === trabajoId)?.descripcionValidada === true;
+  const filtrosEdicion: [FiltroEdicion, string, number][] = editando
+    ? [
+        ["todos", "Todos", proyectosTodos.length],
+        ...(conMarcas
+          ? ([
+              ["pendientes", "Pendientes de inspección", proyectosTodos.filter((p) => conMarca(p.trabajoId)).length],
+              ["sin_observaciones", "Sin observaciones", proyectosTodos.filter((p) => !conMarca(p.trabajoId)).length],
+            ] as [FiltroEdicion, string, number][])
+          : []),
+        ["sin_validar", "Sin validar", proyectosTodos.filter((p) => !validado(p.trabajoId)).length],
+      ]
+    : [];
+  const filtroEdicionActivo: FiltroEdicion =
+    editando && filtrosEdicion.some(([v]) => v === filtroEdicion) ? filtroEdicion : "todos";
   const proyectos = filtrando
-    ? proyectosTodos.filter((p) =>
-        editando
-          ? marcas.some((m) => m.trabajoId === p.trabajoId && m.porRevisar)
-          : recintoConFaltante(p.trabajoId, puntos, marcasVista, true),
-      )
-    : proyectosTodos;
+    ? proyectosTodos.filter((p) => recintoConFaltante(p.trabajoId, puntos, marcasVista, true))
+    : filtroEdicionActivo === "pendientes"
+      ? proyectosTodos.filter((p) => conMarca(p.trabajoId))
+      : filtroEdicionActivo === "sin_observaciones"
+        ? proyectosTodos.filter((p) => !conMarca(p.trabajoId))
+        : filtroEdicionActivo === "sin_validar"
+          ? proyectosTodos.filter((p) => !validado(p.trabajoId))
+          : proyectosTodos;
+  // Pestaña "Daños no considerados en la inspección" (liquidador): lo mismo que el anexo en PDF.
+  const anexo = useMemo(
+    () => (conMarcas && !editando ? datosAnexo(fuente, borrador, marcasConfirmadas(marcas)) : null),
+    [conMarcas, editando, fuente, borrador, marcas],
+  );
+  const conPestanaAnexo = Boolean(anexo?.hay);
+  const conPestanas = conPestanasGastos || conPestanaAnexo;
+  const enAnexo = conPestanaAnexo && pestanaLiquidador === "anexo";
   function marcasDe(trabajoId: string) {
     const zonas = new Map<string, PuntoFaltante>();
     for (const p of puntos) if (p.trabajoId === trabajoId) zonas.set(p.zona, p);
@@ -345,8 +381,10 @@ export function PantallaInformeSeguro({
   const encontrado = proyectos.findIndex((p) => p.codigo === recintoCodigo);
   // "Ver como liquidador" con un recinto abierto que el liquidador no ve (no validado):
   // se muestra el primero del informe, con un aviso, en vez de "Ese recinto no está en el informe".
-  const fueraDeVista = !editando && Boolean(recintoCodigo) && encontrado < 0 && proyectos.length > 0;
-  const recintoFuera = fueraDeVista ? fuente.find((p) => p.codigo === recintoCodigo) ?? null : null;
+  // También en la edición con un filtro: si el recinto abierto no está en la lista filtrada, se muestra el primero.
+  const fueraDeVista =
+    (!editando || filtroEdicionActivo !== "todos") && Boolean(recintoCodigo) && encontrado < 0 && proyectos.length > 0;
+  const recintoFuera = fueraDeVista && !editando ? fuente.find((p) => p.codigo === recintoCodigo) ?? null : null;
   const indice =
     encontrado >= 0 ? encontrado : (!recintoCodigo || fueraDeVista) && proyectos.length > 0 ? 0 : -1;
   const abierto = Boolean(recintoCodigo) && encontrado >= 0;
@@ -699,12 +737,13 @@ export function PantallaInformeSeguro({
             ) : null}
           </div>
 
-          {conPestanasGastos ? (
-            <div role="tablist" aria-label="Secciones del informe" className="mt-4 flex gap-1 border-b border-[#E3E4E1]">
+          {conPestanas ? (
+            <div role="tablist" aria-label="Secciones del informe" className="mt-4 flex gap-1 overflow-x-auto border-b border-[#E3E4E1]">
               {(
                 [
                   ["recintos", "Recintos"],
-                  ["gastos", "Gastos"],
+                  ...(conPestanaAnexo ? ([["anexo", PESTANA_ANEXO]] as const) : []),
+                  ...(conPestanasGastos ? ([["gastos", "Gastos"]] as const) : []),
                 ] as const
               ).map(([valor, etiqueta]) => (
                 <button
@@ -713,7 +752,7 @@ export function PantallaInformeSeguro({
                   role="tab"
                   aria-selected={pestanaLiquidador === valor}
                   onClick={() => setPestanaLiquidador(valor)}
-                  className="-mb-px min-h-11 border-b-2 px-4 text-[15px] font-bold"
+                  className="-mb-px min-h-11 shrink-0 border-b-2 px-4 text-left text-[15px] font-bold"
                   style={
                     pestanaLiquidador === valor
                       ? { borderColor: "#1F4FD1", color: "#1A1D21" }
@@ -726,7 +765,7 @@ export function PantallaInformeSeguro({
             </div>
           ) : null}
 
-          {enGastos ? null : (
+          {enGastos || enAnexo ? null : (
           <div className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-[14px] border border-[#E3E4E1] bg-[#E3E4E1] min-[760px]:grid-cols-4">
             <Dato etiqueta="Recintos afectados" valor={String(resumen.recintos)} />
             <Dato
@@ -746,7 +785,7 @@ export function PantallaInformeSeguro({
             />
           </div>
           )}
-          {conMarcas && !enGastos ? (
+          {conMarcas && !enGastos && !enAnexo ? (
             <AvisoMarcas
               editando={editando}
               visibles={puntosVisibles}
@@ -754,6 +793,11 @@ export function PantallaInformeSeguro({
               filtroActivo={filtrando}
               onFiltro={() => setSoloFaltante((v) => !v)}
             />
+          ) : null}
+          {conMarcas && editando && !abierto ? (
+            <div className="mt-3">
+              <BotonAnexo fuente={fuente} borrador={borrador} urls={urls} marcas={marcasConfirmadas(marcas)} />
+            </div>
           ) : null}
         </div>
 
@@ -778,7 +822,7 @@ export function PantallaInformeSeguro({
           error={error}
         />
 
-        {descargaPdf && !editando && !enGastos ? (
+        {descargaPdf && !editando && !enGastos && !enAnexo ? (
           <div className={abierto ? "max-[759px]:hidden" : undefined}>
             <DescargasPdfLiquidador
               fuente={fuente}
@@ -789,7 +833,9 @@ export function PantallaInformeSeguro({
             />
           </div>
         ) : null}
-        {enGastos && gastos ? <GastosLiquidador gastos={gastos} /> : (
+        {enAnexo ? (
+          <DanosNoConsiderados fuente={fuente} borrador={borrador} urls={urls} marcas={marcasConfirmadas(marcas)} />
+        ) : enGastos && gastos ? <GastosLiquidador gastos={gastos} /> : (
         <div className="flex flex-col items-start gap-5 min-[760px]:flex-row">
           <aside
             className={`w-full shrink-0 overflow-hidden rounded-[14px] border border-[#E3E4E1] bg-white min-[760px]:w-[320px] ${
@@ -799,6 +845,34 @@ export function PantallaInformeSeguro({
             <p className="border-b border-[#E3E4E1] px-4 py-3.5 text-[13px] font-bold tracking-[0.06em] text-[#5B6169] uppercase">
               Recintos ({n})
             </p>
+            {filtrosEdicion.length > 1 ? (
+              <div role="radiogroup" aria-label="Filtrar recintos" className="grid grid-cols-2 gap-1.5 border-b border-[#E3E4E1] p-2.5">
+                {filtrosEdicion.map(([valor, etiqueta, cantidad]) => {
+                  const elegido = filtroEdicionActivo === valor;
+                  const ambar = valor === "pendientes";
+                  return (
+                    <button
+                      key={valor}
+                      type="button"
+                      role="radio"
+                      aria-checked={elegido}
+                      onClick={() => setFiltroEdicion(valor)}
+                      className="min-h-11 rounded-lg border-2 px-2 py-1 text-left text-[13px] leading-tight font-semibold"
+                      style={
+                        elegido
+                          ? ambar
+                            ? { background: "#FDF1D8", borderColor: "#E8B04B", color: "#7A4300" }
+                            : { background: "#E8EEFC", borderColor: "#1F4FD1", color: "#163A9E" }
+                          : { background: "#FFFFFF", borderColor: "#E3E4E1", color: "#3A3F46" }
+                      }
+                    >
+                      {ambar ? "⚠️ " : ""}
+                      {etiqueta} ({cantidad})
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
             <div className="min-[760px]:max-h-[860px] min-[760px]:overflow-y-auto">
               {proyectos.map((proyecto, i) => {
                 const ok = borrador.recintos.find((r) => r.trabajoId === proyecto.trabajoId)

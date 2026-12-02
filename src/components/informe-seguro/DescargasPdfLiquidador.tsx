@@ -6,6 +6,8 @@ import type { Contingencia } from "@/lib/contingencias/gastos";
 import type { FuenteProyecto } from "@/lib/informe-seguro/fuente";
 import type { BorradorInforme } from "@/lib/informe-seguro/snapshot";
 import type { MarcaLiquidador } from "@/lib/informe-seguro/marcasLiquidador";
+import { BotonAnexo } from "@/components/informe-seguro/BotonAnexo";
+import { descargar, tamano } from "@/lib/informe-seguro/descargaArchivo";
 
 type Props = {
   fuente: FuenteProyecto[];
@@ -16,22 +18,6 @@ type Props = {
   /** Marcas confirmadas "No incluido en su inspección" (null = sin marcas). */
   marcas?: MarcaLiquidador[] | null;
 };
-
-function tamano(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  return `${(bytes / (1024 * 1024)).toLocaleString("es-CL", { maximumFractionDigits: 1 })} MB`;
-}
-
-function descargar(blob: Blob, nombre: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = nombre;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 /**
  * Pestaña "Recintos" del liquidador: "Descargar PDF" (recintos) y "Descargar informe
@@ -109,6 +95,7 @@ export function DescargasPdfLiquidador({ fuente, borrador, urls, gastos, marcas 
           {generando === "completo" ? "Armando informe…" : "Descargar informe completo"}
         </button>
       </div>
+      {marcas ? <BotonAnexo fuente={fuente} borrador={borrador} urls={urls} marcas={marcas} /> : null}
       <p className="text-[13px] text-[#5B6169]">
         Portada y un recinto por página, solo los validados, con las fotos elegidas (achicadas para poder mandarlo por
         correo). El informe completo agrega los gastos{gastos ? "" : " cuando se muestran al liquidador"}.
