@@ -27,6 +27,24 @@ import { GastosLiquidador } from "@/components/informe-seguro/GastosLiquidador";
 import { DescargasPdfLiquidador } from "@/components/informe-seguro/DescargasPdfLiquidador";
 import { TIPO_PROBLEMA_LABEL } from "@/lib/filtracion/problemas";
 import {
+  AvisoMarcas,
+  ControlMarcaRecinto,
+  EtiquetaMarcaRecinto,
+  IndicadorMarcas,
+  MarcaZona,
+} from "@/components/informe-seguro/MarcasLiquidador";
+import {
+  aplicarCambioMarca,
+  etiquetaRecinto,
+  marcaDeRecinto,
+  marcasConfirmadas,
+  puntosFaltantes,
+  recintoConFaltante,
+  type CambioMarca,
+  type MarcaLiquidador,
+  type PuntoFaltante,
+} from "@/lib/informe-seguro/marcasLiquidador";
+import {
   armarVistaLiquidador,
   AVISO_CAMBIOS_SIN_GUARDAR,
   conteoArchivosRecinto,
@@ -73,6 +91,13 @@ type PantallaInformeSeguroProps = {
   onCambiarMostrarGastos?: (mostrar: boolean) => Promise<{ ok: boolean; error?: string }>;
   /** Propuesta: "Descargar PDF" e "informe completo" en la pestaña Recintos del liquidador. */
   descargaPdf?: boolean;
+  /**
+   * Marcas "No incluido en su inspección" (lo que Bodetek levantó y el liquidador no).
+   * Sin esto (undefined), no se muestra nada de marcas.
+   */
+  marcas?: MarcaLiquidador[] | null;
+  /** Guarda cada cambio de marca en la base. Sin esto, los cambios quedan solo en pantalla. */
+  onCambiarMarca?: (c: CambioMarca) => Promise<{ ok: boolean; error?: string }>;
 };
 
 type FiltroOrigen = "todas" | MomentoMedia;
@@ -157,6 +182,8 @@ export function PantallaInformeSeguro({
   mostrarGastosInicial = false,
   onCambiarMostrarGastos,
   descargaPdf = false,
+  marcas: marcasIniciales = null,
+  onCambiarMarca,
 }: PantallaInformeSeguroProps) {
   const narrow = useNarrow();
   const editando = modo === "edicion";
@@ -204,6 +231,31 @@ export function PantallaInformeSeguro({
       setError("No se pudo cambiar lo que ve el liquidador.");
     } finally {
       setCambiandoGastos(false);
+    }
+  }
+  const conMarcas = marcasIniciales != null;
+  const [marcas, setMarcas] = useState<MarcaLiquidador[]>(marcasIniciales ?? []);
+  const [cambiandoMarca, setCambiandoMarca] = useState(false);
+  /** Liquidador: "Ver solo lo que falta". Edición: "Ver solo las por revisar". */
+  const [soloFaltante, setSoloFaltante] = useState(false);
+
+  async function cambiarMarca(c: CambioMarca) {
+    const antes = marcas;
+    setMarcas((m) => aplicarCambioMarca(m, c));
+    if (!onCambiarMarca) return;
+    setCambiandoMarca(true);
+    setError(null);
+    try {
+      const r = await onCambiarMarca(c);
+      if (!r.ok) {
+        setMarcas(antes);
+        setError(r.error ?? "No se pudo guardar la marca.");
+      }
+    } catch {
+      setMarcas(antes);
+      setError("No se pudo guardar la marca.");
+    } finally {
+      setCambiandoMarca(false);
     }
   }
   const [pestanaLiquidador, setPestanaLiquidador] = useState<"recintos" | "gastos">("recintos");
@@ -256,12 +308,40 @@ export function PantallaInformeSeguro({
     () => (editando ? null : armarVistaLiquidador(fuente, borrador)),
     [editando, fuente, borrador],
   );
-  const proyectos = vista?.fuente ?? fuente;
+  const proyectosTodos = vista?.fuente ?? fuente;
   const borradorVista = vista?.borrador ?? borrador;
   const resumen = useMemo(
-    () => resumenPantalla(proyectos, borradorVista),
-    [proyectos, borradorVista],
+    () => resumenPantalla(proyectosTodos, borradorVista),
+    [proyectosTodos, borradorVista],
   );
+  // Marcas: el liquidador ve solo las confirmadas; la edición, todas (con las por revisar).
+  const marcasVista = editando ? marcas : marcasConfirmadas(marcas);
+  const puntos = useMemo(
+    () => (conMarcas ? puntosFaltantes(proyectosTodos, borradorVista, marcasVista) : []),
+    [conMarcas, proyectosTodos, borradorVista, marcasVista],
+  );
+  const puntosVisibles = puntos.filter((p) => p.visible).length;
+  const porRevisar = conMarcas ? marcas.filter((m) => m.porRevisar).length : 0;
+  const filtrando = conMarcas && soloFaltante && (editando || puntosVisibles > 0);
+  const proyectos = filtrando
+    ? proyectosTodos.filter((p) =>
+        editando
+          ? marcas.some((m) => m.trabajoId === p.trabajoId && m.porRevisar)
+          : recintoConFaltante(p.trabajoId, puntos, marcasVista, true),
+      )
+    : proyectosTodos;
+  function marcasDe(trabajoId: string) {
+    const zonas = new Map<string, PuntoFaltante>();
+    for (const p of puntos) if (p.trabajoId === trabajoId) zonas.set(p.zona, p);
+    const contadas = [...zonas.values()].filter((p) => editando || p.visible).length;
+    return {
+      recinto: marcaDeRecinto(marcasVista, trabajoId),
+      zonas,
+      contadas,
+      porRevisar: editando ? marcas.filter((m) => m.trabajoId === trabajoId && m.porRevisar).length : 0,
+      etiqueta: etiquetaRecinto(marcasVista, trabajoId, contadas),
+    };
+  }
   const encontrado = proyectos.findIndex((p) => p.codigo === recintoCodigo);
   // "Ver como liquidador" con un recinto abierto que el liquidador no ve (no validado):
   // se muestra el primero del informe, con un aviso, en vez de "Ese recinto no está en el informe".
@@ -666,6 +746,15 @@ export function PantallaInformeSeguro({
             />
           </div>
           )}
+          {conMarcas && !enGastos ? (
+            <AvisoMarcas
+              editando={editando}
+              visibles={puntosVisibles}
+              porRevisar={porRevisar}
+              filtroActivo={filtrando}
+              onFiltro={() => setSoloFaltante((v) => !v)}
+            />
+          ) : null}
         </div>
 
         {controles && !editando ? (
@@ -696,6 +785,7 @@ export function PantallaInformeSeguro({
               borrador={borrador}
               urls={urls}
               gastos={mostrarGastos ? gastos : null}
+              marcas={conMarcas ? marcasConfirmadas(marcas) : null}
             />
           </div>
         ) : null}
@@ -715,6 +805,7 @@ export function PantallaInformeSeguro({
                   ?.descripcionValidada;
                 const conteo = conteoArchivosRecinto(proyecto, borrador);
                 const seleccionado = i === indice && !narrow;
+                const m = conMarcas ? marcasDe(proyecto.trabajoId) : null;
                 return (
                   <button
                     key={proyecto.trabajoId}
@@ -733,6 +824,13 @@ export function PantallaInformeSeguro({
                       </span>
                     </span>
                     <span className="flex shrink-0 items-center gap-2">
+                      {m ? (
+                        <IndicadorMarcas
+                          zonas={m.contadas}
+                          recinto={Boolean(m.recinto)}
+                          porRevisar={m.porRevisar}
+                        />
+                      ) : null}
                       {editando ? (
                         <>
                           <span className="text-xs font-semibold whitespace-nowrap text-[#5B6169]">
@@ -828,6 +926,10 @@ export function PantallaInformeSeguro({
                 }}
                 anterior={anterior}
                 siguiente={siguiente}
+                marcas={conMarcas ? marcasDe(actual.trabajoId) : null}
+                soloFaltante={filtrando && !editando}
+                ocupadoMarca={cambiandoMarca}
+                onCambiarMarca={controles && editando ? (c) => void cambiarMarca(c) : undefined}
                 onElegir={(codigo) => {
                   olvidarErrorDeRecinto();
                   onElegirRecinto(codigo);
@@ -971,6 +1073,16 @@ function Detalle(props: {
   anterior: FuenteProyecto | null;
   siguiente: FuenteProyecto | null;
   onElegir: (codigo: string) => void;
+  /** Marcas "No incluido en su inspección" de este recinto (null = sin marcas). */
+  marcas: {
+    recinto: MarcaLiquidador | null;
+    zonas: Map<string, PuntoFaltante>;
+    etiqueta: string | null;
+  } | null;
+  /** "Ver solo lo que falta": en "Qué pasó" solo las zonas marcadas. */
+  soloFaltante: boolean;
+  ocupadoMarca: boolean;
+  onCambiarMarca?: (c: CambioMarca) => void;
 }) {
   const { proyecto, borrador, editando } = props;
   const validada =
@@ -989,6 +1101,15 @@ function Detalle(props: {
           {proyecto.recintoCodigo}{" "}
           <span className="font-semibold text-[#3A3F46]">· {proyecto.arrendatario}</span>
         </h2>
+        {props.marcas ? <EtiquetaMarcaRecinto texto={props.marcas.etiqueta} /> : null}
+        {props.marcas && editando && props.onCambiarMarca ? (
+          <ControlMarcaRecinto
+            trabajoId={proyecto.trabajoId}
+            marca={props.marcas.recinto}
+            ocupado={props.ocupadoMarca}
+            onCambio={props.onCambiarMarca}
+          />
+        ) : null}
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <span className="text-[13px] text-[#5B6169]">Zonas dañadas:</span>
           {proyecto.subproyectos.map((sub) => (
@@ -1013,6 +1134,8 @@ function Detalle(props: {
             borrador.subproyectos.find((s) => s.trabajoId === proyecto.trabajoId && s.tipo === sub.tipo)
               ?.descripcionSeguro ?? "";
           if (!editando && !textoEnInforme(guardado)) return null;
+          const punto = props.marcas?.zonas.get(sub.tipo) ?? null;
+          if (props.soloFaltante && !punto?.visible) return null;
           const texto = props.textoDe(proyecto.trabajoId, sub.tipo, guardado, sub.notaAnotada);
           const enInforme = textoEnInforme(guardado);
           const id = `desc-${proyecto.trabajoId}-${sub.tipo}`;
@@ -1055,6 +1178,16 @@ function Detalle(props: {
                   </span>
                 ) : null}
               </div>
+              {props.marcas ? (
+                <MarcaZona
+                  trabajoId={proyecto.trabajoId}
+                  zona={sub.tipo}
+                  punto={punto}
+                  editando={editando}
+                  ocupado={props.ocupadoMarca}
+                  onCambio={props.onCambiarMarca}
+                />
+              ) : null}
               {editando ? (
                 <textarea
                   id={id}

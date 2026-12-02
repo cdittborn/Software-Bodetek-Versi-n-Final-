@@ -9,7 +9,13 @@ import {
   type VersionLista,
 } from "@/lib/informe-seguro/resultado";
 import { MENSAJE_GUARDADO_OTRA_PESTANA } from "@/lib/informe-seguro/parcial";
-import { columnaAusente, leerMediaInforme, leerMostrarGastos, mapearMediaInforme } from "@/lib/informe-seguro/lecturaMedia";
+import {
+  columnaAusente,
+  leerMarcasInforme,
+  leerMediaInforme,
+  leerMostrarGastos,
+  mapearMediaInforme,
+} from "@/lib/informe-seguro/lecturaMedia";
 import {
   type BorradorInforme,
   type EncabezadoInforme,
@@ -103,7 +109,7 @@ export async function leerInforme(
         .from("informe_seguro_recintos")
         .select("trabajo_id, incluido, descripcion_seguro, descripcion_validada, validada_at, validada_por")
         .eq("informe_id", fila.id);
-  const [recintos, subproyectos, media, versionesRaw, mostrarGastos] = await Promise.all([
+  const [recintos, subproyectos, media, versionesRaw, mostrarGastos, marcas] = await Promise.all([
     recintosQuery,
     supabase
       .from("informe_seguro_subproyectos")
@@ -116,6 +122,7 @@ export async function leerInforme(
       .eq("informe_id", fila.id)
       .order("numero", { ascending: false }),
     leerMostrarGastos(supabase, fila.id),
+    leerMarcasInforme(supabase, fila.id),
   ]);
 
   for (const res of [recintos, subproyectos, media, versionesRaw]) {
@@ -181,6 +188,7 @@ export async function leerInforme(
         media: mapearMediaInforme(media.data ?? []),
       },
       mostrarGastos,
+      marcas,
       versiones: ((versionesRaw.data ?? []) as {
         numero: number;
         publicado_at: string;

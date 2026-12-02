@@ -2,7 +2,7 @@
 
 import { Suspense } from "react";
 import { InformeSeguroRuta } from "@/components/informe-seguro/InformeSeguroRuta";
-import { borradorDemo, fuenteDemo, previewsDemo } from "@/lib/informe-seguro/demo-datos";
+import { borradorDemo, fuenteDemo, marcasDemo, previewsDemo } from "@/lib/informe-seguro/demo-datos";
 import type { ResultadoPersistir } from "@/lib/informe-seguro/resultado";
 
 const sinEscritura: ResultadoPersistir = {
@@ -27,6 +27,8 @@ export function DemoEditor() {
         onActivar={async () => sinEscritura}
         onDesactivar={async () => ({ ...sinEscritura, tokenActivo: false })}
         onRegenerar={async () => sinEscritura}
+        marcas={marcasDemo}
+        descargaPdf
       />
     </Suspense>
   );

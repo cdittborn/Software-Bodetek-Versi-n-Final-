@@ -188,3 +188,26 @@ export const previewsDemo: Record<string, string> = {
   "demo/video-thumb": marco("Video · recorrido", "#18181b"),
   "demo/despues": marco("Cubierta reparada", "#14532d"),
 };
+
+/**
+ * Marcas de ejemplo "No incluido en su inspección" (demo inventada): en el primer recinto
+ * validado, una zona confirmada y otra por revisar; en el segundo, "solo fotos" y una zona.
+ */
+export const marcasDemo: import("@/lib/informe-seguro/marcasLiquidador").MarcaLiquidador[] = (() => {
+  const validados = fuenteDemo.filter((p) =>
+    borradorDemo.recintos.some((r) => r.trabajoId === p.trabajoId && r.descripcionValidada),
+  );
+  const marcas: import("@/lib/informe-seguro/marcasLiquidador").MarcaLiquidador[] = [];
+  const [a, b] = validados;
+  if (a) {
+    const [z1, z2] = a.subproyectos;
+    if (z1) marcas.push({ trabajoId: a.trabajoId, zona: z1.tipo, motivo: "zona_no_anotada", porRevisar: false });
+    if (z2) marcas.push({ trabajoId: a.trabajoId, zona: z2.tipo, motivo: "zona_no_anotada", porRevisar: true });
+  }
+  // Si hay un solo recinto validado, el ejemplo de "solo fotos" va en ese mismo.
+  const conFotos = b ?? a;
+  if (conFotos) marcas.push({ trabajoId: conFotos.trabajoId, zona: null, motivo: "solo_fotos", porRevisar: false });
+  const z = b?.subproyectos[0];
+  if (b && z) marcas.push({ trabajoId: b.trabajoId, zona: z.tipo, motivo: "zona_no_anotada", porRevisar: false });
+  return marcas;
+})();

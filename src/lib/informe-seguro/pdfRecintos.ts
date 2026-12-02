@@ -12,6 +12,14 @@ import { TIPO_PROBLEMA_LABEL } from "@/lib/filtracion/problemas";
 import type { FuenteMedia, FuenteProyecto, MomentoMedia } from "@/lib/informe-seguro/fuente";
 import type { BorradorInforme } from "@/lib/informe-seguro/snapshot";
 import { armarVistaLiquidador, seccionDe } from "@/lib/informe-seguro/vista";
+import {
+  etiquetaRecinto,
+  etiquetaZona,
+  marcasConfirmadas,
+  puntosFaltantes,
+  textoAviso,
+  type MarcaLiquidador,
+} from "@/lib/informe-seguro/marcasLiquidador";
 
 export const NOTA_VIDEO = "Video: ver en el link del informe";
 
@@ -27,7 +35,10 @@ export type RecintoPdf = {
   titulo: string;
   codigo: string;
   zonas: string[];
-  textos: { zona: string; texto: string }[];
+  /** `faltante`: etiqueta ámbar de la zona ("Techumbre no incluida en su inspección"), si está marcada. */
+  textos: { zona: string; texto: string; faltante?: string | null }[];
+  /** Etiqueta ámbar "No incluido en su inspección · …" (null si no tiene marcas). */
+  faltante?: string | null;
   antes: ArchivoPdf[];
   despues: ArchivoPdf[];
 };
@@ -38,6 +49,8 @@ export type DatosPdfRecintos = {
   fechaEmision: string | null;
   datosExtra: [string, string][];
   recintos: RecintoPdf[];
+  /** Aviso de la portada con los puntos no incluidos en su inspección (null si no hay). */
+  avisoFaltantes?: { texto: string; recintos: string[] } | null;
 };
 
 function fecha(iso: string | null): string {
@@ -58,8 +71,15 @@ export function datosPdfRecintos(
   fuente: FuenteProyecto[],
   borrador: BorradorInforme,
   urls: Record<string, string>,
+  marcas: MarcaLiquidador[] | null = null,
 ): DatosPdfRecintos {
   const vista = armarVistaLiquidador(fuente, borrador);
+  // Igual que la pantalla del liquidador: solo marcas confirmadas y zonas que él ve.
+  const confirmadas = marcasConfirmadas(marcas ?? []);
+  const puntos = puntosFaltantes(vista.fuente, vista.borrador, confirmadas).filter((p) => p.visible);
+  const marcadas = new Set(puntos.map((p) => `${p.trabajoId}:${p.zona}`));
+  const faltanteDe = (trabajoId: string) =>
+    etiquetaRecinto(confirmadas, trabajoId, puntos.filter((p) => p.trabajoId === trabajoId).length);
   const textos = new Map(vista.borrador.subproyectos.map((s) => [`${s.trabajoId}:${s.tipo}`, s.descripcionSeguro]));
   const enc = borrador.encabezado;
   const extra: [string, string][] = [
@@ -73,6 +93,18 @@ export function datosPdfRecintos(
     fechaEvento: enc.fechaEvento,
     fechaEmision: enc.fechaEmision,
     datosExtra: extra.filter(([, v]) => v.trim()),
+    avisoFaltantes:
+      puntos.length > 0
+        ? {
+            texto: textoAviso(puntos.length),
+            recintos: vista.fuente
+              .filter((p) => faltanteDe(p.trabajoId))
+              .map((p) => {
+                const n = puntos.filter((x) => x.trabajoId === p.trabajoId).length;
+                return `${p.recintoCodigo} · ${p.arrendatario}${n > 0 ? ` (${n})` : ""}`;
+              }),
+          }
+        : null,
     recintos: vista.fuente.map((p) => {
       const seccion = (s: MomentoMedia) =>
         p.media.filter((m) => seccionDe(vista.borrador, m) === s).map((m) => archivo(m, urls));
@@ -81,8 +113,13 @@ export function datosPdfRecintos(
         codigo: p.codigo,
         zonas: p.subproyectos.map((s) => TIPO_PROBLEMA_LABEL[s.tipo]),
         textos: p.subproyectos
-          .map((s) => ({ zona: TIPO_PROBLEMA_LABEL[s.tipo], texto: (textos.get(`${p.trabajoId}:${s.tipo}`) ?? "").trim() }))
+          .map((s) => ({
+            zona: TIPO_PROBLEMA_LABEL[s.tipo],
+            texto: (textos.get(`${p.trabajoId}:${s.tipo}`) ?? "").trim(),
+            faltante: marcadas.has(`${p.trabajoId}:${s.tipo}`) ? etiquetaZona(s.tipo) : null,
+          }))
           .filter((t) => t.texto),
+        faltante: faltanteDe(p.trabajoId),
         antes: seccion("antes"),
         despues: seccion("despues"),
       };
@@ -139,6 +176,26 @@ const NEGRO: [number, number, number] = [24, 24, 27];
 const GRIS: [number, number, number] = [113, 113, 122];
 const ANTES_COLOR: [number, number, number] = [138, 75, 0];
 const DESPUES_COLOR: [number, number, number] = [11, 94, 62];
+const AMBAR_FONDO: [number, number, number] = [253, 241, 216];
+const AMBAR_BORDE: [number, number, number] = [232, 176, 75];
+const AMBAR_TEXTO: [number, number, number] = [122, 67, 0];
+
+/** Recuadro ámbar con texto (marcas "No incluido en su inspección"). Devuelve la nueva y. */
+function cajaAmbar(doc: jsPDF, lineas: string[], y: number, negrita = true): number {
+  const w = doc.internal.pageSize.getWidth();
+  doc.setFont("helvetica", negrita ? "bold" : "normal");
+  doc.setFontSize(10);
+  const partes = lineas.flatMap((l) => doc.splitTextToSize(l, w - MARGEN * 2 - 8) as string[]);
+  const alto = partes.length * 4.8 + 5;
+  doc.setFillColor(...AMBAR_FONDO);
+  doc.setDrawColor(...AMBAR_BORDE);
+  doc.setLineWidth(0.6);
+  doc.roundedRect(MARGEN, y, w - MARGEN * 2, alto, 1.5, 1.5, "FD");
+  doc.setTextColor(...AMBAR_TEXTO);
+  doc.text(partes, MARGEN + 4, y + 6);
+  doc.setLineWidth(0.2);
+  return y + alto + 4;
+}
 
 export type Progreso = { hechas: number; total: number };
 
@@ -172,6 +229,15 @@ function portada(doc: jsPDF, d: DatosPdfRecintos) {
     doc.setTextColor(...NEGRO);
     doc.text(doc.splitTextToSize(v, w - MARGEN * 2), MARGEN, y + 6);
     y += 16;
+  }
+  if (d.avisoFaltantes) {
+    y = cajaAmbar(doc, [d.avisoFaltantes.texto], y + 2);
+    y = cajaAmbar(
+      doc,
+      ["Recintos con puntos no incluidos en su inspección:", d.avisoFaltantes.recintos.join(" · ")],
+      y,
+      false,
+    );
   }
 }
 
@@ -307,6 +373,7 @@ export async function crearPdfRecintos(
   for (const r of d.recintos) {
     doc.addPage();
     let y = tituloRecinto(doc, r, false);
+    if (r.faltante) y = cajaAmbar(doc, [r.faltante], y - 1);
     doc.setFontSize(10);
     doc.setFont("helvetica", "bold");
     doc.setTextColor(...NEGRO);
@@ -321,7 +388,20 @@ export async function crearPdfRecintos(
     for (const t of r.textos) {
       doc.setFont("helvetica", "bold");
       doc.setFontSize(10);
+      doc.setTextColor(...NEGRO);
       doc.text(t.zona, MARGEN, y);
+      if (t.faltante) {
+        const x = MARGEN + doc.getTextWidth(t.zona) + 3;
+        doc.setFontSize(8.5);
+        const etiqueta = t.faltante;
+        const ancho = doc.getTextWidth(etiqueta) + 4;
+        doc.setFillColor(...AMBAR_FONDO);
+        doc.setDrawColor(...AMBAR_BORDE);
+        doc.roundedRect(x, y - 3.8, ancho, 5, 1, 1, "FD");
+        doc.setTextColor(...AMBAR_TEXTO);
+        doc.text(etiqueta, x + 2, y);
+        doc.setTextColor(...NEGRO);
+      }
       y += 5;
       doc.setFont("helvetica", "normal");
       const lineas = doc.splitTextToSize(t.texto, w - MARGEN * 2) as string[];

@@ -5,6 +5,7 @@ import { FileDown, Files } from "lucide-react";
 import type { Contingencia } from "@/lib/contingencias/gastos";
 import type { FuenteProyecto } from "@/lib/informe-seguro/fuente";
 import type { BorradorInforme } from "@/lib/informe-seguro/snapshot";
+import type { MarcaLiquidador } from "@/lib/informe-seguro/marcasLiquidador";
 
 type Props = {
   fuente: FuenteProyecto[];
@@ -12,6 +13,8 @@ type Props = {
   urls: Record<string, string>;
   /** Gastos: van en el informe completo solo si se muestran al liquidador. */
   gastos: Contingencia | null;
+  /** Marcas confirmadas "No incluido en su inspección" (null = sin marcas). */
+  marcas?: MarcaLiquidador[] | null;
 };
 
 function tamano(bytes: number): string {
@@ -34,7 +37,7 @@ function descargar(blob: Blob, nombre: string) {
  * Pestaña "Recintos" del liquidador: "Descargar PDF" (recintos) y "Descargar informe
  * completo" (recintos + gastos, si se muestran). Se arma en el navegador; nada se guarda.
  */
-export function DescargasPdfLiquidador({ fuente, borrador, urls, gastos }: Props) {
+export function DescargasPdfLiquidador({ fuente, borrador, urls, gastos, marcas = null }: Props) {
   const [generando, setGenerando] = useState<"recintos" | "completo" | null>(null);
   const [progreso, setProgreso] = useState<string | null>(null);
   const [listo, setListo] = useState<string | null>(null);
@@ -49,7 +52,7 @@ export function DescargasPdfLiquidador({ fuente, borrador, urls, gastos }: Props
       const { crearPdfRecintos, datosPdfRecintos, nombreArchivoPdfRecintos } = await import(
         "@/lib/informe-seguro/pdfRecintos"
       );
-      const datos = datosPdfRecintos(fuente, borrador, urls);
+      const datos = datosPdfRecintos(fuente, borrador, urls, marcas);
       if (datos.recintos.length === 0) {
         setError("No hay recintos validados en el informe: el PDF quedaría vacío.");
         return;

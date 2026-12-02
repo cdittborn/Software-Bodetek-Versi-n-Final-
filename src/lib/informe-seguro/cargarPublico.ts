@@ -14,7 +14,8 @@ import {
 } from "@/lib/informe-seguro/snapshot";
 import { armarVistaLiquidador } from "@/lib/informe-seguro/vista";
 import type { FuenteProyecto } from "@/lib/informe-seguro/fuente";
-import { leerMediaInforme, leerMostrarGastos, mapearMediaInforme } from "@/lib/informe-seguro/lecturaMedia";
+import { leerMarcasInforme, leerMediaInforme, leerMostrarGastos, mapearMediaInforme } from "@/lib/informe-seguro/lecturaMedia";
+import type { MarcaLiquidador } from "@/lib/informe-seguro/marcasLiquidador";
 import { cargarGastosEvento } from "@/lib/contingencias/cargar";
 import { contingenciaDeEvento } from "@/lib/contingencias/filas";
 import { gastosParaLiquidador } from "@/lib/contingencias/liquidador";
@@ -37,6 +38,8 @@ export type VistaPublicaInforme = {
   urls: Record<string, string>;
   /** Gastos del evento, solo si "Mostrar gastos al liquidador" está encendido. Ya limpios. */
   gastos: Contingencia | null;
+  /** Marcas confirmadas "No incluido en su inspección" (null si no hay tabla todavía). */
+  marcas: MarcaLiquidador[] | null;
 };
 
 /**
@@ -244,5 +247,8 @@ export async function cargarVistaPublica(token: string): Promise<VistaPublicaInf
     console.error("informe-seguro gastos", error instanceof Error ? error.name : "error");
   }
 
-  return { fuente: vista.fuente, borrador: vista.borrador, urls, gastos };
+  // Solo las confirmadas: las "por revisar" no salen de Bodetek.
+  const marcas = await leerMarcasInforme(admin, fila.id, { soloConfirmadas: true });
+
+  return { fuente: vista.fuente, borrador: vista.borrador, urls, gastos, marcas };
 }
