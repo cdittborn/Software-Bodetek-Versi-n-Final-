@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { readFileSync } from "node:fs";
 import { borradorDemo, fuenteDemo } from "@/lib/informe-seguro/demo-datos";
 import type { BorradorInforme } from "@/lib/informe-seguro/snapshot";
 import {
@@ -96,5 +97,24 @@ describe("marcas 'No incluido en su inspección'", () => {
       ["c", "electrico", false],
     ]);
     assert.equal(sinRecinto.length, 1);
+  });
+});
+
+describe("la app y el SQL de las marcas calzan", () => {
+  const sinCR = (t: string) => t.split("\r").join("");
+  const migracion = sinCR(readFileSync("supabase/migrations/20261202120000_informe_marcas_liquidador.sql", "utf8"));
+
+  it("el archivo para el editor de Supabase trae la migración idéntica, entre BEGIN y COMMIT", () => {
+    const editor = sinCR(readFileSync("scripts/aplicar-marcas-liquidador-editor-supabase.sql", "utf8"));
+    assert.ok(editor.includes(migracion.trim()), "regenera scripts/aplicar-marcas-liquidador-editor-supabase.sql");
+    assert.match(editor, /^BEGIN;$/m);
+    assert.match(editor, /^COMMIT;$/m);
+  });
+
+  it("las columnas que lee y escribe la app existen en la migración", () => {
+    for (const col of ["informe_id", "trabajo_id", "tipo_problema", "motivo", "por_revisar"]) {
+      assert.match(migracion, new RegExp(`\\b${col}\\b`), col);
+    }
+    for (const m of ["no_levantado", "solo_fotos", "zona_no_anotada"]) assert.ok(migracion.includes(`'${m}'`), m);
   });
 });

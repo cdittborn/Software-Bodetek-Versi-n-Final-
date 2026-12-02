@@ -3,7 +3,7 @@
 -- =============================================================================
 -- Crea la tabla nueva de marcas. No cambia ninguna tabla ni función existente.
 -- Todo va entre BEGIN y COMMIT: si algo falla, no se cambia nada.
--- Para deshacerlo: 5-deshacer-tabla-marcas.sql
+-- Para deshacerlo: 3-deshacer-marcas.sql
 -- (Es supabase/migrations/20261202120000_informe_marcas_liquidador.sql entre BEGIN y COMMIT.)
 -- =============================================================================
 
