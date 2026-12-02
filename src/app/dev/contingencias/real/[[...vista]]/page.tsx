@@ -95,7 +95,8 @@ async function Contenido({ eventoId, pestana }: { eventoId: string | null; pesta
       eventoId,
     });
     if (!datos) return <Aviso>Ese evento no existe en Lluvias y temporales, o tu usuario no puede verlo.</Aviso>;
-    const nuevo = NOMBRE_NUEVO[eventoId];
+    // Con el SQL ya aplicado el evento ya tiene su nombre nuevo: el aviso solo sale si todavía no.
+    const nuevo = NOMBRE_NUEVO[eventoId] !== datos.eventoNombre ? NOMBRE_NUEVO[eventoId] : undefined;
     return (
       <div className="flex flex-col gap-3">
         {nuevo ? (

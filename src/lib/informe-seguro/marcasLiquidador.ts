@@ -135,8 +135,16 @@ export function etiquetaRecinto(marcas: MarcaLiquidador[], trabajoId: string, zo
   return null;
 }
 
+/** "Techumbre no incluida en su inspección", "Cielo no incluido en su inspección"… */
+const NO_INCLUIDA: Record<TipoProblema, string> = {
+  techumbre: "Techumbre no incluida",
+  cielo: "Cielo no incluido",
+  electrico: "Eléctrico no incluido",
+  suciedad_piso: "Suciedad en piso no incluida",
+};
+
 export function etiquetaZona(zona: TipoProblema): string {
-  return `${TIPO_PROBLEMA_LABEL[zona]}: ${ETIQUETA_MARCA.toLowerCase()}`;
+  return `${NO_INCLUIDA[zona] ?? `${TIPO_PROBLEMA_LABEL[zona]} no incluido`} en su inspección`;
 }
 
 // ---------------------------------------------------------------------------

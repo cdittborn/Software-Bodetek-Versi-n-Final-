@@ -13,8 +13,8 @@ import type { FuenteMedia, FuenteProyecto, MomentoMedia } from "@/lib/informe-se
 import type { BorradorInforme } from "@/lib/informe-seguro/snapshot";
 import { armarVistaLiquidador, seccionDe } from "@/lib/informe-seguro/vista";
 import {
-  ETIQUETA_MARCA,
   etiquetaRecinto,
+  etiquetaZona,
   marcasConfirmadas,
   puntosFaltantes,
   textoAviso,
@@ -35,7 +35,8 @@ export type RecintoPdf = {
   titulo: string;
   codigo: string;
   zonas: string[];
-  textos: { zona: string; texto: string; faltante?: boolean }[];
+  /** `faltante`: etiqueta ámbar de la zona ("Techumbre no incluida en su inspección"), si está marcada. */
+  textos: { zona: string; texto: string; faltante?: string | null }[];
   /** Etiqueta ámbar "No incluido en su inspección · …" (null si no tiene marcas). */
   faltante?: string | null;
   antes: ArchivoPdf[];
@@ -115,7 +116,7 @@ export function datosPdfRecintos(
           .map((s) => ({
             zona: TIPO_PROBLEMA_LABEL[s.tipo],
             texto: (textos.get(`${p.trabajoId}:${s.tipo}`) ?? "").trim(),
-            faltante: marcadas.has(`${p.trabajoId}:${s.tipo}`),
+            faltante: marcadas.has(`${p.trabajoId}:${s.tipo}`) ? etiquetaZona(s.tipo) : null,
           }))
           .filter((t) => t.texto),
         faltante: faltanteDe(p.trabajoId),
@@ -392,7 +393,7 @@ export async function crearPdfRecintos(
       if (t.faltante) {
         const x = MARGEN + doc.getTextWidth(t.zona) + 3;
         doc.setFontSize(8.5);
-        const etiqueta = ETIQUETA_MARCA;
+        const etiqueta = t.faltante;
         const ancho = doc.getTextWidth(etiqueta) + 4;
         doc.setFillColor(...AMBAR_FONDO);
         doc.setDrawColor(...AMBAR_BORDE);

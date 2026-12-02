@@ -6,6 +6,7 @@ import {
   AMBAR,
   ETIQUETA_MARCA,
   MOTIVO_RECINTO_LABEL,
+  etiquetaZona,
   TEXTO_OCULTA,
   textoAviso,
   type CambioMarca,
@@ -168,7 +169,7 @@ export function MarcaZona(props: {
     return punto?.visible ? (
       <span className={CHIP} style={{ background: AMBAR.fondo, borderColor: AMBAR.borde, color: AMBAR.texto }}>
         <AlertTriangle className="size-3.5" aria-hidden />
-        {ETIQUETA_MARCA}
+        {etiquetaZona(props.zona)}
       </span>
     ) : null;
   }
@@ -182,7 +183,7 @@ export function MarcaZona(props: {
             style={{ background: AMBAR.fondo, borderColor: AMBAR.borde, color: AMBAR.texto }}
           >
             <AlertTriangle className="size-3.5" aria-hidden />
-            {punto.porRevisar ? `Por revisar · ${ETIQUETA_MARCA}` : ETIQUETA_MARCA}
+            {punto.porRevisar ? `Por revisar · ${etiquetaZona(props.zona)}` : etiquetaZona(props.zona)}
           </span>
         ) : null}
         {onCambio ? (

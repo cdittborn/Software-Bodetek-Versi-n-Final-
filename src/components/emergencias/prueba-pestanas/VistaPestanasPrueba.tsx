@@ -337,9 +337,11 @@ async function PestanaInforme({
       {resueltas ? (
         <p className="rounded-xl border-2 border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <strong>Marcas &ldquo;No incluido en su inspección&rdquo; (prueba):</strong>{" "}vienen del cruce del anexo del
-          liquidador con nuestro levantamiento ({resueltas.marcas.filter((m) => m.zona).length} zonas,{" "}
-          {resueltas.marcas.filter((m) => m.porRevisar).length} de techumbre por revisar). Puedes ponerlas, quitarlas y
-          confirmarlas, y bajar el PDF, pero <strong>nada se guarda</strong>: al recargar vuelven a la lista inicial.
+          liquidador con nuestro levantamiento: {resueltas.marcas.filter((m) => m.zona).length} zonas marcadas, más{" "}
+          {resueltas.marcas.filter((m) => !m.zona).length} recintos no levantados o vistos solo con fotos. Usa
+          &ldquo;Ver como liquidador&rdquo; para verlo como él. Puedes ponerlas y quitarlas, y bajar el PDF, pero{" "}
+          <strong>nada se guarda</strong>: al recargar vuelven a la lista inicial.
+          {locales.supuestos.length > 0 ? ` Supuestos por confirmar con Cristóbal: ${locales.supuestos.join("; ")}.` : null}
           {resueltas.sinRecinto.length > 0
             ? ` No calzaron con ningún recinto: ${resueltas.sinRecinto.map((m) => `${m.codigo} ${m.arrendatario ?? ""}`.trim()).join(", ")}.`
             : null}
