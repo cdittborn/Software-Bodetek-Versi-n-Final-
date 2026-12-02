@@ -56,7 +56,8 @@ export function AvisoMarcas(props: {
           )}
         </span>
       </p>
-      {editando && porRevisar === 0 && !filtroActivo ? null : (
+      {/* En la edición filtra la lista de recintos (Pendientes de inspección…), no este botón. */}
+      {editando ? null : (
         <button
           type="button"
           onClick={props.onFiltro}
