@@ -57,3 +57,36 @@ export async function leerMostrarGastos(supabase: SupabaseClient, informeId: str
   if (error) return false;
   return (data as { mostrar_gastos?: boolean } | null)?.mostrar_gastos === true;
 }
+
+type FilaMarca = { trabajo_id: string; tipo_problema: string | null; motivo: string; por_revisar: boolean };
+
+const ZONAS = ["techumbre", "cielo", "electrico", "suciedad_piso"] as const;
+const MOTIVOS = ["no_levantado", "solo_fotos", "zona_no_anotada"] as const;
+
+/**
+ * Marcas "No incluido en su inspección" del informe. `soloConfirmadas` para el link del
+ * liquidador. null si la tabla todavía no existe (SQL sin aplicar): sin marcas, sin romper nada.
+ */
+export async function leerMarcasInforme(
+  supabase: SupabaseClient,
+  informeId: string,
+  opciones: { soloConfirmadas?: boolean } = {},
+): Promise<import("@/lib/informe-seguro/marcasLiquidador").MarcaLiquidador[] | null> {
+  let query = supabase
+    .from("informe_seguro_marcas_liquidador")
+    .select("trabajo_id, tipo_problema, motivo, por_revisar")
+    .eq("informe_id", informeId);
+  if (opciones.soloConfirmadas) query = query.eq("por_revisar", false);
+  const { data, error } = await query;
+  if (error) return null;
+  return ((data ?? []) as FilaMarca[])
+    .filter((f) => (MOTIVOS as readonly string[]).includes(f.motivo))
+    .map((f) => ({
+      trabajoId: f.trabajo_id,
+      zona: (ZONAS as readonly string[]).includes(f.tipo_problema ?? "")
+        ? (f.tipo_problema as (typeof ZONAS)[number])
+        : null,
+      motivo: f.motivo as (typeof MOTIVOS)[number],
+      porRevisar: f.por_revisar === true,
+    }));
+}

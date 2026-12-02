@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { InformeSeguroRuta } from "@/components/informe-seguro/InformeSeguroRuta";
-import { borradorDemo, fuenteDemo, previewsDemo } from "@/lib/informe-seguro/demo-datos";
+import { borradorDemo, fuenteDemo, marcasDemo, previewsDemo } from "@/lib/informe-seguro/demo-datos";
 import { armarVistaLiquidador } from "@/lib/informe-seguro/vista";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +18,8 @@ export default function DemoPublicoInformePage() {
         fuente={vista.fuente}
         inicial={vista.borrador}
         urls={previewsDemo}
+        marcas={marcasDemo}
+        descargaPdf
       />
     </Suspense>
   );

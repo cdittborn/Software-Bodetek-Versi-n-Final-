@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { InformeSeguroRuta } from "@/components/informe-seguro/InformeSeguroRuta";
 import {
   activarLinkDelInforme,
+  cambiarMarcaInforme,
   cambiarMostrarGastosInforme,
   desactivarTokenInforme,
   guardarInforme,
@@ -12,6 +13,7 @@ import {
 import type { FuenteProyecto } from "@/lib/informe-seguro/fuente";
 import type { BorradorInforme } from "@/lib/informe-seguro/snapshot";
 import type { Contingencia } from "@/lib/contingencias/gastos";
+import type { MarcaLiquidador } from "@/lib/informe-seguro/marcasLiquidador";
 import { eventoDashboardHref } from "@/lib/trabajos";
 
 type EditorInformeAccionesProps = {
@@ -28,6 +30,8 @@ type EditorInformeAccionesProps = {
   gastos?: Contingencia | null;
   /** Interruptor "Mostrar gastos al liquidador" tal como está guardado. */
   mostrarGastos?: boolean;
+  /** Marcas "No incluido en su inspección" (null = la tabla todavía no existe: sin marcas). */
+  marcas?: MarcaLiquidador[] | null;
 };
 
 /**
@@ -65,6 +69,8 @@ export function EditorInformeAcciones(props: EditorInformeAccionesProps) {
       mostrarGastosInicial={props.mostrarGastos ?? false}
       onCambiarMostrarGastos={(mostrar) => cambiarMostrarGastosInforme(props.eventoId, mostrar)}
       descargaPdf
+      marcas={props.marcas ?? null}
+      onCambiarMarca={(c) => cambiarMarcaInforme(props.eventoId, c)}
     />
     </Suspense>
   );

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { borradorDemo, fuenteDemo, previewsDemo } from "@/lib/informe-seguro/demo-datos";
+import { borradorDemo, fuenteDemo, marcasDemo, previewsDemo } from "@/lib/informe-seguro/demo-datos";
 import { datosPdfRecintos, nombreArchivoPdfRecintos } from "@/lib/informe-seguro/pdfRecintos";
 
 describe("datos del PDF de recintos (lo que ve el liquidador)", () => {
@@ -31,5 +31,23 @@ describe("datos del PDF de recintos (lo que ve el liquidador)", () => {
 
   it("nombre de archivo sin tildes ni espacios", () => {
     assert.equal(nombreArchivoPdfRecintos("Lluvias · Agosto 2026", true), "informe-seguro-lluvias-agosto-2026-completo.pdf");
+  });
+});
+
+describe("PDF con marcas 'No incluido en su inspección'", () => {
+  it("sin marcas, no hay aviso ni etiquetas", () => {
+    const d = datosPdfRecintos(fuenteDemo, borradorDemo, previewsDemo);
+    assert.equal(d.avisoFaltantes, null);
+    assert.ok(d.recintos.every((r) => !r.faltante));
+  });
+
+  it("solo las confirmadas: aviso en la portada, etiqueta en el recinto y en la zona", () => {
+    const d = datosPdfRecintos(fuenteDemo, borradorDemo, previewsDemo, marcasDemo);
+    const confirmadasZona = marcasDemo.filter((m) => m.zona && !m.porRevisar);
+    const marcadas = d.recintos.flatMap((r) => r.textos.filter((t) => t.faltante));
+    assert.ok(d.avisoFaltantes);
+    assert.ok(marcadas.length > 0 && marcadas.length <= confirmadasZona.length);
+    assert.match(d.avisoFaltantes!.texto, /no aparecen? en su inspección/);
+    assert.ok(d.recintos.some((r) => r.faltante?.includes("solo con fotos")));
   });
 });

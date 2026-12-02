@@ -7,6 +7,7 @@ import type { FuenteProyecto } from "@/lib/informe-seguro/fuente";
 import type { ResultadoPersistir } from "@/lib/informe-seguro/resultado";
 import type { BorradorInforme } from "@/lib/informe-seguro/snapshot";
 import type { Contingencia } from "@/lib/contingencias/gastos";
+import type { CambioMarca, MarcaLiquidador } from "@/lib/informe-seguro/marcasLiquidador";
 
 type InformeSeguroRutaProps = {
   modoInicial?: "edicion" | "liquidador";
@@ -30,6 +31,8 @@ type InformeSeguroRutaProps = {
   mostrarGastosInicial?: boolean;
   onCambiarMostrarGastos?: (mostrar: boolean) => Promise<{ ok: boolean; error?: string }>;
   descargaPdf?: boolean;
+  marcas?: MarcaLiquidador[] | null;
+  onCambiarMarca?: (c: CambioMarca) => Promise<{ ok: boolean; error?: string }>;
 };
 
 export function InformeSeguroRuta(props: InformeSeguroRutaProps) {
@@ -81,6 +84,8 @@ export function InformeSeguroRuta(props: InformeSeguroRutaProps) {
       mostrarGastosInicial={props.mostrarGastosInicial}
       onCambiarMostrarGastos={props.onCambiarMostrarGastos}
       descargaPdf={props.descargaPdf}
+      marcas={props.marcas}
+      onCambiarMarca={props.onCambiarMarca}
       onAlternarModo={
         props.controles && props.modoInicial !== "liquidador"
           ? () => setModo((actual) => (actual === "edicion" ? "liquidador" : "edicion"))

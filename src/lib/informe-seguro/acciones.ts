@@ -11,6 +11,7 @@ import {
   guardarInformeEnBase,
   type ResultadoPersistir,
 } from "@/lib/informe-seguro/persistir";
+import { guardarCambioMarca } from "@/lib/informe-seguro/guardarMarcas";
 
 const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable();
 
@@ -81,6 +82,31 @@ export async function guardarInforme(input: unknown): Promise<ResultadoPersistir
     userId: sesion.userId,
     ...parsed.data,
   });
+}
+
+const zonaSchema = z.enum(["techumbre", "cielo", "electrico", "suciedad_piso"]);
+const cambioMarcaSchema = z.discriminatedUnion("tipo", [
+  z.object({ tipo: z.literal("zona"), trabajoId: z.string().uuid(), zona: zonaSchema, marcada: z.boolean() }),
+  z.object({
+    tipo: z.literal("recinto"),
+    trabajoId: z.string().uuid(),
+    motivo: z.enum(["no_levantado", "solo_fotos"]).nullable(),
+  }),
+  z.object({ tipo: z.literal("confirmar"), trabajoId: z.string().uuid(), zona: zonaSchema.nullable() }),
+]);
+
+/** Pone, quita o confirma una marca "No incluido en su inspección". */
+export async function cambiarMarcaInforme(
+  eventoId: string,
+  cambio: unknown,
+): Promise<{ ok: boolean; error?: string }> {
+  const sesion = await editor();
+  if ("error" in sesion) return { ok: false, error: sesion.error };
+  const parsed = cambioMarcaSchema.safeParse(cambio);
+  if (!z.string().uuid().safeParse(eventoId).success || !parsed.success) {
+    return { ok: false, error: "Datos no válidos." };
+  }
+  return guardarCambioMarca({ supabase: sesion.supabase, eventoId, cambio: parsed.data });
 }
 
 export async function cambiarMostrarGastosInforme(

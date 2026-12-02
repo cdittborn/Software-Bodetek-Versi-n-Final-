@@ -42,6 +42,7 @@ export default async function InformeSeguroPublicoPage({ params }: PageProps) {
         gastos={vista.gastos}
         mostrarGastosInicial={vista.gastos !== null}
         descargaPdf
+        marcas={vista.marcas && vista.marcas.length > 0 ? vista.marcas : null}
       />
     </Suspense>
   );

@@ -110,6 +110,7 @@ export default async function InformeSeguroPage({ params }: PageProps) {
               : null
           }
           mostrarGastos={leido.informe?.mostrarGastos ?? false}
+          marcas={leido.informe?.marcas ?? null}
         />
       </div>
     </EventoFicha>

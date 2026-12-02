@@ -26,6 +26,8 @@ import { enriquecerProyectos } from "@/lib/filtracion/completitud";
 import { hoyIsoChile } from "@/lib/informe-seguro/fechas";
 import { fuenteDesdeProyectos } from "@/lib/informe-seguro/fuente";
 import { leerInforme } from "@/lib/informe-seguro/persistir";
+import { leerMarcasLocales } from "@/lib/informe-seguro/marcasLocales";
+import { resolverMarcasIniciales } from "@/lib/informe-seguro/marcasLiquidador";
 import { combinarBorrador, type EncabezadoInforme } from "@/lib/informe-seguro/snapshot";
 import { informeSeguroPublicoHref } from "@/lib/informe-seguro/rutas";
 import { EditorInformePrueba } from "@/components/emergencias/prueba-pestanas/EditorInformePrueba";
@@ -326,9 +328,25 @@ async function PestanaInforme({
     fechaEmision: hoyIsoChile(),
   };
   const inicial = combinarBorrador(fuente, leido.informe?.borrador ?? null, encabezado);
+  // Marcas "No incluido en su inspección": lista inicial local (data/), solo en pantalla.
+  const locales = await leerMarcasLocales(datos.eventoId);
+  const resueltas = locales.marcas ? resolverMarcasIniciales(fuente, locales.marcas) : null;
 
   return (
     <div className="flex flex-col gap-4">
+      {resueltas ? (
+        <p className="rounded-xl border-2 border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <strong>Marcas &ldquo;No incluido en su inspección&rdquo; (prueba):</strong>{" "}vienen del cruce del anexo del
+          liquidador con nuestro levantamiento ({resueltas.marcas.filter((m) => m.zona).length} zonas,{" "}
+          {resueltas.marcas.filter((m) => m.porRevisar).length} de techumbre por revisar). Puedes ponerlas, quitarlas y
+          confirmarlas, y bajar el PDF, pero <strong>nada se guarda</strong>: al recargar vuelven a la lista inicial.
+          {resueltas.sinRecinto.length > 0
+            ? ` No calzaron con ningún recinto: ${resueltas.sinRecinto.map((m) => `${m.codigo} ${m.arrendatario ?? ""}`.trim()).join(", ")}.`
+            : null}
+        </p>
+      ) : locales.error ? (
+        <Aviso>{locales.error}</Aviso>
+      ) : null}
       <p className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
         <strong>Vista de prueba:</strong>{" "}es el mismo editor del informe para el seguro, con los datos reales. Puedes
         revisar, marcar y usar &ldquo;Ver como liquidador&rdquo;, pero <strong>&ldquo;Guardar cambios&rdquo; está
@@ -344,6 +362,7 @@ async function PestanaInforme({
           linkPath={leido.informe ? informeSeguroPublicoHref(leido.informe.token) : null}
           dashboardHref={hrefDashboard}
           gastos={gastos}
+          marcas={resueltas?.marcas ?? null}
         />
       </div>
     </div>

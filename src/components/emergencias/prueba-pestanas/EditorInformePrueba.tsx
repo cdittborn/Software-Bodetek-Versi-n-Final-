@@ -6,6 +6,7 @@ import type { FuenteProyecto } from "@/lib/informe-seguro/fuente";
 import type { ResultadoPersistir } from "@/lib/informe-seguro/resultado";
 import type { BorradorInforme } from "@/lib/informe-seguro/snapshot";
 import type { Contingencia } from "@/lib/contingencias/gastos";
+import type { MarcaLiquidador } from "@/lib/informe-seguro/marcasLiquidador";
 
 const NO_EN_PRUEBA = "En la vista de prueba no se cambia el link. Hazlo desde la página del informe de hoy.";
 
@@ -19,6 +20,8 @@ type Props = {
   dashboardHref?: string;
   /** Gastos del evento (planilla corregida) para la pestaña "Gastos" del liquidador. */
   gastos?: Contingencia | null;
+  /** Marcas "No incluido en su inspección" (solo en pantalla: nada se guarda). */
+  marcas?: MarcaLiquidador[] | null;
 };
 
 /**
@@ -39,6 +42,7 @@ export function EditorInformePrueba({
   linkPath,
   dashboardHref,
   gastos = null,
+  marcas = null,
 }: Props) {
   const soloCopiar = async (): Promise<ResultadoPersistir> =>
     tokenActivo && linkPath
@@ -67,6 +71,7 @@ export function EditorInformePrueba({
         // Lo que ve el liquidador no lleva la descripción interna de la planilla.
         gastos={gastos ? { ...gastos, descripcion: "" } : null}
         descargaPdf
+        marcas={marcas}
       />
     </Suspense>
   );

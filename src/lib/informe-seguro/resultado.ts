@@ -15,6 +15,8 @@ export type InformeGuardado = {
   versiones: VersionLista[];
   /** Interruptor "Mostrar gastos al liquidador" (informes_seguro.mostrar_gastos). */
   mostrarGastos: boolean;
+  /** Marcas "No incluido en su inspección"; null si la tabla todavía no existe. */
+  marcas: import("@/lib/informe-seguro/marcasLiquidador").MarcaLiquidador[] | null;
 };
 
 export type ResultadoPersistir = {
