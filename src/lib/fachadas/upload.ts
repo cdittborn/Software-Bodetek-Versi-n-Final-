@@ -288,6 +288,8 @@ export async function subirArchivoEstadoFachada(input: {
   file: File;
   fachadaId: string;
   esPortada?: boolean;
+  /** Antes o después de la fachada. Sin valor: como siempre (la base pone 'antes' y la portada es una por fachada). */
+  momento?: "antes" | "despues";
   onProgress?: (fraccion: number) => void;
 }): Promise<ArchivoEstadoFachada> {
   const subido = await subirPreparadoConMiniatura({
@@ -299,22 +301,28 @@ export async function subirArchivoEstadoFachada(input: {
   const supabase = createClient();
   const { data: userData } = await supabase.auth.getUser();
   const hoy = new Date().toISOString().slice(0, 10);
-  const insertado = await conCandadoPortada(`estado:${input.fachadaId}`, async () => {
-    const { count: fotos } = await supabase
+  // Con momento, la portada es una por fachada y momento (índice único de la base).
+  const momento = input.momento;
+  const insertado = await conCandadoPortada(`estado:${input.fachadaId}:${momento ?? ""}`, async () => {
+    let consultaPortada = supabase
       .from("fachada_archivos")
       .select("id", { count: "exact", head: true })
       .eq("fachada_id", input.fachadaId)
       .eq("tipo_archivo", "foto")
       .eq("es_portada", true);
+    if (momento) consultaPortada = consultaPortada.eq("momento", momento);
+    const { count: fotos } = await consultaPortada;
     const quierePortada =
       subido.tipoArchivo === "foto" &&
       (input.esPortada === true || (input.esPortada !== false && (fotos ?? 0) === 0));
     if (quierePortada) {
-      const { error: clearErr } = await supabase
+      let quitar = supabase
         .from("fachada_archivos")
         .update({ es_portada: false })
         .eq("fachada_id", input.fachadaId)
         .eq("es_portada", true);
+      if (momento) quitar = quitar.eq("momento", momento);
+      const { error: clearErr } = await quitar;
       if (clearErr) falloGuardado(clearErr, "No se pudo quitar la portada anterior");
     }
     const { count: ordenCount } = await supabase
@@ -333,6 +341,7 @@ export async function subirArchivoEstadoFachada(input: {
         es_portada: quierePortada,
         orden,
         fecha: hoy,
+        ...(input.momento ? { momento: input.momento } : {}),
         created_by: userData.user?.id ?? null,
       })
       .select("id")

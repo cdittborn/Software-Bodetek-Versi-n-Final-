@@ -1,0 +1,62 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { urlPublicaONull } from "@/lib/fachadas/url";
+import {
+  aDatosVista,
+  type DatosFachadasVista,
+  type FilaArchivoDb,
+  type FilaDocumentoDb,
+  type FilaFachadaDb,
+  type FilaIntervencionDb,
+} from "@/lib/fachadas/vista/real";
+
+export type CargaFachadasVista =
+  | { ok: true; datos: DatosFachadasVista }
+  | { ok: false; faltaPaso1: boolean; error: string };
+
+const COLUMNAS_FACHADA =
+  "id, svg_id, superficie_m2, evaluada_en, ultima_limpieza_fecha, ultima_reparacion_fecha, ultima_pintura_fecha, " +
+  "frecuencia_limpieza_meses, frecuencia_reparacion_meses, frecuencia_pintura_meses, " +
+  "fachadas_plano (codigo, unidad, numero_fachada, tipo, hacia, m2_estimado)";
+
+const COLUMNAS_INTERVENCION =
+  "id, fachada_id, estado, fecha_inicio, fecha_termino, ejecutado_por, notas, costo_mano_obra, costo_materiales, " +
+  "created_at, fachada_intervencion_tipos (tipo, dias)";
+
+/** El paso 1 del SQL (fachadas_plano y columnas de costos) todavía no está aplicado. */
+export function esFaltaPaso1(mensaje: string | undefined): boolean {
+  const m = (mensaje ?? "").toLowerCase();
+  return m.includes("fachadas_plano") || m.includes("costo_mano_obra") || m.includes("costo_materiales");
+}
+
+/** Todo lo que muestra Imagen › Fachadas, en una sola carga. */
+export async function cargarFachadasVista(supabase: SupabaseClient): Promise<CargaFachadasVista> {
+  const [fachadas, intervenciones, archivos, documentos] = await Promise.all([
+    supabase.from("fachadas").select(COLUMNAS_FACHADA).not("svg_id", "is", null),
+    supabase.from("fachada_intervenciones").select(COLUMNAS_INTERVENCION).order("fecha_inicio", { ascending: false }),
+    supabase
+      .from("fachada_archivos")
+      .select("id, fachada_id, tipo_archivo, object_key, nombre_archivo, momento")
+      .order("orden", { ascending: true }),
+    supabase
+      .from("fachada_documentos")
+      .select("id, intervencion_id, tipo_documento, categoria, archivo_key, archivo_nombre, fecha, created_at"),
+  ]);
+
+  const error = fachadas.error ?? intervenciones.error ?? archivos.error ?? documentos.error;
+  if (error) {
+    return { ok: false, faltaPaso1: esFaltaPaso1(error.message), error: error.message };
+  }
+
+  return {
+    ok: true,
+    datos: aDatosVista(
+      {
+        fachadas: (fachadas.data ?? []) as unknown as FilaFachadaDb[],
+        intervenciones: (intervenciones.data ?? []) as unknown as FilaIntervencionDb[],
+        archivos: (archivos.data ?? []) as unknown as FilaArchivoDb[],
+        documentos: (documentos.data ?? []) as unknown as FilaDocumentoDb[],
+      },
+      urlPublicaONull,
+    ),
+  };
+}

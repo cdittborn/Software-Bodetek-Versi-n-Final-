@@ -54,6 +54,13 @@ Cómo se aplicaron, las tres igual: `scripts/aplicar-<nombre>-commit.sh` cuenta 
 
 Otras ya aplicadas: `20261008120000` `fachadas_v2_plano` (script `scripts/aplicar-fachadas-v2-commit.sh`, rollback `supabase/rollback/20261008120000_fachadas_v2_plano_down.sql`).
 
+`20261203120000` `fachadas_real` **aplicada el 2026-12-03** desde el editor de Supabase (`scripts/aplicar-fachadas-real-editor-supabase.sql`). Es aditiva:
+- tabla nueva `fachadas_plano`, con 69 filas: código F-01…F-69, unidad, n°, Exterior/Interior, hacia y m² estimados;
+- columnas `costo_mano_obra` y `costo_materiales` en `fachada_intervenciones`;
+- `fachada_intervencion_tipos` acepta además `hojalateria`.
+
+Todas las tablas que ya existían quedaron con el mismo conteo, y `scripts/verificar-fachadas-real.sql` dio 9/9 OK. La pantalla Imagen › Fachadas la usa desde la rama `constanza-fachadas-real`. Deshacer: `scripts/deshacer-fachadas-real-editor-supabase.sql`; se niega si ya hay Hojalatería o costos guardados. Al 2026-12-03 la única intervención es la de prueba de Cristóbal en la F-21 (`5709da4d…`, "programada" del 28 sep al 6 oct): se ve como atrasada y se decide desde la app.
+
 Fachadas (en este orden):
 
 | version | name |
