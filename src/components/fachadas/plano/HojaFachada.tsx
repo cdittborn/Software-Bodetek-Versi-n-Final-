@@ -18,13 +18,15 @@ export type HojaFachadaDatos = {
   hacia: string;
   estado: EstadoPlano;
   superficieM2: number | null;
+  /** true si los m² son un estimado (no medidos). */
+  superficieEstimada?: boolean;
   ultimaIntervencion: string | null;
 };
 
-function textoSuperficie(valor: number | null): string {
+function textoSuperficie(valor: number | null, estimada = false): string {
   if (valor == null) return "Sin m²";
   const numero = new Intl.NumberFormat("es-CL", { maximumFractionDigits: 2 }).format(valor);
-  return `${numero} m²`;
+  return estimada ? `${numero} m² (estimado)` : `${numero} m²`;
 }
 
 export function HojaFachada({
@@ -58,7 +60,7 @@ export function HojaFachada({
               <DialogHeader className="min-w-0">
                 <DialogTitle className="text-left text-base leading-snug">{fachada.nombre}</DialogTitle>
                 <DialogDescription className="text-left">
-                  {`${ubicacion} · hacia ${fachada.hacia} · ${textoSuperficie(fachada.superficieM2)}`}
+                  {`${ubicacion} · hacia ${fachada.hacia} · ${textoSuperficie(fachada.superficieM2, fachada.superficieEstimada)}`}
                 </DialogDescription>
               </DialogHeader>
               <DialogClose

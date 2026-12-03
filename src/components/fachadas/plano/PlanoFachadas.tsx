@@ -28,6 +28,8 @@ export type ModoPlano = "hoy" | "antes" | "vacio";
 
 export type FichaPlano = {
   superficieM2: number | null;
+  /** true si los m² son un estimado (no medidos). */
+  superficieEstimada?: boolean;
   ultimaIntervencion: string | null;
 };
 
@@ -296,6 +298,7 @@ export function PlanoFachadas({
         hacia: hojaGeometria.hacia,
         estado: estadoVisible(modo, estados, hojaGeometria.id),
         superficieM2: fichas?.[hojaGeometria.id]?.superficieM2 ?? null,
+        superficieEstimada: fichas?.[hojaGeometria.id]?.superficieEstimada ?? false,
         ultimaIntervencion: fichas?.[hojaGeometria.id]?.ultimaIntervencion ?? null,
       }
     : null;

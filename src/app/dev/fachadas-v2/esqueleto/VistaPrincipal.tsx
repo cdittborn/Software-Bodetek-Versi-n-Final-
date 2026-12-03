@@ -1,0 +1,272 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { PlanoFachadas, type FichaPlano, type VariantePlano } from "@/components/fachadas/plano/PlanoFachadas";
+import { ESTADOS_PLANO, estiloEstado, type EstadoPlano } from "@/lib/fachadas/plano";
+import { FACHADAS_DEL_PLANO } from "@/app/dev/fachadas-v2/esqueleto/fachadasDelPlano";
+import type { EventoCalendario } from "@/app/dev/fachadas-v2/esqueleto/calendario";
+import { ProximasIntervenciones } from "@/app/dev/fachadas-v2/esqueleto/ProximasIntervenciones";
+import {
+  filtrarFachadas,
+  formatoM2,
+  formatoPesos,
+  nombreFachada,
+  type FiltroTipo,
+  type IndicadoresDemo,
+} from "@/app/dev/fachadas-v2/esqueleto/logica";
+
+export function ChipEstado({ estado }: { estado: EstadoPlano }) {
+  const estilo = estiloEstado(estado);
+  return (
+    <span
+      className="inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium"
+      style={{ background: estilo.badgeBg, color: estilo.badgeTexto }}
+    >
+      {estilo.etiqueta}
+    </span>
+  );
+}
+
+export function MarcaEstimado() {
+  return (
+    <span
+      title="Calculado con el largo del plano y un alto supuesto. No es una medición."
+      className="ml-1 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800"
+    >
+      estimado
+    </span>
+  );
+}
+
+function Indicador({ titulo, valor, detalle }: { titulo: string; valor: React.ReactNode; detalle?: React.ReactNode }) {
+  return (
+    <div className="rounded-xl border border-[#e6e3de] bg-white p-4">
+      <p className="text-xs font-medium uppercase tracking-wide text-neutral-500">{titulo}</p>
+      <p className="mt-1 text-2xl font-semibold text-neutral-900">{valor}</p>
+      {detalle ? <p className="mt-1 text-xs text-neutral-500">{detalle}</p> : null}
+    </div>
+  );
+}
+
+const NOMBRES: Record<string, string> = Object.fromEntries(
+  FACHADAS_DEL_PLANO.map((f) => [f.codigo, nombreFachada(f)]),
+);
+
+const FILTROS: { valor: FiltroTipo; etiqueta: string }[] = [
+  { valor: "todas", etiqueta: "Todas" },
+  { valor: "Exterior", etiqueta: "Exterior" },
+  { valor: "Interior", etiqueta: "Interior" },
+];
+
+export function VistaPrincipal({
+  variante,
+  estadosPorCodigo,
+  indicadores,
+  eventos,
+  hoy,
+  onAbrirFicha,
+}: {
+  variante: VariantePlano;
+  estadosPorCodigo: Record<string, EstadoPlano>;
+  indicadores: IndicadoresDemo;
+  eventos: EventoCalendario[];
+  hoy: string;
+  onAbrirFicha: (codigo: string) => void;
+}) {
+  const [busqueda, setBusqueda] = useState("");
+  const [filtro, setFiltro] = useState<FiltroTipo>("todas");
+  const [ampliado, setAmpliado] = useState(false);
+
+  const { estadosPorPlano, fichasPorPlano, codigoPorPlano } = useMemo(() => {
+    const estados: Record<string, EstadoPlano> = {};
+    const fichas: Record<string, FichaPlano> = {};
+    const codigos: Record<string, string> = {};
+    for (const f of FACHADAS_DEL_PLANO) {
+      estados[f.idPlano] = estadosPorCodigo[f.codigo] ?? "sin_evaluar";
+      fichas[f.idPlano] = { superficieM2: f.m2Estimado, superficieEstimada: true, ultimaIntervencion: null };
+      codigos[f.idPlano] = f.codigo;
+    }
+    return { estadosPorPlano: estados, fichasPorPlano: fichas, codigoPorPlano: codigos };
+  }, [estadosPorCodigo]);
+
+  const conteo = useMemo(() => {
+    const c = Object.fromEntries(ESTADOS_PLANO.map((e) => [e, 0])) as Record<EstadoPlano, number>;
+    for (const f of FACHADAS_DEL_PLANO) c[estadosPorCodigo[f.codigo] ?? "sin_evaluar"] += 1;
+    return c;
+  }, [estadosPorCodigo]);
+
+  const filas = filtrarFachadas(FACHADAS_DEL_PLANO, busqueda, filtro);
+  const abrirDesdePlano = (idPlano: string) => {
+    const codigo = codigoPorPlano[idPlano];
+    if (codigo) onAbrirFicha(codigo);
+  };
+
+  return (
+    <div className="space-y-6">
+      <section aria-label="Indicadores" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <Indicador
+          titulo="Fachadas intervenidas"
+          valor={`${indicadores.intervenidas} de ${indicadores.totalFachadas}`}
+          detalle="Al día o en ejecución"
+        />
+        <Indicador
+          titulo="m² intervenidos"
+          valor={
+            <>
+              {formatoM2(indicadores.m2Intervenidos)}
+              <MarcaEstimado />
+            </>
+          }
+          detalle={`de ${formatoM2(indicadores.m2Total)} estimados`}
+        />
+        <Indicador titulo="Costo total" valor={formatoPesos(indicadores.costoTotal)} detalle="Solo intervenciones terminadas" />
+        <Indicador titulo="Materiales" valor={formatoPesos(indicadores.costoMateriales)} detalle="Solo intervenciones terminadas" />
+        <Indicador
+          titulo="Costo por m²"
+          valor={indicadores.costoPorM2 == null ? "$0" : formatoPesos(indicadores.costoPorM2)}
+          detalle="Sobre los m² estimados de lo terminado"
+        />
+      </section>
+
+      <section aria-label="Plano" className="rounded-xl border border-[#e6e3de] bg-white p-3 sm:p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold">Plano de fachadas</h2>
+          {variante === "movil" ? (
+            <button
+              type="button"
+              aria-pressed={ampliado}
+              onClick={() => setAmpliado((a) => !a)}
+              className="min-h-11 rounded-md border border-neutral-300 px-4 text-sm"
+            >
+              {ampliado ? "Reducir" : "Ampliar"}
+            </button>
+          ) : (
+            <p className="text-xs text-neutral-500">Pasa el mouse sobre una fachada para ver su nombre; haz clic para abrir su ficha.</p>
+          )}
+        </div>
+        <ul className="mb-3 flex gap-2 overflow-x-auto pb-1" aria-label="Leyenda">
+          {ESTADOS_PLANO.map((estado) => {
+            const estilo = estiloEstado(estado);
+            return (
+              <li key={estado} className="flex shrink-0 items-center gap-2 rounded-full border border-neutral-200 px-3 py-1 text-xs">
+                <svg width="28" height="8" aria-hidden="true">
+                  <line
+                    x1="2"
+                    y1="4"
+                    x2="26"
+                    y2="4"
+                    stroke={estilo.color}
+                    strokeWidth="4"
+                    strokeDasharray={estilo.dashLeyenda ?? undefined}
+                    strokeLinecap={estilo.linecap}
+                  />
+                </svg>
+                {estilo.etiqueta}
+                <span className="font-semibold">{conteo[estado]}</span>
+              </li>
+            );
+          })}
+        </ul>
+        <PlanoFachadas
+          modo="hoy"
+          variante={variante}
+          ampliado={ampliado}
+          estados={estadosPorPlano}
+          fichas={fichasPorPlano}
+          onPick={variante === "completo" ? abrirDesdePlano : undefined}
+          onAbrirFicha={abrirDesdePlano}
+        />
+      </section>
+
+      <ProximasIntervenciones
+        eventos={eventos}
+        hoy={hoy}
+        variante={variante}
+        nombres={NOMBRES}
+        onAbrirFicha={onAbrirFicha}
+      />
+
+      <section aria-label="Todas las fachadas" className="rounded-xl border border-[#e6e3de] bg-white p-3 sm:p-4">
+        <div className="mb-3 flex flex-wrap items-center gap-3">
+          <h2 className="mr-auto text-base font-semibold">Todas las fachadas ({filas.length})</h2>
+          <input
+            type="search"
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            placeholder="Buscar por código, unidad o calle"
+            aria-label="Buscar fachada"
+            className="h-11 w-full rounded-md border border-neutral-300 px-3 text-sm sm:w-72"
+          />
+          <div role="group" aria-label="Filtrar por tipo" className="flex rounded-md border border-neutral-300 p-0.5">
+            {FILTROS.map((f) => (
+              <button
+                key={f.valor}
+                type="button"
+                aria-pressed={filtro === f.valor}
+                onClick={() => setFiltro(f.valor)}
+                className={`min-h-10 rounded px-3 text-sm ${filtro === f.valor ? "bg-neutral-900 text-white" : ""}`}
+              >
+                {f.etiqueta}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] text-left text-sm">
+            <thead className="border-b border-neutral-200 text-xs uppercase tracking-wide text-neutral-500">
+              <tr>
+                <th className="py-2 pr-3 font-medium">Código</th>
+                <th className="py-2 pr-3 font-medium">Unidad</th>
+                <th className="py-2 pr-3 font-medium">N°</th>
+                <th className="py-2 pr-3 font-medium">Tipo</th>
+                <th className="py-2 pr-3 font-medium">Hacia</th>
+                <th className="py-2 pr-3 text-right font-medium">m² (estimado)</th>
+                <th className="py-2 font-medium">Estado</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filas.map((f) => (
+                <tr
+                  key={f.codigo}
+                  onClick={() => onAbrirFicha(f.codigo)}
+                  className="cursor-pointer border-b border-neutral-100 hover:bg-neutral-50"
+                >
+                  <td className="py-2 pr-3 font-mono text-xs">
+                    <button
+                      type="button"
+                      className="min-h-9 underline-offset-2 hover:underline"
+                      aria-label={`Abrir ficha de ${f.codigo}, ${nombreFachada(f)}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onAbrirFicha(f.codigo);
+                      }}
+                    >
+                      {f.codigo}
+                    </button>
+                  </td>
+                  <td className="py-2 pr-3">{f.unidad}</td>
+                  <td className="py-2 pr-3">{f.numero}</td>
+                  <td className="py-2 pr-3">{f.tipo}</td>
+                  <td className="py-2 pr-3">{f.hacia}</td>
+                  <td className="py-2 pr-3 text-right tabular-nums">
+                    {formatoM2(f.m2Estimado)} <span className="text-[11px] text-amber-800">est.</span>
+                  </td>
+                  <td className="py-2">
+                    <ChipEstado estado={estadosPorCodigo[f.codigo] ?? "sin_evaluar"} />
+                  </td>
+                </tr>
+              ))}
+              {filas.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-8 text-center text-neutral-500">
+                    Ninguna fachada coincide con la búsqueda.
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}

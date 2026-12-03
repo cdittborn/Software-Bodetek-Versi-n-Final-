@@ -1,0 +1,302 @@
+/**
+ * Reglas del esqueleto de Fachadas (demo /dev, sin base de datos).
+ *
+ * El estado de cada fachada NO se elige a mano: sale de sus intervenciones,
+ * con la misma función del módulo real (`estadoCalculadoFachada`). Solo se
+ * agrega "Sin evaluar": la fachada nunca se marcó como evaluada y no tiene
+ * intervenciones.
+ *
+ * Hojalatería es un cuarto tipo solo en esta demo. En la base hoy no es un
+ * tipo, así que no tiene frecuencia ni vencimiento.
+ */
+
+import {
+  estadoCalculadoFachada,
+  proximasPorTipo,
+  type FachadaIndicadores,
+  type IntervencionIndicadores,
+  type ProximaTipoFachada,
+  type TipoIntervencionFachada,
+} from "@/lib/fachadas/indicadores";
+import type { EstadoIntervencionFachada } from "@/lib/fachadas/estado";
+import type { EstadoPlano } from "@/lib/fachadas/plano";
+import type { FachadaDelPlano } from "@/app/dev/fachadas-v2/esqueleto/fachadasDelPlano";
+
+export const TIPOS_DEMO = ["limpieza", "reparacion", "pintura", "hojalateria"] as const;
+export type TipoDemo = (typeof TIPOS_DEMO)[number];
+
+export const TIPO_DEMO_LABEL: Record<TipoDemo, string> = {
+  limpieza: "Limpieza",
+  reparacion: "Reparación",
+  pintura: "Pintura",
+  hojalateria: "Hojalatería",
+};
+
+export const EJECUTORES_DEMO = ["maestros_bodetek", "proveedor_externo"] as const;
+export type EjecutorDemo = (typeof EJECUTORES_DEMO)[number];
+
+export const EJECUTOR_DEMO_LABEL: Record<EjecutorDemo, string> = {
+  maestros_bodetek: "Maestros Bodetek",
+  proveedor_externo: "Proveedor externo",
+};
+
+export type IntervencionDemo = {
+  id: string;
+  codigo: string;
+  tipos: TipoDemo[];
+  fechaInicio: string;
+  fechaTermino: string | null;
+  ejecutor: EjecutorDemo;
+  costoManoObra: number;
+  costoMateriales: number;
+  nota: string;
+};
+
+/** "Marcar como evaluada": fecha de la revisión y, si se saben, los últimos trabajos previos. */
+export type EvaluacionDemo = {
+  fecha: string;
+  ultimaLimpieza: string | null;
+  ultimaReparacion: string | null;
+  ultimaPintura: string | null;
+};
+
+export type MomentoArchivo = "antes" | "despues";
+
+export type ArchivoDemo = {
+  id: string;
+  codigo: string;
+  momento: MomentoArchivo;
+  nombre: string;
+  url: string;
+  esVideo: boolean;
+};
+
+export type DocumentoDemo = {
+  id: string;
+  codigo: string;
+  nombre: string;
+  url: string;
+  fecha: string;
+};
+
+/** Programada si aún no empieza; terminada si ya tiene término; si no, en ejecución. */
+export function estadoIntervencionDemo(
+  intervencion: Pick<IntervencionDemo, "fechaInicio" | "fechaTermino">,
+  hoy: string,
+): EstadoIntervencionFachada {
+  if (intervencion.fechaInicio > hoy) return "programada";
+  if (intervencion.fechaTermino && intervencion.fechaTermino <= hoy) return "terminada";
+  return "en_ejecucion";
+}
+
+function diasCalendario(inicio: string, termino: string | null): number {
+  if (!termino) return 1;
+  const a = Date.parse(`${inicio}T00:00:00Z`);
+  const b = Date.parse(`${termino}T00:00:00Z`);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || b < a) return 1;
+  return Math.round((b - a) / 86_400_000) + 1;
+}
+
+function esTipoReal(tipo: TipoDemo): tipo is TipoIntervencionFachada {
+  return tipo !== "hojalateria";
+}
+
+export function aIntervencionIndicadores(
+  intervencion: IntervencionDemo,
+  hoy: string,
+): IntervencionIndicadores {
+  const dias = diasCalendario(intervencion.fechaInicio, intervencion.fechaTermino);
+  return {
+    id: intervencion.id,
+    fachadaId: intervencion.codigo,
+    estado: estadoIntervencionDemo(intervencion, hoy),
+    ejecutadoPor: intervencion.ejecutor,
+    requiereHojalateria: intervencion.tipos.includes("hojalateria"),
+    sinMateriales: intervencion.costoMateriales <= 0,
+    fechaInicio: intervencion.fechaInicio,
+    fechaTermino: intervencion.fechaTermino,
+    altoMSnapshot: null,
+    anchoMSnapshot: null,
+    superficieM2Snapshot: null,
+    tipos: intervencion.tipos.filter(esTipoReal).map((tipo) => ({ tipo, dias })),
+    cotizaciones: [],
+    hojalaterias: [],
+    materiales: [],
+  };
+}
+
+export function aFachadaIndicadores(
+  fachada: FachadaDelPlano,
+  evaluacion: EvaluacionDemo | null,
+): FachadaIndicadores {
+  return {
+    id: fachada.codigo,
+    nombre: nombreFachada(fachada),
+    recintoId: null,
+    superficieM2: fachada.m2Estimado,
+    frecuenciaLimpiezaMeses: 0,
+    frecuenciaReparacionMeses: 0,
+    frecuenciaPinturaMeses: 0,
+    ultimaLimpiezaFecha: evaluacion?.ultimaLimpieza ?? null,
+    ultimaReparacionFecha: evaluacion?.ultimaReparacion ?? null,
+    ultimaPinturaFecha: evaluacion?.ultimaPintura ?? null,
+  };
+}
+
+export function nombreFachada(fachada: FachadaDelPlano): string {
+  return `${fachada.unidad} · Fachada ${fachada.numero}`;
+}
+
+export function estadoFachadaDemo(
+  fachada: FachadaDelPlano,
+  intervenciones: IntervencionDemo[],
+  evaluacion: EvaluacionDemo | null,
+  hoy: string,
+): EstadoPlano {
+  const propias = intervenciones.filter((i) => i.codigo === fachada.codigo);
+  if (!evaluacion && propias.length === 0) return "sin_evaluar";
+  return estadoCalculadoFachada(
+    aFachadaIndicadores(fachada, evaluacion),
+    propias.map((i) => aIntervencionIndicadores(i, hoy)),
+    hoy,
+  );
+}
+
+/** Vencimientos por tipo. Vacío mientras la fachada está sin evaluar. */
+export function vencimientosDemo(
+  fachada: FachadaDelPlano,
+  intervenciones: IntervencionDemo[],
+  evaluacion: EvaluacionDemo | null,
+  hoy: string,
+): ProximaTipoFachada[] {
+  const propias = intervenciones.filter((i) => i.codigo === fachada.codigo);
+  if (!evaluacion && propias.length === 0) return [];
+  return proximasPorTipo(
+    aFachadaIndicadores(fachada, evaluacion),
+    propias.map((i) => aIntervencionIndicadores(i, hoy)),
+    hoy,
+  );
+}
+
+export type IndicadoresDemo = {
+  intervenidas: number;
+  totalFachadas: number;
+  m2Intervenidos: number;
+  m2Total: number;
+  costoTotal: number;
+  costoMateriales: number;
+  costoPorM2: number | null;
+};
+
+/**
+ * Intervenida = "Al día" o "En ejecución" (misma definición que el módulo real).
+ * Los costos suman SOLO las intervenciones terminadas. Las programadas o en ejecución
+ * tienen un costo estimado, que no entra en los indicadores.
+ */
+export function indicadoresDemo(
+  fachadas: FachadaDelPlano[],
+  intervenciones: IntervencionDemo[],
+  evaluaciones: Record<string, EvaluacionDemo>,
+  hoy: string,
+): IndicadoresDemo {
+  let intervenidas = 0;
+  let m2Intervenidos = 0;
+  let m2Total = 0;
+  for (const fachada of fachadas) {
+    m2Total += fachada.m2Estimado;
+    const estado = estadoFachadaDemo(fachada, intervenciones, evaluaciones[fachada.codigo] ?? null, hoy);
+    if (estado === "al_dia" || estado === "en_ejecucion") {
+      intervenidas += 1;
+      m2Intervenidos += fachada.m2Estimado;
+    }
+  }
+  let costoTotal = 0;
+  let costoMateriales = 0;
+  const conTerminadas = new Set<string>();
+  for (const intervencion of intervenciones) {
+    if (!costoEsReal(intervencion, hoy)) continue;
+    costoTotal += intervencion.costoManoObra + intervencion.costoMateriales;
+    costoMateriales += intervencion.costoMateriales;
+    conTerminadas.add(intervencion.codigo);
+  }
+  // Costo por m²: lo gastado dividido por los m² de las fachadas donde se gastó.
+  const m2ConCosto = fachadas
+    .filter((f) => conTerminadas.has(f.codigo))
+    .reduce((suma, f) => suma + f.m2Estimado, 0);
+  return {
+    intervenidas,
+    totalFachadas: fachadas.length,
+    m2Intervenidos,
+    m2Total,
+    costoTotal,
+    costoMateriales,
+    costoPorM2: m2ConCosto > 0 ? Math.round(costoTotal / m2ConCosto) : null,
+  };
+}
+
+/** El costo es real solo cuando la intervención terminó; antes es un estimado. */
+export function costoEsReal(
+  intervencion: Pick<IntervencionDemo, "fechaInicio" | "fechaTermino">,
+  hoy: string,
+): boolean {
+  return estadoIntervencionDemo(intervencion, hoy) === "terminada";
+}
+
+export type FiltroTipo = "todas" | "Exterior" | "Interior";
+
+function normalizar(texto: string): string {
+  return texto.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+}
+
+export function filtrarFachadas(
+  fachadas: FachadaDelPlano[],
+  busqueda: string,
+  filtro: FiltroTipo,
+): FachadaDelPlano[] {
+  const q = normalizar(busqueda.trim());
+  return fachadas.filter((fachada) => {
+    if (filtro !== "todas" && fachada.tipo !== filtro) return false;
+    if (!q) return true;
+    const texto = normalizar(
+      `${fachada.codigo} ${fachada.unidad} fachada ${fachada.numero} ${fachada.hacia} ${fachada.tipo}`,
+    );
+    return texto.includes(q);
+  });
+}
+
+export function validarIntervencion(datos: {
+  tipos: TipoDemo[];
+  fechaInicio: string;
+  fechaTermino: string | null;
+  costoManoObra: number;
+  costoMateriales: number;
+}): string | null {
+  if (datos.tipos.length === 0) return "Elige al menos un tipo de trabajo.";
+  if (!datos.fechaInicio) return "Falta la fecha de inicio.";
+  if (datos.fechaTermino && datos.fechaTermino < datos.fechaInicio) {
+    return "La fecha de término no puede ser anterior a la de inicio.";
+  }
+  if (!Number.isFinite(datos.costoManoObra) || datos.costoManoObra < 0) {
+    return "El costo de mano de obra no es válido.";
+  }
+  if (!Number.isFinite(datos.costoMateriales) || datos.costoMateriales < 0) {
+    return "El costo de materiales no es válido.";
+  }
+  return null;
+}
+
+export function formatoPesos(valor: number): string {
+  return `$${new Intl.NumberFormat("es-CL", { maximumFractionDigits: 0 }).format(valor)}`;
+}
+
+export function formatoM2(valor: number): string {
+  return `${new Intl.NumberFormat("es-CL", { maximumFractionDigits: 0 }).format(valor)} m²`;
+}
+
+export function formatoFecha(iso: string | null): string {
+  if (!iso) return "—";
+  const [a, m, d] = iso.split("-").map(Number);
+  if (!a || !m || !d) return iso;
+  const meses = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+  return `${d} ${meses[m - 1]} ${a}`;
+}
