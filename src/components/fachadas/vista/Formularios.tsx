@@ -10,16 +10,27 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  CATEGORIA_DOCUMENTO_FACHADA_LABEL,
+  CATEGORIAS_DOCUMENTO_FACHADA,
+  TIPO_DOCUMENTO_FACHADA_LABEL,
+  type CategoriaDocumentoFachada,
+  type TipoDocumentoFachada,
+} from "@/lib/fachadas/indicadores";
+import {
   EJECUTORES_DEMO,
   EJECUTOR_DEMO_LABEL,
+  filtrarFachadas,
+  formatoFecha,
+  nombreFachada,
   TIPOS_DEMO,
   TIPO_DEMO_LABEL,
   validarIntervencion,
   type EjecutorDemo,
   type EvaluacionDemo,
+  type FachadaVista,
   type IntervencionDemo,
   type TipoDemo,
-} from "@/app/dev/fachadas-v2/esqueleto/logica";
+} from "@/lib/fachadas/vista/logica";
 
 const CAMPO = "w-full rounded-md border border-neutral-300 bg-white px-3 text-sm";
 const ETIQUETA = "mb-1 block text-sm font-medium text-neutral-800";
@@ -31,6 +42,36 @@ function Campo({ etiqueta, ayuda, children }: { etiqueta: string; ayuda?: string
       {children}
       {ayuda ? <span className="mt-1 block text-xs text-neutral-500">{ayuda}</span> : null}
     </label>
+  );
+}
+
+/** Espera el guardado; si falla, deja el mensaje en el formulario. */
+function useGuardado() {
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function guardar(accion: () => void | Promise<void>) {
+    setError(null);
+    setGuardando(true);
+    try {
+      await accion();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo guardar. Intenta de nuevo.");
+    } finally {
+      setGuardando(false);
+    }
+  }
+  return { guardando, error, setError, guardar };
+}
+
+function BotonGuardar({ guardando }: { guardando: boolean }) {
+  return (
+    <button
+      type="submit"
+      disabled={guardando}
+      className="min-h-11 rounded-md bg-[#e30613] px-4 text-sm font-medium text-white disabled:opacity-60"
+    >
+      {guardando ? "Guardando…" : "Guardar"}
+    </button>
   );
 }
 
@@ -59,7 +100,7 @@ export function DialogoIntervencion({
   nombreFachada: string;
   hoy: string;
   onCerrar: () => void;
-  onGuardar: (datos: DatosIntervencion) => void;
+  onGuardar: (datos: DatosIntervencion) => void | Promise<void>;
 }) {
   return (
     <Dialog open={abierto} onOpenChange={(abierta) => (abierta ? null : onCerrar())}>
@@ -90,7 +131,7 @@ function FormIntervencion({
   nombreFachada: string;
   hoy: string;
   onCerrar: () => void;
-  onGuardar: (datos: DatosIntervencion) => void;
+  onGuardar: (datos: DatosIntervencion) => void | Promise<void>;
 }) {
   const [tipos, setTipos] = useState<TipoDemo[]>([]);
   const [fechaInicio, setFechaInicio] = useState(modo === "registrar" ? hoy : "");
@@ -99,7 +140,7 @@ function FormIntervencion({
   const [manoObra, setManoObra] = useState("");
   const [materiales, setMateriales] = useState("");
   const [nota, setNota] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const { guardando, error, setError, guardar } = useGuardado();
 
   function alternarTipo(tipo: TipoDemo) {
     setTipos((actual) => (actual.includes(tipo) ? actual.filter((t) => t !== tipo) : [...actual, tipo]));
@@ -126,7 +167,7 @@ function FormIntervencion({
       setError(problema);
       return;
     }
-    onGuardar(datos);
+    void guardar(() => onGuardar(datos));
   }
 
   return (
@@ -211,9 +252,7 @@ function FormIntervencion({
         <button type="button" onClick={onCerrar} className="min-h-11 rounded-md border border-neutral-300 px-4 text-sm">
           Cancelar
         </button>
-        <button type="submit" className="min-h-11 rounded-md bg-[#e30613] px-4 text-sm font-medium text-white">
-          Guardar
-        </button>
+        <BotonGuardar guardando={guardando} />
       </DialogFooter>
     </form>
   );
@@ -233,7 +272,7 @@ export function DialogoEvaluar({
   hoy: string;
   actual: EvaluacionDemo | null;
   onCerrar: () => void;
-  onGuardar: (datos: EvaluacionDemo) => void;
+  onGuardar: (datos: EvaluacionDemo) => void | Promise<void>;
 }) {
   return (
     <Dialog open={abierto} onOpenChange={(abierta) => (abierta ? null : onCerrar())}>
@@ -257,13 +296,13 @@ function FormEvaluar({
   hoy: string;
   actual: EvaluacionDemo | null;
   onCerrar: () => void;
-  onGuardar: (datos: EvaluacionDemo) => void;
+  onGuardar: (datos: EvaluacionDemo) => void | Promise<void>;
 }) {
   const [fecha, setFecha] = useState(actual?.fecha ?? hoy);
   const [limpieza, setLimpieza] = useState(actual?.ultimaLimpieza ?? "");
   const [reparacion, setReparacion] = useState(actual?.ultimaReparacion ?? "");
   const [pintura, setPintura] = useState(actual?.ultimaPintura ?? "");
-  const [error, setError] = useState<string | null>(null);
+  const { guardando, error, setError, guardar } = useGuardado();
 
   function enviar(evento: FormEvent) {
     evento.preventDefault();
@@ -272,12 +311,14 @@ function FormEvaluar({
     if ([limpieza, reparacion, pintura].some((f) => f && f > hoy)) {
       return setError("Las fechas de trabajos anteriores no pueden ser futuras.");
     }
-    onGuardar({
-      fecha,
-      ultimaLimpieza: limpieza || null,
-      ultimaReparacion: reparacion || null,
-      ultimaPintura: pintura || null,
-    });
+    void guardar(() =>
+      onGuardar({
+        fecha,
+        ultimaLimpieza: limpieza || null,
+        ultimaReparacion: reparacion || null,
+        ultimaPintura: pintura || null,
+      }),
+    );
   }
 
   return (
@@ -315,9 +356,7 @@ function FormEvaluar({
         <button type="button" onClick={onCerrar} className="min-h-11 rounded-md border border-neutral-300 px-4 text-sm">
           Cancelar
         </button>
-        <button type="submit" className="min-h-11 rounded-md bg-[#e30613] px-4 text-sm font-medium text-white">
-          Guardar
-        </button>
+        <BotonGuardar guardando={guardando} />
       </DialogFooter>
     </form>
   );
@@ -335,7 +374,7 @@ export function DialogoHecha({
   nombreFachada: string;
   hoy: string;
   onCerrar: () => void;
-  onGuardar: (datos: { fechaTermino: string; costoManoObra: number; costoMateriales: number }) => void;
+  onGuardar: (datos: { fechaTermino: string; costoManoObra: number; costoMateriales: number }) => void | Promise<void>;
 }) {
   return (
     <Dialog open={intervencion != null} onOpenChange={(abierta) => (abierta ? null : onCerrar())}>
@@ -366,13 +405,13 @@ function FormHecha({
   nombreFachada: string;
   hoy: string;
   onCerrar: () => void;
-  onGuardar: (datos: { fechaTermino: string; costoManoObra: number; costoMateriales: number }) => void;
+  onGuardar: (datos: { fechaTermino: string; costoManoObra: number; costoMateriales: number }) => void | Promise<void>;
 }) {
   const planificada = intervencion.fechaTermino ?? intervencion.fechaInicio;
   const [fechaTermino, setFechaTermino] = useState(planificada <= hoy ? planificada : hoy);
   const [manoObra, setManoObra] = useState(String(intervencion.costoManoObra || ""));
   const [materiales, setMateriales] = useState(String(intervencion.costoMateriales || ""));
-  const [error, setError] = useState<string | null>(null);
+  const { guardando, error, setError, guardar } = useGuardado();
 
   function enviar(evento: FormEvent) {
     evento.preventDefault();
@@ -383,7 +422,7 @@ function FormHecha({
     if (![costoManoObra, costoMateriales].every((n) => Number.isFinite(n) && n >= 0)) {
       return setError("Revisa los costos.");
     }
-    onGuardar({ fechaTermino, costoManoObra, costoMateriales });
+    void guardar(() => onGuardar({ fechaTermino, costoManoObra, costoMateriales }));
   }
 
   return (
@@ -415,10 +454,209 @@ function FormHecha({
         <button type="button" onClick={onCerrar} className="min-h-11 rounded-md border border-neutral-300 px-4 text-sm">
           Cancelar
         </button>
-        <button type="submit" className="min-h-11 rounded-md bg-[#e30613] px-4 text-sm font-medium text-white">
-          Guardar
-        </button>
+        <BotonGuardar guardando={guardando} />
       </DialogFooter>
     </form>
+  );
+}
+
+export type DatosDocumento = {
+  intervencionId: string;
+  tipoDocumento: TipoDocumentoFachada;
+  categoria: CategoriaDocumentoFachada;
+  archivo: File;
+};
+
+const TIPOS_DOCUMENTO: TipoDocumentoFachada[] = ["cotizacion", "factura", "boleta"];
+
+export function textoIntervencion(i: IntervencionDemo): string {
+  return `${i.tipos.map((t) => TIPO_DEMO_LABEL[t]).join(" + ")} · ${formatoFecha(i.fechaInicio)}`;
+}
+
+/** Subir un documento: siempre asociado a una intervención y a su tipo. */
+export function DialogoDocumento({
+  abierto,
+  nombreFachada: nombre,
+  intervenciones,
+  onCerrar,
+  onGuardar,
+}: {
+  abierto: boolean;
+  nombreFachada: string;
+  intervenciones: IntervencionDemo[];
+  onCerrar: () => void;
+  onGuardar: (datos: DatosDocumento) => void | Promise<void>;
+}) {
+  return (
+    <Dialog open={abierto} onOpenChange={(a) => (a ? null : onCerrar())}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+        {abierto ? (
+          <FormDocumento nombre={nombre} intervenciones={intervenciones} onCerrar={onCerrar} onGuardar={onGuardar} />
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function FormDocumento({
+  nombre,
+  intervenciones,
+  onCerrar,
+  onGuardar,
+}: {
+  nombre: string;
+  intervenciones: IntervencionDemo[];
+  onCerrar: () => void;
+  onGuardar: (datos: DatosDocumento) => void | Promise<void>;
+}) {
+  const ordenadas = [...intervenciones].sort((a, b) => b.fechaInicio.localeCompare(a.fechaInicio));
+  const [intervencionId, setIntervencionId] = useState(ordenadas[0]?.id ?? "");
+  const [tipoDocumento, setTipoDocumento] = useState<TipoDocumentoFachada>("cotizacion");
+  const [categoria, setCategoria] = useState<CategoriaDocumentoFachada>("mano_de_obra");
+  const [archivo, setArchivo] = useState<File | null>(null);
+  const { guardando, error, setError, guardar } = useGuardado();
+
+  function enviar(evento: FormEvent) {
+    evento.preventDefault();
+    if (!intervencionId) return setError("Elige la intervención.");
+    if (!archivo) return setError("Elige el archivo.");
+    void guardar(() => onGuardar({ intervencionId, tipoDocumento, categoria, archivo }));
+  }
+
+  return (
+    <form onSubmit={enviar} className="space-y-4">
+      <DialogHeader>
+        <DialogTitle>Subir documento</DialogTitle>
+        <DialogDescription>{nombre}</DialogDescription>
+      </DialogHeader>
+      {ordenadas.length === 0 ? (
+        <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          Primero registra o programa una intervención: cada documento va asociado a una.
+        </p>
+      ) : (
+        <>
+          <Campo etiqueta="Intervención">
+            <select className={`${CAMPO} h-11`} value={intervencionId} onChange={(e) => setIntervencionId(e.target.value)}>
+              {ordenadas.map((i) => (
+                <option key={i.id} value={i.id}>
+                  {textoIntervencion(i)}
+                </option>
+              ))}
+            </select>
+          </Campo>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Campo etiqueta="Tipo de documento">
+              <select
+                className={`${CAMPO} h-11`}
+                value={tipoDocumento}
+                onChange={(e) => setTipoDocumento(e.target.value as TipoDocumentoFachada)}
+              >
+                {TIPOS_DOCUMENTO.map((t) => (
+                  <option key={t} value={t}>
+                    {TIPO_DOCUMENTO_FACHADA_LABEL[t]}
+                  </option>
+                ))}
+              </select>
+            </Campo>
+            <Campo etiqueta="¿De qué es?">
+              <select
+                className={`${CAMPO} h-11`}
+                value={categoria}
+                onChange={(e) => setCategoria(e.target.value as CategoriaDocumentoFachada)}
+              >
+                {CATEGORIAS_DOCUMENTO_FACHADA.map((c) => (
+                  <option key={c} value={c}>
+                    {CATEGORIA_DOCUMENTO_FACHADA_LABEL[c]}
+                  </option>
+                ))}
+              </select>
+            </Campo>
+          </div>
+          <Campo etiqueta="Archivo (PDF o imagen)">
+            <input
+              type="file"
+              accept="application/pdf,image/*"
+              className="block w-full text-sm"
+              onChange={(e) => setArchivo(e.target.files?.[0] ?? null)}
+            />
+          </Campo>
+        </>
+      )}
+      {error ? (
+        <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
+      <DialogFooter>
+        <button type="button" onClick={onCerrar} className="min-h-11 rounded-md border border-neutral-300 px-4 text-sm">
+          Cancelar
+        </button>
+        {ordenadas.length ? <BotonGuardar guardando={guardando} /> : null}
+      </DialogFooter>
+    </form>
+  );
+}
+
+/** "¿En qué fachada?": para registrar o programar desde la vista principal. */
+export function DialogoElegirFachada({
+  abierto,
+  titulo,
+  fachadas,
+  onElegir,
+  onCerrar,
+}: {
+  abierto: boolean;
+  titulo: string;
+  fachadas: FachadaVista[];
+  onElegir: (codigo: string) => void;
+  onCerrar: () => void;
+}) {
+  const [busqueda, setBusqueda] = useState("");
+  const filas = filtrarFachadas(fachadas, busqueda, "todas");
+  return (
+    <Dialog
+      open={abierto}
+      onOpenChange={(a) => {
+        if (!a) {
+          setBusqueda("");
+          onCerrar();
+        }
+      }}
+    >
+      <DialogContent className="flex max-h-[90dvh] flex-col sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>¿En qué fachada?</DialogTitle>
+          <DialogDescription>{titulo}</DialogDescription>
+        </DialogHeader>
+        <input
+          type="search"
+          value={busqueda}
+          onChange={(e) => setBusqueda(e.target.value)}
+          placeholder="Buscar por código, unidad o calle"
+          aria-label="Buscar fachada"
+          className={`${CAMPO} h-11`}
+        />
+        <ul className="-mx-1 min-h-0 flex-1 space-y-1 overflow-y-auto px-1">
+          {filas.map((f) => (
+            <li key={f.codigo}>
+              <button
+                type="button"
+                onClick={() => {
+                  setBusqueda("");
+                  onElegir(f.codigo);
+                }}
+                className="flex min-h-11 w-full items-center gap-3 rounded-md border border-neutral-200 px-3 py-2 text-left text-sm hover:bg-neutral-50"
+              >
+                <span className="font-mono text-xs text-neutral-500">{f.codigo}</span>
+                <span className="min-w-0 flex-1 truncate">
+                  {nombreFachada(f)} · hacia {f.hacia}
+                </span>
+              </button>
+            </li>
+          ))}
+          {filas.length === 0 ? <li className="py-6 text-center text-sm text-neutral-500">Ninguna coincide.</li> : null}
+        </ul>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -8,8 +8,8 @@
  */
 
 import { FACHADAS_DEL_PLANO, type FachadaDelPlano } from "@/app/dev/fachadas-v2/esqueleto/fachadasDelPlano";
-import { sumarDias } from "@/app/dev/fachadas-v2/esqueleto/calendario";
-import { TIPO_DEMO_LABEL } from "@/app/dev/fachadas-v2/esqueleto/logica";
+import { sumarDias } from "@/lib/fachadas/vista/calendario";
+import { TIPO_DEMO_LABEL } from "@/lib/fachadas/vista/logica";
 import type {
   ArchivoDemo,
   EjecutorDemo,
@@ -17,7 +17,7 @@ import type {
   IntervencionDemo,
   OrigenIntervencion,
   TipoDemo,
-} from "@/app/dev/fachadas-v2/esqueleto/logica";
+} from "@/lib/fachadas/vista/logica";
 
 export const REPARTO_EJEMPLO = {
   al_dia: 20,

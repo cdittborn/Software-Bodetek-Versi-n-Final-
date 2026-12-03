@@ -1,11 +1,10 @@
 "use client";
 
-import { useRef, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { PlanoFachadas } from "@/components/fachadas/plano/PlanoFachadas";
 import { etiquetaChipVencimiento, TIPO_INTERVENCION_FACHADA_LABEL } from "@/lib/fachadas/indicadores";
 import type { EstadoPlano } from "@/lib/fachadas/plano";
-import type { FachadaDelPlano } from "@/app/dev/fachadas-v2/esqueleto/fachadasDelPlano";
-import { ChipEstado, MarcaEstimado } from "@/app/dev/fachadas-v2/esqueleto/VistaPrincipal";
+import { ChipEstado, MarcaEstimado } from "@/components/fachadas/vista/VistaPrincipal";
 import {
   costoEsReal,
   EJECUTOR_DEMO_LABEL,
@@ -17,12 +16,15 @@ import {
   nombreFachada,
   TIPO_DEMO_LABEL,
   vencimientosDemo,
+  m2EsEstimado,
+  m2Fachada,
   type ArchivoDemo,
+  type FachadaVista,
   type DocumentoDemo,
   type EvaluacionDemo,
   type IntervencionDemo,
   type MomentoArchivo,
-} from "@/app/dev/fachadas-v2/esqueleto/logica";
+} from "@/lib/fachadas/vista/logica";
 
 const COLOR_VENCIMIENTO = {
   vencido: "bg-red-50 text-red-700",
@@ -118,9 +120,10 @@ export function FichaFachada({
   onEvaluar,
   onMarcarHecha,
   onSubirArchivos,
-  onSubirDocumentos,
+  onSubirDocumento,
+  onBorrarIntervencion,
 }: {
-  fachada: FachadaDelPlano;
+  fachada: FachadaVista;
   estado: EstadoPlano;
   hoy: string;
   puedeEditar: boolean;
@@ -133,9 +136,41 @@ export function FichaFachada({
   onProgramar: () => void;
   onEvaluar: () => void;
   onMarcarHecha: (intervencion: IntervencionDemo) => void;
-  onSubirArchivos: (momento: MomentoArchivo, archivos: File[]) => void;
-  onSubirDocumentos: (archivos: File[]) => void;
+  onSubirArchivos: (momento: MomentoArchivo, archivos: File[]) => void | Promise<void>;
+  /** Abre el formulario para subir un documento (asociado a una intervención). */
+  onSubirDocumento: () => void;
+  /** Solo para quien puede borrar (Gerente General y Administrador). */
+  onBorrarIntervencion?: (intervencion: IntervencionDemo) => Promise<void>;
 }) {
+  const [subiendo, setSubiendo] = useState<string | null>(null);
+  const [errorAccion, setErrorAccion] = useState<string | null>(null);
+
+  async function subir(momento: MomentoArchivo, files: File[]) {
+    setErrorAccion(null);
+    setSubiendo(`Subiendo ${files.length} archivo${files.length === 1 ? "" : "s"}…`);
+    try {
+      await onSubirArchivos(momento, files);
+    } catch (e) {
+      setErrorAccion(e instanceof Error ? e.message : "No se pudo subir.");
+    } finally {
+      setSubiendo(null);
+    }
+  }
+
+  async function borrar(i: IntervencionDemo) {
+    if (!onBorrarIntervencion) return;
+    const ok = window.confirm(
+      "¿Borrar esta intervención? Se borran también sus tipos de trabajo y documentos. No se puede deshacer.",
+    );
+    if (!ok) return;
+    setErrorAccion(null);
+    try {
+      await onBorrarIntervencion(i);
+    } catch (e) {
+      setErrorAccion(e instanceof Error ? e.message : "No se pudo borrar.");
+    }
+  }
+
   const vencimientos = vencimientosDemo(fachada, intervenciones, evaluacion, hoy);
   const ordenadas = [...intervenciones].sort((a, b) => b.fechaInicio.localeCompare(a.fechaInicio));
   const antes = archivos.filter((a) => a.momento === "antes");
@@ -168,7 +203,7 @@ export function FichaFachada({
             </button>
           </div>
         ) : (
-          <p className="rounded-md bg-neutral-100 px-3 py-2 text-sm text-neutral-600">Solo gerencia puede editar esta ficha.</p>
+          <p className="rounded-md bg-neutral-100 px-3 py-2 text-sm text-neutral-600">Solo usuarios con permiso de edición pueden editar esta ficha.</p>
         )}
       </header>
 
@@ -194,8 +229,8 @@ export function FichaFachada({
             <div>
               <dt className="text-neutral-500">Superficie</dt>
               <dd className="font-medium">
-                {formatoM2(fachada.m2Estimado)}
-                <MarcaEstimado />
+                {formatoM2(m2Fachada(fachada))}
+                {m2EsEstimado(fachada) ? <MarcaEstimado /> : <span className="ml-1 text-xs text-neutral-500">medido</span>}
               </dd>
             </div>
             <div>
@@ -216,6 +251,17 @@ export function FichaFachada({
         </Seccion>
       </div>
 
+      {subiendo ? (
+        <p role="status" className="rounded-md bg-blue-50 px-3 py-2 text-sm text-blue-800">
+          {subiendo}
+        </p>
+      ) : null}
+      {errorAccion ? (
+        <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+          {errorAccion}
+        </p>
+      ) : null}
+
       <Seccion titulo="Fotos y videos">
         <div className="grid gap-4 md:grid-cols-2">
           {(
@@ -233,7 +279,7 @@ export function FichaFachada({
                   <BotonSubir
                     etiqueta={`Subir fotos o videos — ${titulo.toLowerCase()}`}
                     accept="image/*,video/*"
-                    onArchivos={(files) => onSubirArchivos(momento, files)}
+                    onArchivos={(files) => void subir(momento, files)}
                   />
                 ) : null}
               </div>
@@ -263,9 +309,6 @@ export function FichaFachada({
                   >
                     {ESTADO_INTERVENCION_DEMO_LABEL[estadoIntervencionDemo(i, hoy)]}
                   </span>
-                  {i.origen === "programada" ? (
-                    <span className="text-xs text-neutral-500">{i.hecha ? "· programada y hecha" : "· programada"}</span>
-                  ) : null}
                   {puedeEditar && i.origen === "programada" && !i.hecha ? (
                     <button
                       type="button"
@@ -273,6 +316,15 @@ export function FichaFachada({
                       className="ml-auto min-h-9 rounded-md border border-neutral-300 bg-white px-3 text-xs font-medium"
                     >
                       Marcar como hecha
+                    </button>
+                  ) : null}
+                  {onBorrarIntervencion ? (
+                    <button
+                      type="button"
+                      onClick={() => void borrar(i)}
+                      className={`${puedeEditar && i.origen === "programada" && !i.hecha ? "" : "ml-auto "}min-h-9 rounded-md px-3 text-xs font-medium text-red-700 hover:bg-red-50`}
+                    >
+                      Borrar
                     </button>
                   ) : null}
                 </div>
@@ -324,7 +376,13 @@ export function FichaFachada({
           titulo="Documentos"
           accion={
             puedeEditar ? (
-              <BotonSubir etiqueta="Subir documento" accept="application/pdf,image/*" onArchivos={onSubirDocumentos} />
+              <button
+                type="button"
+                onClick={onSubirDocumento}
+                className="min-h-11 rounded-md border border-neutral-300 bg-white px-3 text-sm"
+              >
+                Subir documento
+              </button>
             ) : null
           }
         >
@@ -334,9 +392,16 @@ export function FichaFachada({
             <ul className="divide-y divide-neutral-100 text-sm">
               {documentos.map((d) => (
                 <li key={d.id} className="flex items-center justify-between gap-2 py-2">
-                  <a href={d.url} target="_blank" rel="noreferrer" className="truncate underline-offset-2 hover:underline">
-                    {d.nombre}
-                  </a>
+                  <span className="min-w-0">
+                    {d.url ? (
+                      <a href={d.url} target="_blank" rel="noreferrer" className="block truncate underline-offset-2 hover:underline">
+                        {d.nombre}
+                      </a>
+                    ) : (
+                      <span className="block truncate">{d.nombre}</span>
+                    )}
+                    {d.detalle ? <span className="block truncate text-xs text-neutral-500">{d.detalle}</span> : null}
+                  </span>
                   <span className="shrink-0 text-xs text-neutral-500">{formatoFecha(d.fecha)}</span>
                 </li>
               ))}

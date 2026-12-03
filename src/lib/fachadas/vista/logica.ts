@@ -1,13 +1,10 @@
 /**
- * Reglas del esqueleto de Fachadas (demo /dev, sin base de datos).
+ * Reglas de la vista de Fachadas (Imagen › Fachadas). Las usan la pantalla real y la demo /dev.
  *
- * El estado de cada fachada NO se elige a mano: sale de sus intervenciones,
- * con la misma función del módulo real (`estadoCalculadoFachada`). Solo se
- * agrega "Sin evaluar": la fachada nunca se marcó como evaluada y no tiene
- * intervenciones.
+ * El estado de cada fachada NO se elige a mano: sale de sus intervenciones, con la regla de
+ * vencimientos del módulo (`estadoCalculadoFachada`), más "Sin evaluar" y la regla de 30 días.
  *
- * Hojalatería es un cuarto tipo solo en esta demo. En la base hoy no es un
- * tipo, así que no tiene frecuencia ni vencimiento.
+ * Hojalatería es el cuarto tipo de trabajo. No tiene frecuencia ni vencimiento.
  */
 
 import {
@@ -20,7 +17,38 @@ import {
 } from "@/lib/fachadas/indicadores";
 import type { EstadoIntervencionFachada } from "@/lib/fachadas/estado";
 import type { EstadoPlano } from "@/lib/fachadas/plano";
-import type { FachadaDelPlano } from "@/app/dev/fachadas-v2/esqueleto/fachadasDelPlano";
+
+export type TipoFachadaPlano = "Exterior" | "Interior";
+
+/** Una fachada del plano, con sus datos para la vista. */
+export type FachadaVista = {
+  /** Id en la base (null en la demo). */
+  id?: string | null;
+  codigo: string;
+  idPlano: string;
+  sitio: number;
+  unidad: string;
+  numero: number;
+  tipo: TipoFachadaPlano;
+  hacia: string;
+  /** m² estimados del plano (largo × alto supuesto). */
+  m2Estimado: number;
+  /** m² medidos (fachadas.superficie_m2). Si existen, mandan sobre los estimados. */
+  m2Medido?: number | null;
+  /** Frecuencias en meses (0 o vacío = las de siempre: 6, 24 y 24). */
+  frecuencias?: { limpieza: number; reparacion: number; pintura: number };
+};
+
+/** Alias usado por la demo. */
+type FachadaDelPlano = FachadaVista;
+
+export function m2Fachada(fachada: Pick<FachadaVista, "m2Estimado" | "m2Medido">): number {
+  return fachada.m2Medido != null && fachada.m2Medido > 0 ? fachada.m2Medido : fachada.m2Estimado;
+}
+
+export function m2EsEstimado(fachada: Pick<FachadaVista, "m2Medido">): boolean {
+  return !(fachada.m2Medido != null && fachada.m2Medido > 0);
+}
 
 export const TIPOS_DEMO = ["limpieza", "reparacion", "pintura", "hojalateria"] as const;
 export type TipoDemo = (typeof TIPOS_DEMO)[number];
@@ -86,6 +114,8 @@ export type DocumentoDemo = {
   nombre: string;
   url: string;
   fecha: string;
+  /** Por ejemplo "Factura · Mano de obra · Pintura del 3 dic 2026". */
+  detalle?: string;
 };
 
 export type EstadoIntervencionDemo = "programada" | "en_ejecucion" | "terminada" | "atrasada";
@@ -118,7 +148,9 @@ export function estadoIntervencionDemo(
   intervencion: Pick<IntervencionDemo, "fechaInicio" | "fechaTermino" | "origen" | "hecha">,
   hoy: string,
 ): EstadoIntervencionDemo {
-  if (intervencion.origen === "programada" && !intervencion.hecha) {
+  if (intervencion.origen === "programada") {
+    // Marcada como hecha: terminada, sin importar las fechas (en la base, estado = terminada).
+    if (intervencion.hecha) return "terminada";
     if (finIntervencion(intervencion) < hoy) return "atrasada";
     return intervencion.fechaInicio <= hoy ? "en_ejecucion" : "programada";
   }
@@ -175,10 +207,10 @@ export function aFachadaIndicadores(
     id: fachada.codigo,
     nombre: nombreFachada(fachada),
     recintoId: null,
-    superficieM2: fachada.m2Estimado,
-    frecuenciaLimpiezaMeses: 0,
-    frecuenciaReparacionMeses: 0,
-    frecuenciaPinturaMeses: 0,
+    superficieM2: m2Fachada(fachada),
+    frecuenciaLimpiezaMeses: fachada.frecuencias?.limpieza ?? 0,
+    frecuenciaReparacionMeses: fachada.frecuencias?.reparacion ?? 0,
+    frecuenciaPinturaMeses: fachada.frecuencias?.pintura ?? 0,
     ultimaLimpiezaFecha: evaluacion?.ultimaLimpieza ?? null,
     ultimaReparacionFecha: evaluacion?.ultimaReparacion ?? null,
     ultimaPinturaFecha: evaluacion?.ultimaPintura ?? null,
@@ -258,11 +290,11 @@ export function indicadoresDemo(
   let m2Intervenidos = 0;
   let m2Total = 0;
   for (const fachada of fachadas) {
-    m2Total += fachada.m2Estimado;
+    m2Total += m2Fachada(fachada);
     const estado = estadoFachadaDemo(fachada, intervenciones, evaluaciones[fachada.codigo] ?? null, hoy);
     if (estado === "al_dia" || estado === "en_ejecucion") {
       intervenidas += 1;
-      m2Intervenidos += fachada.m2Estimado;
+      m2Intervenidos += m2Fachada(fachada);
     }
   }
   let costoTotal = 0;
@@ -277,7 +309,7 @@ export function indicadoresDemo(
   // Costo por m²: lo gastado dividido por los m² de las fachadas donde se gastó.
   const m2ConCosto = fachadas
     .filter((f) => conTerminadas.has(f.codigo))
-    .reduce((suma, f) => suma + f.m2Estimado, 0);
+    .reduce((suma, f) => suma + m2Fachada(f), 0);
   return {
     intervenidas,
     totalFachadas: fachadas.length,

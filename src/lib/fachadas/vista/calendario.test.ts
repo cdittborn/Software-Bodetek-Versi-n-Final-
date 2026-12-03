@@ -10,8 +10,8 @@ import {
   segmentosSemana,
   semanasDelMes,
   sumarDias,
-} from "@/app/dev/fachadas-v2/esqueleto/calendario";
-import { indicadoresDemo, type IntervencionDemo } from "@/app/dev/fachadas-v2/esqueleto/logica";
+} from "@/lib/fachadas/vista/calendario";
+import { indicadoresDemo, type IntervencionDemo } from "@/lib/fachadas/vista/logica";
 
 const HOY = "2026-12-03";
 

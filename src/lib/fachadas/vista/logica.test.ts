@@ -10,7 +10,7 @@ import {
   validarIntervencion,
   vencimientosDemo,
   type IntervencionDemo,
-} from "@/app/dev/fachadas-v2/esqueleto/logica";
+} from "@/lib/fachadas/vista/logica";
 
 const HOY = "2026-12-03";
 const F01 = FACHADAS_DEL_PLANO[0];

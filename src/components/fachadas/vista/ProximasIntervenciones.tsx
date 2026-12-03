@@ -14,8 +14,8 @@ import {
   semanasDelMes,
   type EventoCalendario,
   type SituacionEvento,
-} from "@/app/dev/fachadas-v2/esqueleto/calendario";
-import { formatoFecha, TIPOS_DEMO, TIPO_DEMO_LABEL } from "@/app/dev/fachadas-v2/esqueleto/logica";
+} from "@/lib/fachadas/vista/calendario";
+import { formatoFecha, TIPOS_DEMO, TIPO_DEMO_LABEL } from "@/lib/fachadas/vista/logica";
 
 const MESES = [
   "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",

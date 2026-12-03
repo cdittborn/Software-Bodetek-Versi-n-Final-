@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { FACHADAS_DEL_PLANO } from "@/app/dev/fachadas-v2/esqueleto/fachadasDelPlano";
-import { eventosCalendario, proximosDias, sumarDias } from "@/app/dev/fachadas-v2/esqueleto/calendario";
+import { eventosCalendario, proximosDias, sumarDias } from "@/lib/fachadas/vista/calendario";
 import { ejemploCompletoDemo, INICIO_EJEMPLO, REPARTO_EJEMPLO } from "@/app/dev/fachadas-v2/esqueleto/ejemploCompleto";
-import { estadoFachadaDemo, estadoIntervencionDemo, indicadoresDemo } from "@/app/dev/fachadas-v2/esqueleto/logica";
+import { estadoFachadaDemo, estadoIntervencionDemo, indicadoresDemo } from "@/lib/fachadas/vista/logica";
 
 for (const HOY of ["2026-12-03", "2027-01-20"]) {
   test(`ejemplo completo (${HOY}): el reparto de estados calza`, () => {

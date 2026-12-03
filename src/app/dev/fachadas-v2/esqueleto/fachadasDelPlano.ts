@@ -3,18 +3,9 @@
 // Los m² son ESTIMADOS (largo del plano × alto supuesto), no medidos.
 // La geometría (trazos) es la de src/components/fachadas/plano/geometria.ts: es idéntica.
 
-export type TipoFachadaPlano = "Exterior" | "Interior";
+import type { FachadaVista } from "@/lib/fachadas/vista/logica";
 
-export type FachadaDelPlano = {
-  codigo: string;
-  idPlano: string;
-  sitio: number;
-  unidad: string;
-  numero: number;
-  tipo: TipoFachadaPlano;
-  hacia: string;
-  m2Estimado: number;
-};
+export type FachadaDelPlano = FachadaVista;
 
 export const FACHADAS_DEL_PLANO: FachadaDelPlano[] = [
   { codigo: "F-01", idPlano: "s1-bodega-1a-f1", sitio: 1, unidad: "Bodega 1A", numero: 1, tipo: "Exterior", hacia: "Calle Iquique", m2Estimado: 192 },

@@ -1,19 +1,21 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { PlanoFachadas, type FichaPlano, type VariantePlano } from "@/components/fachadas/plano/PlanoFachadas";
 import { ESTADOS_PLANO, estiloEstado, type EstadoPlano } from "@/lib/fachadas/plano";
-import { FACHADAS_DEL_PLANO } from "@/app/dev/fachadas-v2/esqueleto/fachadasDelPlano";
-import type { EventoCalendario } from "@/app/dev/fachadas-v2/esqueleto/calendario";
-import { ProximasIntervenciones } from "@/app/dev/fachadas-v2/esqueleto/ProximasIntervenciones";
+import type { EventoCalendario } from "@/lib/fachadas/vista/calendario";
+import { ProximasIntervenciones } from "@/components/fachadas/vista/ProximasIntervenciones";
 import {
   filtrarFachadas,
   formatoM2,
   formatoPesos,
+  m2EsEstimado,
+  m2Fachada,
   nombreFachada,
+  type FachadaVista,
   type FiltroTipo,
   type IndicadoresDemo,
-} from "@/app/dev/fachadas-v2/esqueleto/logica";
+} from "@/lib/fachadas/vista/logica";
 
 export function ChipEstado({ estado }: { estado: EstadoPlano }) {
   const estilo = estiloEstado(estado);
@@ -48,9 +50,63 @@ function Indicador({ titulo, valor, detalle }: { titulo: string; valor: React.Re
   );
 }
 
-const NOMBRES: Record<string, string> = Object.fromEntries(
-  FACHADAS_DEL_PLANO.map((f) => [f.codigo, nombreFachada(f)]),
-);
+/** m² de la fachada: medidos si existen; si no, estimados con su marca. */
+function M2Celda({ fachada }: { fachada: FachadaVista }) {
+  return (
+    <>
+      {formatoM2(m2Fachada(fachada))}{" "}
+      {m2EsEstimado(fachada) ? <span className="text-[11px] text-amber-800">est.</span> : null}
+    </>
+  );
+}
+
+/** En el celular: tarjetas agrupadas por unidad, en vez de la tabla. */
+function TarjetasPorUnidad({
+  filas,
+  estadosPorCodigo,
+  onAbrirFicha,
+}: {
+  filas: FachadaVista[];
+  estadosPorCodigo: Record<string, EstadoPlano>;
+  onAbrirFicha: (codigo: string) => void;
+}) {
+  const grupos: { unidad: string; filas: FachadaVista[] }[] = [];
+  for (const f of filas) {
+    const grupo = grupos.find((g) => g.unidad === f.unidad);
+    if (grupo) grupo.filas.push(f);
+    else grupos.push({ unidad: f.unidad, filas: [f] });
+  }
+  return (
+    <div data-tarjetas className="space-y-4 md:hidden">
+      {grupos.map((g) => (
+        <section key={g.unidad} aria-label={g.unidad}>
+          <h3 className="mb-1.5 text-sm font-semibold text-neutral-700">{g.unidad}</h3>
+          <ul className="space-y-2">
+            {g.filas.map((f) => (
+              <li key={f.codigo}>
+                <button
+                  type="button"
+                  onClick={() => onAbrirFicha(f.codigo)}
+                  className="flex min-h-14 w-full items-center gap-3 rounded-lg border border-neutral-200 bg-white p-3 text-left"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold">
+                      <span className="font-mono text-xs text-neutral-500">{f.codigo}</span> · Fachada {f.numero}
+                    </span>
+                    <span className="block truncate text-xs text-neutral-600">
+                      {f.tipo} · hacia {f.hacia} · <M2Celda fachada={f} />
+                    </span>
+                  </span>
+                  <ChipEstado estado={estadosPorCodigo[f.codigo] ?? "sin_evaluar"} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
 
 const FILTROS: { valor: FiltroTipo; etiqueta: string }[] = [
   { valor: "todas", etiqueta: "Todas" },
@@ -59,6 +115,8 @@ const FILTROS: { valor: FiltroTipo; etiqueta: string }[] = [
 ];
 
 export function VistaPrincipal({
+  fachadas,
+  acciones,
   variante,
   estadosPorCodigo,
   indicadores,
@@ -66,6 +124,9 @@ export function VistaPrincipal({
   hoy,
   onAbrirFicha,
 }: {
+  fachadas: FachadaVista[];
+  /** Botones arriba (por ejemplo, Registrar y Programar intervención). */
+  acciones?: ReactNode;
   variante: VariantePlano;
   estadosPorCodigo: Record<string, EstadoPlano>;
   indicadores: IndicadoresDemo;
@@ -77,25 +138,35 @@ export function VistaPrincipal({
   const [filtro, setFiltro] = useState<FiltroTipo>("todas");
   const [ampliado, setAmpliado] = useState(false);
 
+  const nombres = useMemo(
+    () => Object.fromEntries(fachadas.map((f) => [f.codigo, nombreFachada(f)])),
+    [fachadas],
+  );
+
   const { estadosPorPlano, fichasPorPlano, codigoPorPlano } = useMemo(() => {
     const estados: Record<string, EstadoPlano> = {};
     const fichas: Record<string, FichaPlano> = {};
     const codigos: Record<string, string> = {};
-    for (const f of FACHADAS_DEL_PLANO) {
+    for (const f of fachadas) {
       estados[f.idPlano] = estadosPorCodigo[f.codigo] ?? "sin_evaluar";
-      fichas[f.idPlano] = { superficieM2: f.m2Estimado, superficieEstimada: true, ultimaIntervencion: null };
+      fichas[f.idPlano] = {
+        superficieM2: m2Fachada(f),
+        superficieEstimada: m2EsEstimado(f),
+        ultimaIntervencion: null,
+      };
       codigos[f.idPlano] = f.codigo;
     }
     return { estadosPorPlano: estados, fichasPorPlano: fichas, codigoPorPlano: codigos };
-  }, [estadosPorCodigo]);
+  }, [fachadas, estadosPorCodigo]);
 
   const conteo = useMemo(() => {
     const c = Object.fromEntries(ESTADOS_PLANO.map((e) => [e, 0])) as Record<EstadoPlano, number>;
-    for (const f of FACHADAS_DEL_PLANO) c[estadosPorCodigo[f.codigo] ?? "sin_evaluar"] += 1;
+    for (const f of fachadas) c[estadosPorCodigo[f.codigo] ?? "sin_evaluar"] += 1;
     return c;
-  }, [estadosPorCodigo]);
+  }, [fachadas, estadosPorCodigo]);
 
-  const filas = filtrarFachadas(FACHADAS_DEL_PLANO, busqueda, filtro);
+  const hayEstimados = fachadas.some((f) => m2EsEstimado(f));
+  const filas = filtrarFachadas(fachadas, busqueda, filtro);
   const abrirDesdePlano = (idPlano: string) => {
     const codigo = codigoPorPlano[idPlano];
     if (codigo) onAbrirFicha(codigo);
@@ -103,6 +174,7 @@ export function VistaPrincipal({
 
   return (
     <div className="space-y-6">
+      {acciones ? <div className="flex flex-wrap justify-end gap-2">{acciones}</div> : null}
       <section aria-label="Indicadores" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Indicador
           titulo="Fachadas intervenidas"
@@ -114,17 +186,17 @@ export function VistaPrincipal({
           valor={
             <>
               {formatoM2(indicadores.m2Intervenidos)}
-              <MarcaEstimado />
+              {hayEstimados ? <MarcaEstimado /> : null}
             </>
           }
-          detalle={`de ${formatoM2(indicadores.m2Total)} estimados`}
+          detalle={`de ${formatoM2(indicadores.m2Total)}${hayEstimados ? " (estimados)" : ""}`}
         />
         <Indicador titulo="Costo total" valor={formatoPesos(indicadores.costoTotal)} detalle="Solo intervenciones terminadas" />
         <Indicador titulo="Materiales" valor={formatoPesos(indicadores.costoMateriales)} detalle="Solo intervenciones terminadas" />
         <Indicador
           titulo="Costo por m²"
           valor={indicadores.costoPorM2 == null ? "$0" : formatoPesos(indicadores.costoPorM2)}
-          detalle="Sobre los m² estimados de lo terminado"
+          detalle="Sobre los m² de lo terminado"
         />
       </section>
 
@@ -182,7 +254,7 @@ export function VistaPrincipal({
         eventos={eventos}
         hoy={hoy}
         variante={variante}
-        nombres={NOMBRES}
+        nombres={nombres}
         onAbrirFicha={onAbrirFicha}
       />
 
@@ -211,7 +283,11 @@ export function VistaPrincipal({
             ))}
           </div>
         </div>
-        <div className="overflow-x-auto">
+        <TarjetasPorUnidad filas={filas} estadosPorCodigo={estadosPorCodigo} onAbrirFicha={onAbrirFicha} />
+        {filas.length === 0 ? (
+          <p className="py-8 text-center text-sm text-neutral-500 md:hidden">Ninguna fachada coincide con la búsqueda.</p>
+        ) : null}
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[640px] text-left text-sm">
             <thead className="border-b border-neutral-200 text-xs uppercase tracking-wide text-neutral-500">
               <tr>
@@ -220,7 +296,7 @@ export function VistaPrincipal({
                 <th className="py-2 pr-3 font-medium">N°</th>
                 <th className="py-2 pr-3 font-medium">Tipo</th>
                 <th className="py-2 pr-3 font-medium">Hacia</th>
-                <th className="py-2 pr-3 text-right font-medium">m² (estimado)</th>
+                <th className="py-2 pr-3 text-right font-medium">m²</th>
                 <th className="py-2 font-medium">Estado</th>
               </tr>
             </thead>
@@ -249,7 +325,7 @@ export function VistaPrincipal({
                   <td className="py-2 pr-3">{f.tipo}</td>
                   <td className="py-2 pr-3">{f.hacia}</td>
                   <td className="py-2 pr-3 text-right tabular-nums">
-                    {formatoM2(f.m2Estimado)} <span className="text-[11px] text-amber-800">est.</span>
+                    <M2Celda fachada={f} />
                   </td>
                   <td className="py-2">
                     <ChipEstado estado={estadosPorCodigo[f.codigo] ?? "sin_evaluar"} />

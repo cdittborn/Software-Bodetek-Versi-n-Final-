@@ -5,16 +5,20 @@ import type { VariantePlano } from "@/components/fachadas/plano/PlanoFachadas";
 import { hoyIsoChile } from "@/lib/fachadas/ficha";
 import type { EstadoPlano } from "@/lib/fachadas/plano";
 import { FACHADAS_DEL_PLANO } from "@/app/dev/fachadas-v2/esqueleto/fachadasDelPlano";
-import { ejemploDemo, eventosCalendario } from "@/app/dev/fachadas-v2/esqueleto/calendario";
+import { ejemploDemo, eventosCalendario } from "@/lib/fachadas/vista/calendario";
 import { ejemploCompletoDemo } from "@/app/dev/fachadas-v2/esqueleto/ejemploCompleto";
 import {
+  DialogoDocumento,
   DialogoEvaluar,
   DialogoHecha,
   DialogoIntervencion,
+  textoIntervencion,
+  type DatosDocumento,
   type ModoIntervencion,
-} from "@/app/dev/fachadas-v2/esqueleto/Formularios";
-import { FichaFachada } from "@/app/dev/fachadas-v2/esqueleto/FichaFachada";
-import { VistaPrincipal } from "@/app/dev/fachadas-v2/esqueleto/VistaPrincipal";
+} from "@/components/fachadas/vista/Formularios";
+import { CATEGORIA_DOCUMENTO_FACHADA_LABEL, TIPO_DOCUMENTO_FACHADA_LABEL } from "@/lib/fachadas/indicadores";
+import { FichaFachada } from "@/components/fachadas/vista/FichaFachada";
+import { VistaPrincipal } from "@/components/fachadas/vista/VistaPrincipal";
 import {
   estadoFachadaDemo,
   indicadoresDemo,
@@ -24,7 +28,7 @@ import {
   type EvaluacionDemo,
   type IntervencionDemo,
   type MomentoArchivo,
-} from "@/app/dev/fachadas-v2/esqueleto/logica";
+} from "@/lib/fachadas/vista/logica";
 
 type Rol = "gerencia" | "otro";
 type Ejemplo = "simple" | "completo";
@@ -56,6 +60,7 @@ export function DemoEsqueleto() {
   const [dialogoIntervencion, setDialogoIntervencion] = useState<ModoIntervencion | null>(null);
   const [dialogoEvaluar, setDialogoEvaluar] = useState(false);
   const [porMarcarHecha, setPorMarcarHecha] = useState<IntervencionDemo | null>(null);
+  const [dialogoDocumento, setDialogoDocumento] = useState(false);
   const [ejemplo, setEjemplo] = useState<Ejemplo | null>(null);
 
   useEffect(() => {
@@ -147,15 +152,21 @@ export function DemoEsqueleto() {
     setArchivos((actual) => [...actual, ...nuevos]);
   }
 
-  function subirDocumentos(codigo: string, files: File[]) {
-    const nuevos = files.map((file) => ({
-      id: nuevoId("doc"),
-      codigo,
-      nombre: file.name,
-      url: URL.createObjectURL(file),
-      fecha: hoy,
-    }));
-    setDocumentos((actual) => [...actual, ...nuevos]);
+  function subirDocumento(codigo: string, datos: DatosDocumento) {
+    const intervencion = intervenciones.find((i) => i.id === datos.intervencionId);
+    setDocumentos((actual) => [
+      ...actual,
+      {
+        id: nuevoId("doc"),
+        codigo,
+        nombre: datos.archivo.name,
+        url: URL.createObjectURL(datos.archivo),
+        fecha: hoy,
+        detalle: `${TIPO_DOCUMENTO_FACHADA_LABEL[datos.tipoDocumento]} · ${CATEGORIA_DOCUMENTO_FACHADA_LABEL[datos.categoria]}${
+          intervencion ? ` · ${textoIntervencion(intervencion)}` : ""
+        }`,
+      },
+    ]);
   }
 
   return (
@@ -227,10 +238,11 @@ export function DemoEsqueleto() {
             onEvaluar={() => setDialogoEvaluar(true)}
             onMarcarHecha={setPorMarcarHecha}
             onSubirArchivos={(momento, files) => subirArchivos(fachada.codigo, momento, files)}
-            onSubirDocumentos={(files) => subirDocumentos(fachada.codigo, files)}
+            onSubirDocumento={() => setDialogoDocumento(true)}
           />
         ) : (
           <VistaPrincipal
+            fachadas={FACHADAS_DEL_PLANO}
             variante={variante}
             estadosPorCodigo={estadosPorCodigo}
             indicadores={indicadores}
@@ -256,6 +268,16 @@ export function DemoEsqueleto() {
                 { ...datos, id: nuevoId("int"), codigo: fachada.codigo, origen, hecha: false },
               ]);
               setDialogoIntervencion(null);
+            }}
+          />
+          <DialogoDocumento
+            abierto={dialogoDocumento}
+            nombreFachada={`${fachada.codigo} · ${nombreFachada(fachada)}`}
+            intervenciones={intervenciones.filter((i) => i.codigo === fachada.codigo)}
+            onCerrar={() => setDialogoDocumento(false)}
+            onGuardar={(datos) => {
+              subirDocumento(fachada.codigo, datos);
+              setDialogoDocumento(false);
             }}
           />
           <DialogoHecha

@@ -13,7 +13,7 @@ import {
   type EvaluacionDemo,
   type IntervencionDemo,
   type TipoDemo,
-} from "@/app/dev/fachadas-v2/esqueleto/logica";
+} from "@/lib/fachadas/vista/logica";
 
 export { sumarDias };
 
