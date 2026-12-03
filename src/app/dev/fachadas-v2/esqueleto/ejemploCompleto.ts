@@ -15,6 +15,7 @@ import type {
   EjecutorDemo,
   EvaluacionDemo,
   IntervencionDemo,
+  OrigenIntervencion,
   TipoDemo,
 } from "@/app/dev/fachadas-v2/esqueleto/logica";
 
@@ -118,11 +119,15 @@ export function ejemploCompletoDemo(hoy: string): EjemploCompleto {
     tipos: TipoDemo[],
     fechaInicio: string,
     fechaTermino: string | null,
-    ejecutor: EjecutorDemo = r.uno(["maestros_bodetek", "proveedor_externo"] as const),
+    origen: OrigenIntervencion,
+    hecha = false,
   ) {
+    const ejecutor = r.uno(["maestros_bodetek", "proveedor_externo"] as const);
     intervenciones.push({
       id: id("ec"),
       codigo: f.codigo,
+      origen,
+      hecha,
       tipos,
       fechaInicio,
       fechaTermino,
@@ -131,16 +136,17 @@ export function ejemploCompletoDemo(hoy: string): EjemploCompleto {
       nota: `${r.uno(NOTAS[tipos[0]])} (ejemplo)`,
     });
   }
-  /** Trabajo ya terminado, de 1 a 4 días. */
-  const terminado = (f: FachadaDelPlano, tipos: TipoDemo[], desde: number, hasta: number) => {
+  /** Trabajo terminado, de 1 a 4 días. `programadaHecha`: se agendó antes y luego se marcó como hecha. */
+  const terminado = (f: FachadaDelPlano, tipos: TipoDemo[], desde: number, hasta: number, programadaHecha = false) => {
     const inicio = pasado(desde, hasta);
     const termino = sumarDias(inicio, r.entero(0, 3));
-    agregar(f, tipos, inicio, termino > sumarDias(hoy, -1) ? sumarDias(hoy, -1) : termino);
+    const fin = termino > sumarDias(hoy, -1) ? sumarDias(hoy, -1) : termino;
+    agregar(f, tipos, inicio, fin, programadaHecha ? "programada" : "registrada", programadaHecha);
   };
-  /** Trabajo futuro dentro de los próximos 2 meses. */
-  const futuro = (f: FachadaDelPlano, tipos: TipoDemo[], desde = 4, hasta = 58) => {
+  /** Trabajo agendado entre `desde` y `hasta` días desde hoy, de 1 a 5 días. */
+  const futuro = (f: FachadaDelPlano, tipos: TipoDemo[], desde: number, hasta: number) => {
     const inicio = sumarDias(hoy, r.entero(desde, hasta));
-    agregar(f, tipos, inicio, sumarDias(inicio, r.entero(0, 4)));
+    agregar(f, tipos, inicio, sumarDias(inicio, r.entero(0, 4)), "programada");
   };
 
   // Reparto: barajar con semilla y cortar por estado.
@@ -177,11 +183,15 @@ export function ejemploCompletoDemo(hoy: string): EjemploCompleto {
       ultimaReparacion: sumarDias(hoy, -r.entero(200, 600)),
       ultimaPintura: pintadaAhora ? null : sumarDias(hoy, -r.entero(200, 600)),
     });
-    // Las primeras 7 se limpiaron en julio: su limpieza semestral vence en los próximos 2 meses.
     if (i < 7) terminado(f, ["limpieza"], 150, 122);
-    else terminado(f, ["limpieza"], 120, 8);
-    if (pintadaAhora) terminado(f, i % 2 ? ["reparacion", "pintura"] : ["pintura"], 140, 15);
+    else if (i < 9) terminado(f, ["limpieza"], 2, 2); // de hace 2 días: se ven tachadas al abrir el calendario
+    else if (i < 11) terminado(f, ["limpieza"], 9, 3);
+    else terminado(f, ["limpieza"], 120, 10);
+    // Algunas pinturas se agendaron antes y se marcaron como hechas.
+    if (pintadaAhora) terminado(f, i % 2 ? ["reparacion", "pintura"] : ["pintura"], 140, 15, i < 10);
     if (i % 6 === 5) terminado(f, ["hojalateria"], 140, 15);
+    // Agendado a más de 30 días: la fachada sigue "Al día".
+    if (i % 4 === 0) futuro(f, r.uno([["limpieza"], ["pintura"], ["reparacion"]] as TipoDemo[][]), 35, 58);
   });
 
   // En ejecución: un trabajo empezado que termina en unos días (uno sin fecha de término).
@@ -189,20 +199,20 @@ export function ejemploCompletoDemo(hoy: string): EjemploCompleto {
     evaluar(f);
     const tipos: TipoDemo[][] = [["pintura"], ["reparacion", "hojalateria"], ["limpieza"], ["reparacion"], ["pintura"]];
     const inicio = sumarDias(hoy, -r.entero(1, 12));
-    agregar(f, tipos[i % tipos.length], inicio, i === 2 ? null : sumarDias(hoy, r.entero(2, 14)));
+    agregar(f, tipos[i % tipos.length], inicio, i === 2 ? null : sumarDias(hoy, r.entero(2, 14)), "registrada");
     if (i < 2) terminado(f, ["limpieza"], 150, 30);
     if (i === 1 || i === 3) futuro(f, ["pintura"], 18, 45);
   });
 
-  // Programadas: uno o dos trabajos futuros.
+  // Programadas: algo agendado en los próximos 30 días (y a veces algo más después).
   grupos.programada.forEach((f, i) => {
     evaluar(f);
-    futuro(f, r.uno([["pintura"], ["reparacion"], ["limpieza"], ["reparacion", "hojalateria"]] as TipoDemo[][]));
-    if (i % 2 === 0) futuro(f, ["pintura"], 30, 58);
+    futuro(f, r.uno([["pintura"], ["reparacion"], ["limpieza"], ["reparacion", "hojalateria"]] as TipoDemo[][]), 4, 28);
+    if (i % 2 === 0) futuro(f, ["pintura"], 32, 58);
     if (i === 3) terminado(f, ["limpieza"], 140, 20);
   });
 
-  // Requiere trabajo: tres situaciones típicas.
+  // Requiere trabajo: tres situaciones típicas, más algunas atrasadas o agendadas lejos.
   grupos.requiere_trabajo.forEach((f, i) => {
     if (i % 3 === 0) {
       // Evaluada, sin saber cuándo fue el último trabajo.
@@ -219,6 +229,13 @@ export function ejemploCompletoDemo(hoy: string): EjemploCompleto {
         ultimaPintura: sumarDias(hoy, -r.entero(760, 1300)),
       });
     }
+    // Atrasadas: se agendaron, ya pasó la fecha y nadie las marcó como hechas.
+    if (i === 0 || i === 7) {
+      const inicioAtrasada = sumarDias(hoy, -r.entero(5, 9));
+      agregar(f, i === 0 ? ["limpieza"] : ["pintura"], inicioAtrasada, sumarDias(inicioAtrasada, 2), "programada");
+    }
+    // Agendadas a más de 30 días: siguen en "Requiere trabajo" hasta que se acerque la fecha.
+    if (i % 9 === 4) futuro(f, r.uno([["pintura"], ["reparacion", "hojalateria"]] as TipoDemo[][]), 33, 58);
   });
 
   // Fotos de relleno: antes y después en fachadas con trabajos terminados; antes en las en curso.

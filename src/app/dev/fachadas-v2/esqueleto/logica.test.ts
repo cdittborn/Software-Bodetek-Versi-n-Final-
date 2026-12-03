@@ -19,6 +19,8 @@ function intervencion(parcial: Partial<IntervencionDemo> = {}): IntervencionDemo
   return {
     id: "i1",
     codigo: F01.codigo,
+    origen: "registrada",
+    hecha: false,
     tipos: ["pintura"],
     fechaInicio: "2026-11-01",
     fechaTermino: "2026-11-10",
@@ -54,15 +56,26 @@ test("todas parten sin evaluar y con indicadores en cero", () => {
   assert.deepEqual(vencimientosDemo(F01, [], null, HOY), []);
 });
 
-test("el estado de la intervención sale de sus fechas", () => {
-  assert.equal(estadoIntervencionDemo({ fechaInicio: "2026-12-10", fechaTermino: null }, HOY), "programada");
-  assert.equal(estadoIntervencionDemo({ fechaInicio: "2026-12-01", fechaTermino: null }, HOY), "en_ejecucion");
-  assert.equal(estadoIntervencionDemo({ fechaInicio: "2026-12-01", fechaTermino: "2026-12-20" }, HOY), "en_ejecucion");
-  assert.equal(estadoIntervencionDemo({ fechaInicio: "2026-11-01", fechaTermino: "2026-11-10" }, HOY), "terminada");
+test("estado de una intervención registrada: sale de sus fechas", () => {
+  const reg = (fechaInicio: string, fechaTermino: string | null) =>
+    estadoIntervencionDemo({ fechaInicio, fechaTermino, origen: "registrada", hecha: false }, HOY);
+  assert.equal(reg("2026-12-01", null), "en_ejecucion");
+  assert.equal(reg("2026-12-01", "2026-12-20"), "en_ejecucion");
+  assert.equal(reg("2026-11-01", "2026-11-10"), "terminada");
+});
+
+test("estado de una intervención programada: pendiente, atrasada o hecha", () => {
+  const prog = (fechaInicio: string, fechaTermino: string | null, hecha = false) =>
+    estadoIntervencionDemo({ fechaInicio, fechaTermino, origen: "programada", hecha }, HOY);
+  assert.equal(prog("2026-12-10", "2026-12-12"), "programada");
+  assert.equal(prog("2026-12-02", "2026-12-05"), "en_ejecucion");
+  assert.equal(prog("2026-11-25", "2026-11-27"), "atrasada", "pasó su fecha y nadie la marcó como hecha");
+  assert.equal(prog("2026-12-02", null), "atrasada", "sin término: su fecha es el día de inicio");
+  assert.equal(prog("2026-11-25", "2026-11-27", true), "terminada");
 });
 
 test("el estado de la fachada es automático", () => {
-  const programada = intervencion({ fechaInicio: "2026-12-20", fechaTermino: null });
+  const programada = intervencion({ origen: "programada", fechaInicio: "2026-12-20", fechaTermino: null });
   assert.equal(estadoFachadaDemo(F01, [programada], null, HOY), "programada");
 
   const enCurso = intervencion({ fechaInicio: "2026-12-01", fechaTermino: null });
@@ -85,12 +98,27 @@ test("hojalatería no cuenta como limpieza, reparación ni pintura", () => {
   assert.equal(estadoFachadaDemo(F01, [pintura], evaluada, HOY), "al_dia");
 });
 
+test("regla de los 30 días: terminado + agendado lejos sigue Al día; cerca pasa a Programada", () => {
+  const evaluada = { fecha: HOY, ultimaLimpieza: "2026-10-01", ultimaReparacion: "2026-10-01", ultimaPintura: null };
+  const hecha = intervencion();
+  const lejos = intervencion({ id: "l", origen: "programada", fechaInicio: "2027-01-05", fechaTermino: null });
+  const cerca = intervencion({ id: "c", origen: "programada", fechaInicio: "2027-01-02", fechaTermino: null });
+  assert.equal(estadoFachadaDemo(F01, [hecha, lejos], evaluada, HOY), "al_dia", "33 días: sigue Al día");
+  assert.equal(estadoFachadaDemo(F01, [hecha, cerca], evaluada, HOY), "programada", "30 días: Programada");
+  assert.equal(indicadoresDemo(FACHADAS_DEL_PLANO, [hecha, lejos], { [F01.codigo]: evaluada }, HOY).intervenidas, 1);
+  // Sin nada terminado, algo agendado lejos no la saca de "Requiere trabajo".
+  assert.equal(estadoFachadaDemo(F01, [lejos], evaluada, HOY), "requiere_trabajo");
+  // Una atrasada no cuenta como trabajo hecho.
+  const atrasada = intervencion({ id: "a", origen: "programada", fechaInicio: "2026-11-20", fechaTermino: "2026-11-22" });
+  assert.equal(estadoFachadaDemo(F01, [atrasada], evaluada, HOY), "requiere_trabajo");
+});
+
 test("indicadores: m² estimados de las intervenidas y costos sin las programadas", () => {
   const evaluada = { fecha: HOY, ultimaLimpieza: "2026-10-01", ultimaReparacion: "2026-10-01", ultimaPintura: null };
   const hecha = intervencion();
-  const futura = intervencion({ id: "i2", fechaInicio: "2026-12-20", fechaTermino: null, costoManoObra: 999 });
+  const futura = intervencion({ id: "i2", origen: "programada", fechaInicio: "2026-12-20", fechaTermino: null, costoManoObra: 999 });
   const r = indicadoresDemo(FACHADAS_DEL_PLANO, [hecha, futura], { [F01.codigo]: evaluada }, HOY);
-  assert.equal(r.intervenidas, 0, "con una programada futura la fachada queda Programada");
+  assert.equal(r.intervenidas, 0, "con algo agendado dentro de 30 días la fachada queda Programada");
   assert.equal(r.costoTotal, 150_000);
   assert.equal(r.costoMateriales, 50_000);
 
@@ -118,7 +146,7 @@ test("validación del formulario de intervención", () => {
 
 test("los costos de una intervención en curso o programada son estimados y no suman", () => {
   const enCurso = intervencion({ fechaInicio: "2026-12-01", fechaTermino: "2026-12-20" });
-  const programada = intervencion({ id: "i2", fechaInicio: "2027-01-10", fechaTermino: null });
+  const programada = intervencion({ id: "i2", origen: "programada", fechaInicio: "2027-01-10", fechaTermino: null });
   const r = indicadoresDemo(FACHADAS_DEL_PLANO, [enCurso, programada], {}, HOY);
   assert.equal(r.costoTotal, 0);
   assert.equal(r.costoMateriales, 0);

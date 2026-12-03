@@ -1,15 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import type { VariantePlano } from "@/components/fachadas/plano/PlanoFachadas";
 import {
+  COLOR_ATRASADA,
+  COLOR_TERMINADA,
   COLOR_TIPO,
-  contarVencidos,
   DIAS_LISTA,
   destacado,
-  eventosDelDia,
   moverMes,
   proximosDias,
+  segmentosSemana,
   semanasDelMes,
   type EventoCalendario,
   type SituacionEvento,
@@ -21,51 +22,82 @@ const MESES = [
   "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
 ];
 const DIAS_SEMANA = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
-const MAX_POR_DIA = 3;
+const MAX_CARRILES = 4;
+const ALTO_BARRA = 22;
 
 const SITUACION: Record<SituacionEvento, { texto: string; clase: string }> = {
-  en_curso: { texto: "En curso", clase: "bg-blue-50 text-blue-700" },
   programada: { texto: "Programada", clase: "bg-neutral-100 text-neutral-700" },
-  vencido: { texto: "Vencido", clase: "bg-red-50 text-red-700" },
-  vence_pronto: { texto: "Vence pronto", clase: "bg-amber-50 text-amber-800" },
-  al_dia: { texto: "Vencimiento", clase: "bg-neutral-100 text-neutral-700" },
+  en_curso: { texto: "En curso", clase: "bg-blue-50 text-blue-700" },
+  atrasada: { texto: "Atrasada", clase: "bg-red-50 text-red-700" },
+  terminada: { texto: "Terminada", clase: "bg-neutral-100 text-neutral-500" },
 };
 
-function estiloEvento(e: EventoCalendario) {
+function estiloEvento(e: EventoCalendario): CSSProperties {
+  if (e.situacion === "terminada") {
+    return {
+      background: COLOR_TERMINADA.fondo,
+      color: COLOR_TERMINADA.texto,
+      border: `1.5px solid ${COLOR_TERMINADA.borde}`,
+      textDecoration: "line-through",
+    };
+  }
   const color = COLOR_TIPO[e.tipo];
-  return e.clase === "intervencion"
-    ? { background: color.fuerte, color: "#FFFFFF", border: `1.5px solid ${color.fuerte}` }
-    : { background: color.suave, color: color.fuerte, border: `1.5px dashed ${color.fuerte}` };
+  return {
+    background: color.fondo,
+    color: color.texto,
+    border: `1.5px solid ${e.situacion === "atrasada" ? COLOR_ATRASADA : color.borde}`,
+  };
 }
 
 function textoEvento(e: EventoCalendario): string {
   return `${e.codigo} ${TIPO_DEMO_LABEL[e.tipo]}`;
 }
 
+function textoFechas(e: EventoCalendario): string {
+  return e.desde === e.hasta ? formatoFecha(e.desde) : `${formatoFecha(e.desde)} al ${formatoFecha(e.hasta)}`;
+}
+
 function descripcionEvento(e: EventoCalendario, nombre: string): string {
-  const fechas =
-    e.desde === e.hasta ? formatoFecha(e.desde) : `${formatoFecha(e.desde)} al ${formatoFecha(e.hasta)}`;
-  const clase = e.clase === "intervencion" ? "Intervención" : "Vencimiento calculado";
-  return `${textoEvento(e)} · ${nombre} · ${clase} · ${SITUACION[e.situacion].texto} · ${fechas}`;
+  return `${textoEvento(e)} · ${nombre} · ${SITUACION[e.situacion].texto} · ${textoFechas(e)}`;
+}
+
+function Muestra({ estilo, children }: { estilo: CSSProperties; children: string }) {
+  return (
+    <span className="rounded px-1.5 py-0.5 text-[11px] font-medium" style={estilo}>
+      {children}
+    </span>
+  );
 }
 
 function Leyenda() {
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-neutral-700">
+    <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-700">
       {TIPOS_DEMO.map((tipo) => (
-        <span key={tipo} className="flex items-center gap-1.5">
-          <span className="size-3 rounded-sm" style={{ background: COLOR_TIPO[tipo].fuerte }} aria-hidden="true" />
+        <Muestra
+          key={tipo}
+          estilo={{
+            background: COLOR_TIPO[tipo].fondo,
+            color: COLOR_TIPO[tipo].texto,
+            border: `1.5px solid ${COLOR_TIPO[tipo].borde}`,
+          }}
+        >
           {TIPO_DEMO_LABEL[tipo]}
-        </span>
+        </Muestra>
       ))}
-      <span className="flex items-center gap-1.5">
-        <span className="h-3 w-5 rounded-sm bg-neutral-500" aria-hidden="true" />
-        Programada por una persona
-      </span>
-      <span className="flex items-center gap-1.5">
-        <span className="h-3 w-5 rounded-sm border-[1.5px] border-dashed border-neutral-500 bg-neutral-100" aria-hidden="true" />
-        Vencimiento calculado
-      </span>
+      <span className="mx-1 h-4 w-px bg-neutral-300" aria-hidden="true" />
+      <Muestra estilo={{ background: "#FFFFFF", color: "#374151", border: `1.5px solid ${COLOR_ATRASADA}` }}>
+        Atrasada (no se marcó como hecha)
+      </Muestra>
+      <Muestra
+        estilo={{
+          background: COLOR_TERMINADA.fondo,
+          color: COLOR_TERMINADA.texto,
+          border: `1.5px solid ${COLOR_TERMINADA.borde}`,
+          textDecoration: "line-through",
+        }}
+      >
+        Terminada
+      </Muestra>
     </div>
   );
 }
@@ -107,50 +139,90 @@ function Calendario({
           ›
         </button>
       </div>
-      <div role="grid" aria-label={`Calendario de ${MESES[mes.mes - 1]} ${mes.anio}`} className="overflow-hidden rounded-lg border border-neutral-200">
-        <div role="row" className="grid grid-cols-7 bg-neutral-50 text-center text-[11px] font-medium uppercase text-neutral-500">
+      <div
+        role="group"
+        aria-label={`Calendario de ${MESES[mes.mes - 1]} ${mes.anio}`}
+        className="overflow-hidden rounded-lg border border-neutral-200"
+      >
+        <div className="grid grid-cols-7 bg-neutral-50 text-center text-[11px] font-medium uppercase text-neutral-500">
           {DIAS_SEMANA.map((d) => (
-            <div role="columnheader" key={d} className="py-1.5">
+            <div key={d} className="py-1.5">
               {d}
             </div>
           ))}
         </div>
-        {semanas.map((semana, i) => (
-          <div role="row" key={i} className="grid grid-cols-7 border-t border-neutral-200">
-            {semana.map((dia, j) => {
-              if (!dia) return <div role="gridcell" key={j} className="min-h-24 border-l border-neutral-100 bg-neutral-50/60 first:border-l-0" />;
-              const delDia = eventosDelDia(eventos, dia);
-              const esHoy = dia === hoy;
-              return (
-                <div role="gridcell" key={dia} className="min-h-24 min-w-0 border-l border-neutral-100 p-1 first:border-l-0">
-                  <p className={`mb-1 text-right text-xs ${esHoy ? "font-bold text-[#e30613]" : "text-neutral-500"}`}>
-                    {esHoy ? "Hoy · " : ""}
+        {semanas.map((semana, i) => {
+          const { segmentos, ocultosPorDia } = segmentosSemana(semana, eventos, MAX_CARRILES);
+          const hayOcultos = ocultosPorDia.some((n) => n > 0);
+          const filas = `24px repeat(${MAX_CARRILES}, ${ALTO_BARRA}px) ${hayOcultos ? "18px" : "4px"}`;
+          return (
+            <div
+              key={i}
+              data-semana
+              className="grid grid-cols-7 gap-y-0.5 border-t border-neutral-200"
+              style={{ gridTemplateRows: filas }}
+            >
+              {/* Fondo de cada día: ocupa todas las filas de la semana. */}
+              {semana.map((dia, col) => (
+                <div
+                  key={`fondo-${col}`}
+                  className={`border-l border-neutral-100 ${col === 0 ? "border-l-0" : ""} ${dia ? "" : "bg-neutral-50"}`}
+                  style={{ gridColumn: col + 1, gridRow: "1 / -1" }}
+                />
+              ))}
+              {semana.map((dia, col) =>
+                dia ? (
+                  <p
+                    key={`num-${dia}`}
+                    className={`px-1.5 pt-1 text-right text-xs ${dia === hoy ? "font-bold text-[#e30613]" : "text-neutral-500"}`}
+                    style={{ gridColumn: col + 1, gridRow: 1 }}
+                  >
+                    {dia === hoy ? "Hoy · " : ""}
                     {Number(dia.slice(8))}
                   </p>
-                  <ul className="space-y-0.5">
-                    {delDia.slice(0, MAX_POR_DIA).map((e) => (
-                      <li key={e.id}>
-                        <button
-                          type="button"
-                          onClick={() => onAbrir(e.codigo)}
-                          title={descripcionEvento(e, nombres[e.codigo] ?? "")}
-                          aria-label={descripcionEvento(e, nombres[e.codigo] ?? "")}
-                          className="block w-full truncate rounded px-1 py-0.5 text-left text-[11px] font-medium leading-tight"
-                          style={estiloEvento(e)}
-                        >
-                          {textoEvento(e)}
-                        </button>
-                      </li>
-                    ))}
-                    {delDia.length > MAX_POR_DIA ? (
-                      <li className="px-1 text-[11px] text-neutral-500">+{delDia.length - MAX_POR_DIA} más</li>
-                    ) : null}
-                  </ul>
-                </div>
-              );
-            })}
-          </div>
-        ))}
+                ) : null,
+              )}
+              {segmentos.map((s) => {
+                const nombre = nombres[s.evento.codigo] ?? "";
+                const radioIzq = s.continuaAntes ? 0 : 6;
+                const radioDer = s.continuaDespues ? 0 : 6;
+                return (
+                  <button
+                    key={`${s.evento.id}-${i}`}
+                    type="button"
+                    data-evento={s.evento.situacion}
+                    onClick={() => onAbrir(s.evento.codigo)}
+                    title={descripcionEvento(s.evento, nombre)}
+                    aria-label={descripcionEvento(s.evento, nombre)}
+                    className="z-10 truncate px-1.5 text-left text-[11px] font-semibold leading-[19px]"
+                    style={{
+                      ...estiloEvento(s.evento),
+                      gridColumn: `${s.colInicio + 1} / ${s.colFin + 2}`,
+                      gridRow: s.carril + 2,
+                      marginLeft: s.continuaAntes ? 0 : 3,
+                      marginRight: s.continuaDespues ? 0 : 3,
+                      borderRadius: `${radioIzq}px ${radioDer}px ${radioDer}px ${radioIzq}px`,
+                    }}
+                  >
+                    {s.continuaAntes ? "← " : ""}
+                    {textoEvento(s.evento)}
+                  </button>
+                );
+              })}
+              {ocultosPorDia.map((n, col) =>
+                n > 0 ? (
+                  <p
+                    key={`mas-${col}`}
+                    className="z-10 px-1.5 text-[11px] text-neutral-500"
+                    style={{ gridColumn: col + 1, gridRow: MAX_CARRILES + 2 }}
+                  >
+                    +{n} más
+                  </p>
+                ) : null,
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );
@@ -168,52 +240,42 @@ function ListaProximos({
   onAbrir: (codigo: string) => void;
 }) {
   const lista = proximosDias(eventos, hoy);
-  const vencidos = contarVencidos(eventos);
   return (
     <div className="min-w-0">
       <h3 className="mb-2 text-sm font-semibold">Próximos {DIAS_LISTA} días</h3>
-      {vencidos > 0 ? (
-        <p className="mb-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">
-          Además hay {vencidos} {vencidos === 1 ? "mantención vencida" : "mantenciones vencidas"} (fachadas en «Requiere
-          trabajo»). Se ven en la tabla y en cada ficha.
-        </p>
-      ) : null}
       {lista.length === 0 ? (
         <p className="rounded-lg border border-dashed border-[#e6e3de] px-3 py-6 text-center text-sm text-neutral-500">
-          Nada programado ni por vencer en los próximos {DIAS_LISTA} días.
+          Nada programado en los próximos {DIAS_LISTA} días.
         </p>
       ) : (
         <ul className="space-y-2">
-          {lista.map((e) => {
-            const resaltar = destacado(e);
-            return (
-              <li key={e.id}>
-                <button
-                  type="button"
-                  onClick={() => onAbrir(e.codigo)}
-                  className={`flex w-full items-start gap-3 rounded-lg border p-2.5 text-left text-sm hover:bg-neutral-50 ${
-                    resaltar ? "border-amber-300 bg-amber-50/40" : "border-neutral-200 bg-white"
-                  }`}
-                >
-                  <span className="mt-0.5 h-8 w-1.5 shrink-0 rounded-full" style={estiloEvento(e)} aria-hidden="true" />
-                  <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold">{textoEvento(e)}</span>
-                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${SITUACION[e.situacion].clase}`}>
-                        {SITUACION[e.situacion].texto}
-                      </span>
-                    </span>
-                    <span className="block truncate text-xs text-neutral-600">{nombres[e.codigo]}</span>
-                    <span className="block text-xs text-neutral-500">
-                      {e.desde === e.hasta ? formatoFecha(e.desde) : `${formatoFecha(e.desde)} al ${formatoFecha(e.hasta)}`}
-                      {" · "}
-                      {e.clase === "intervencion" ? "Programada por una persona" : "Vencimiento calculado"}
+          {lista.map((e) => (
+            <li key={e.id}>
+              <button
+                type="button"
+                onClick={() => onAbrir(e.codigo)}
+                className={`flex w-full items-start gap-3 rounded-lg border p-2.5 text-left text-sm hover:bg-neutral-50 ${
+                  e.situacion === "atrasada"
+                    ? "border-red-300 bg-red-50/50"
+                    : destacado(e)
+                      ? "border-blue-200 bg-blue-50/40"
+                      : "border-neutral-200 bg-white"
+                }`}
+              >
+                <span className="mt-0.5 h-8 w-1.5 shrink-0 rounded-full" style={estiloEvento(e)} aria-hidden="true" />
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold">{textoEvento(e)}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${SITUACION[e.situacion].clase}`}>
+                      {SITUACION[e.situacion].texto}
                     </span>
                   </span>
-                </button>
-              </li>
-            );
-          })}
+                  <span className="block truncate text-xs text-neutral-600">{nombres[e.codigo]}</span>
+                  <span className="block text-xs text-neutral-500">{textoFechas(e)}</span>
+                </span>
+              </button>
+            </li>
+          ))}
         </ul>
       )}
     </div>
@@ -238,7 +300,6 @@ export function ProximasIntervenciones({
   // Sin elección de la persona: en celular parte en lista; en pantalla grande, en mes.
   const [elegido, setElegido] = useState<Modo | null>(null);
   const modo: Modo = elegido ?? (variante === "movil" ? "lista" : "mes");
-  const hayEventos = eventos.length > 0;
 
   return (
     <section aria-label="Próximas intervenciones" className="rounded-xl border border-[#e6e3de] bg-white p-3 sm:p-4">
@@ -259,7 +320,7 @@ export function ProximasIntervenciones({
         </div>
       </div>
 
-      {!hayEventos ? (
+      {eventos.length === 0 ? (
         <p className="rounded-lg border border-dashed border-[#e6e3de] px-3 py-8 text-center text-sm text-neutral-500">
           Aún no hay intervenciones programadas.
         </p>

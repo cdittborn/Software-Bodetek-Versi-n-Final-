@@ -42,6 +42,9 @@ function aNumero(texto: string): number {
 
 export type ModoIntervencion = "registrar" | "programar";
 
+/** Lo que llena el formulario; el origen (registrada/programada) lo pone quien guarda. */
+export type DatosIntervencion = Omit<IntervencionDemo, "id" | "codigo" | "origen" | "hecha">;
+
 /** Registrar (trabajo hecho o en curso) o Programar (trabajo futuro). Mismo formulario. */
 export function DialogoIntervencion({
   abierto,
@@ -56,7 +59,7 @@ export function DialogoIntervencion({
   nombreFachada: string;
   hoy: string;
   onCerrar: () => void;
-  onGuardar: (datos: Omit<IntervencionDemo, "id" | "codigo">) => void;
+  onGuardar: (datos: DatosIntervencion) => void;
 }) {
   return (
     <Dialog open={abierto} onOpenChange={(abierta) => (abierta ? null : onCerrar())}>
@@ -87,7 +90,7 @@ function FormIntervencion({
   nombreFachada: string;
   hoy: string;
   onCerrar: () => void;
-  onGuardar: (datos: Omit<IntervencionDemo, "id" | "codigo">) => void;
+  onGuardar: (datos: DatosIntervencion) => void;
 }) {
   const [tipos, setTipos] = useState<TipoDemo[]>([]);
   const [fechaInicio, setFechaInicio] = useState(modo === "registrar" ? hoy : "");
@@ -115,7 +118,10 @@ function FormIntervencion({
     };
     const problema =
       validarIntervencion(datos) ??
-      (modo === "programar" && fechaInicio <= hoy ? "Para programar, la fecha de inicio debe ser futura." : null);
+      (modo === "programar" && fechaInicio <= hoy ? "Para programar, la fecha de inicio debe ser futura." : null) ??
+      (modo === "registrar" && fechaInicio > hoy
+        ? "Registrar es para trabajos ya empezados o hechos. Para una fecha futura usa «Programar intervención»."
+        : null);
     if (problema) {
       setError(problema);
       return;
@@ -299,6 +305,106 @@ function FormEvaluar({
             <input type="date" className={`${CAMPO} h-11`} value={pintura} max={hoy} onChange={(e) => setPintura(e.target.value)} />
           </Campo>
         </div>
+      </div>
+      {error ? (
+        <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
+      <DialogFooter>
+        <button type="button" onClick={onCerrar} className="min-h-11 rounded-md border border-neutral-300 px-4 text-sm">
+          Cancelar
+        </button>
+        <button type="submit" className="min-h-11 rounded-md bg-[#e30613] px-4 text-sm font-medium text-white">
+          Guardar
+        </button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+/** Confirma que un trabajo programado se hizo: fecha real de término y costos reales. */
+export function DialogoHecha({
+  intervencion,
+  nombreFachada,
+  hoy,
+  onCerrar,
+  onGuardar,
+}: {
+  intervencion: IntervencionDemo | null;
+  nombreFachada: string;
+  hoy: string;
+  onCerrar: () => void;
+  onGuardar: (datos: { fechaTermino: string; costoManoObra: number; costoMateriales: number }) => void;
+}) {
+  return (
+    <Dialog open={intervencion != null} onOpenChange={(abierta) => (abierta ? null : onCerrar())}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+        {intervencion ? (
+          <FormHecha
+            key={intervencion.id}
+            intervencion={intervencion}
+            nombreFachada={nombreFachada}
+            hoy={hoy}
+            onCerrar={onCerrar}
+            onGuardar={onGuardar}
+          />
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function FormHecha({
+  intervencion,
+  nombreFachada,
+  hoy,
+  onCerrar,
+  onGuardar,
+}: {
+  intervencion: IntervencionDemo;
+  nombreFachada: string;
+  hoy: string;
+  onCerrar: () => void;
+  onGuardar: (datos: { fechaTermino: string; costoManoObra: number; costoMateriales: number }) => void;
+}) {
+  const planificada = intervencion.fechaTermino ?? intervencion.fechaInicio;
+  const [fechaTermino, setFechaTermino] = useState(planificada <= hoy ? planificada : hoy);
+  const [manoObra, setManoObra] = useState(String(intervencion.costoManoObra || ""));
+  const [materiales, setMateriales] = useState(String(intervencion.costoMateriales || ""));
+  const [error, setError] = useState<string | null>(null);
+
+  function enviar(evento: FormEvent) {
+    evento.preventDefault();
+    const costoManoObra = aNumero(manoObra);
+    const costoMateriales = aNumero(materiales);
+    if (!fechaTermino) return setError("Falta la fecha de término.");
+    if (fechaTermino > hoy) return setError("La fecha de término no puede ser futura.");
+    if (![costoManoObra, costoMateriales].every((n) => Number.isFinite(n) && n >= 0)) {
+      return setError("Revisa los costos.");
+    }
+    onGuardar({ fechaTermino, costoManoObra, costoMateriales });
+  }
+
+  return (
+    <form onSubmit={enviar} className="space-y-4">
+      <DialogHeader>
+        <DialogTitle>Marcar como hecha</DialogTitle>
+        <DialogDescription>
+          {nombreFachada} · {intervencion.tipos.map((t) => TIPO_DEMO_LABEL[t]).join(" + ")}
+        </DialogDescription>
+      </DialogHeader>
+      <Campo etiqueta="Fecha de término real">
+        <input type="date" className={`${CAMPO} h-11`} value={fechaTermino} max={hoy} onChange={(e) => setFechaTermino(e.target.value)} />
+      </Campo>
+      <p className="text-xs text-neutral-500">Ajusta los costos a lo que realmente se pagó. Desde ahora suman a los indicadores.</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Campo etiqueta="Costo mano de obra ($)">
+          <input inputMode="numeric" className={`${CAMPO} h-11`} value={manoObra} onChange={(e) => setManoObra(e.target.value)} />
+        </Campo>
+        <Campo etiqueta="Costo materiales ($)">
+          <input inputMode="numeric" className={`${CAMPO} h-11`} value={materiales} onChange={(e) => setMateriales(e.target.value)} />
+        </Campo>
       </div>
       {error ? (
         <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">

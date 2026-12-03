@@ -7,6 +7,7 @@ import {
   eventosDelDia,
   moverMes,
   proximosDias,
+  segmentosSemana,
   semanasDelMes,
   sumarDias,
 } from "@/app/dev/fachadas-v2/esqueleto/calendario";
@@ -18,6 +19,8 @@ function intervencion(parcial: Partial<IntervencionDemo>): IntervencionDemo {
   return {
     id: "i1",
     codigo: "F-05",
+    origen: "programada",
+    hecha: false,
     tipos: ["pintura"],
     fechaInicio: "2026-12-08",
     fechaTermino: "2026-12-12",
@@ -29,68 +32,81 @@ function intervencion(parcial: Partial<IntervencionDemo>): IntervencionDemo {
   };
 }
 
-test("sin datos no hay eventos", () => {
-  assert.deepEqual(eventosCalendario(FACHADAS_DEL_PLANO, [], {}, HOY), []);
+test("sin intervenciones no hay eventos (el sistema no inventa fechas)", () => {
+  assert.deepEqual(eventosCalendario([], HOY), []);
 });
 
-test("una intervención de varios días aparece en todos sus días, una etiqueta por tipo", () => {
-  const eventos = eventosCalendario(
-    FACHADAS_DEL_PLANO,
-    [intervencion({ tipos: ["pintura", "hojalateria"] })],
-    {},
-    HOY,
-  );
+test("una intervención de varios días ocupa todos sus días, una por tipo", () => {
+  const eventos = eventosCalendario([intervencion({ tipos: ["pintura", "hojalateria"] })], HOY);
   assert.equal(eventos.length, 2);
-  for (const dia of ["2026-12-08", "2026-12-10", "2026-12-12"]) {
-    assert.equal(eventosDelDia(eventos, dia).length, 2, dia);
-  }
+  for (const dia of ["2026-12-08", "2026-12-10", "2026-12-12"]) assert.equal(eventosDelDia(eventos, dia).length, 2);
   assert.equal(eventosDelDia(eventos, "2026-12-13").length, 0);
-  assert.ok(eventos.every((e) => e.clase === "intervencion" && e.situacion === "programada"));
+  assert.ok(eventos.every((e) => e.situacion === "programada"));
 });
 
-test("las terminadas no aparecen; las en curso sí", () => {
+test("terminadas, atrasadas y en curso", () => {
   const eventos = eventosCalendario(
-    FACHADAS_DEL_PLANO,
     [
-      intervencion({ id: "t", fechaInicio: "2026-11-01", fechaTermino: "2026-11-03" }),
-      intervencion({ id: "c", fechaInicio: "2026-12-01", fechaTermino: null }),
+      intervencion({ id: "t", origen: "registrada", fechaInicio: "2026-11-01", fechaTermino: "2026-11-03" }),
+      intervencion({ id: "h", hecha: true, fechaInicio: "2026-11-10", fechaTermino: "2026-11-11" }),
+      intervencion({ id: "a", fechaInicio: "2026-11-25", fechaTermino: "2026-11-27" }),
+      intervencion({ id: "c", origen: "registrada", fechaInicio: "2026-12-01", fechaTermino: null }),
     ],
-    {},
     HOY,
   );
-  const intervenciones = eventos.filter((e) => e.clase === "intervencion");
-  assert.equal(intervenciones.length, 1);
-  assert.equal(intervenciones[0].situacion, "en_curso");
-  assert.equal(intervenciones[0].hasta, HOY);
+  const por = Object.fromEntries(eventos.map((e) => [e.id.split("-")[0], e]));
+  assert.equal(por.t.situacion, "terminada");
+  assert.equal(por.h.situacion, "terminada");
+  assert.equal(por.a.situacion, "atrasada");
+  assert.equal(por.c.situacion, "en_curso");
+  assert.equal(por.c.hasta, HOY);
 });
 
-test("los vencimientos calculados son eventos aparte (sin los que nunca se hicieron)", () => {
-  const evaluaciones = {
-    "F-02": { fecha: HOY, ultimaLimpieza: "2026-06-15", ultimaReparacion: null, ultimaPintura: null },
-  };
-  const eventos = eventosCalendario(FACHADAS_DEL_PLANO, [], evaluaciones, HOY);
-  assert.equal(eventos.length, 1);
-  assert.deepEqual(
-    { clase: eventos[0].clase, tipo: eventos[0].tipo, desde: eventos[0].desde, situacion: eventos[0].situacion },
-    { clase: "vencimiento", tipo: "limpieza", desde: "2026-12-15", situacion: "vence_pronto" },
-  );
-});
-
-test("próximos 30 días: en curso, vencidos y lo que empieza dentro de 30 días", () => {
+test("próximos 30 días: atrasadas primero, luego en curso y lo agendado; sin terminadas", () => {
   const eventos = eventosCalendario(
-    FACHADAS_DEL_PLANO,
     [
       intervencion({ id: "a", fechaInicio: "2026-12-20", fechaTermino: null }),
       intervencion({ id: "b", fechaInicio: "2027-02-01", fechaTermino: null }),
-      intervencion({ id: "c", fechaInicio: "2026-12-01", fechaTermino: "2026-12-05" }),
+      intervencion({ id: "c", origen: "registrada", fechaInicio: "2026-12-01", fechaTermino: "2026-12-05" }),
+      intervencion({ id: "t", origen: "registrada", fechaInicio: "2026-11-01", fechaTermino: "2026-11-03" }),
+      intervencion({ id: "x", fechaInicio: "2026-11-25", fechaTermino: "2026-11-26" }),
     ],
-    {},
     HOY,
   );
   assert.deepEqual(
     proximosDias(eventos, HOY).map((e) => e.id),
-    ["c-pintura", "a-pintura"],
+    ["x-pintura", "c-pintura", "a-pintura"],
   );
+});
+
+test("barras por semana: una sola barra que cruza días, en carriles sin chocar", () => {
+  const semana = semanasDelMes(2026, 12)[1];
+  assert.equal(semana[0], "2026-12-07");
+  const eventos = eventosCalendario(
+    [
+      intervencion({ id: "larga", fechaInicio: "2026-12-05", fechaTermino: "2026-12-09" }),
+      intervencion({ id: "corta", fechaInicio: "2026-12-08", fechaTermino: "2026-12-08", tipos: ["limpieza"] }),
+      intervencion({ id: "fin", fechaInicio: "2026-12-11", fechaTermino: "2026-12-16", tipos: ["reparacion"] }),
+    ],
+    HOY,
+  );
+  const { segmentos, ocultosPorDia } = segmentosSemana(semana, eventos, 4);
+  const por = Object.fromEntries(segmentos.map((s) => [s.evento.id.split("-")[0], s]));
+  assert.deepEqual(
+    [por.larga.colInicio, por.larga.colFin, por.larga.continuaAntes, por.larga.continuaDespues],
+    [0, 2, true, false],
+  );
+  assert.notEqual(por.corta.carril, por.larga.carril, "se cruzan: van en carriles distintos");
+  assert.deepEqual([por.fin.colInicio, por.fin.colFin, por.fin.continuaDespues], [4, 6, true]);
+  assert.equal(por.fin.carril, 0, "reusa el primer carril libre");
+  assert.deepEqual(ocultosPorDia, [0, 0, 0, 0, 0, 0, 0]);
+
+  const muchas = Array.from({ length: 6 }, (_, k) =>
+    intervencion({ id: `m${k}`, fechaInicio: "2026-12-08", fechaTermino: "2026-12-08" }),
+  );
+  const r = segmentosSemana(semana, eventosCalendario(muchas, HOY), 4);
+  assert.equal(r.segmentos.length, 4);
+  assert.equal(r.ocultosPorDia[1], 2);
 });
 
 test("calendario mensual de lunes a domingo", () => {
@@ -100,6 +116,7 @@ test("calendario mensual de lunes a domingo", () => {
   assert.equal(semanas.flat().filter(Boolean).length, 31);
   assert.deepEqual(moverMes(2026, 12, 1), { anio: 2027, mes: 1 });
   assert.deepEqual(moverMes(2026, 1, -1), { anio: 2025, mes: 12 });
+  assert.equal(sumarDias("2026-12-31", 1), "2027-01-01");
 });
 
 test("Cargar ejemplo: 4 intervenciones y solo la terminada suma costos", () => {
@@ -108,12 +125,20 @@ test("Cargar ejemplo: 4 intervenciones y solo la terminada suma costos", () => {
   const intervenciones = ejemplo.intervenciones.map((i, n) => ({ ...i, id: `e${n}` }));
   const r = indicadoresDemo(FACHADAS_DEL_PLANO, intervenciones, ejemplo.evaluaciones, HOY);
   assert.equal(r.costoTotal, 225_000);
-  // Solo F-23 terminó: 225.000 dividido por sus m² estimados.
-  const m2F23 = FACHADAS_DEL_PLANO.find((f) => f.codigo === "F-23")!.m2Estimado;
-  assert.equal(r.costoPorM2, Math.round(225_000 / m2F23));
-  const eventos = eventosCalendario(FACHADAS_DEL_PLANO, intervenciones, ejemplo.evaluaciones, HOY);
-  assert.ok(eventos.some((e) => e.clase === "vencimiento" && e.codigo === "F-02" && e.situacion === "vence_pronto"));
+  const eventos = eventosCalendario(intervenciones, HOY);
   assert.ok(eventos.some((e) => e.situacion === "en_curso"));
-  assert.ok(proximosDias(eventos, HOY).length >= 4);
-  assert.equal(sumarDias("2026-12-31", 1), "2027-01-01");
+  assert.ok(eventos.some((e) => e.situacion === "terminada"));
+  assert.ok(proximosDias(eventos, HOY).length >= 3);
+});
+
+test("si no cabe todo, la atrasada se muestra antes que las terminadas", () => {
+  const terminadas = Array.from({ length: 5 }, (_, k) =>
+    intervencion({ id: `t${k}`, origen: "registrada", fechaInicio: "2026-11-30", fechaTermino: "2026-12-08" }),
+  );
+  const atrasada = intervencion({ id: "atr", fechaInicio: "2026-11-30", fechaTermino: "2026-12-01" });
+  // Primera semana de diciembre, vista el 20 de diciembre: todo es pasado.
+  const primeraSemana = semanasDelMes(2026, 12)[0];
+  const r = segmentosSemana(primeraSemana, eventosCalendario([...terminadas, atrasada], "2026-12-20"), 4);
+  assert.ok(r.segmentos.some((s) => s.evento.situacion === "atrasada"));
+  assert.ok(r.ocultosPorDia.some((n) => n > 0));
 });

@@ -3,13 +3,13 @@
 import { useRef, type ReactNode } from "react";
 import { PlanoFachadas } from "@/components/fachadas/plano/PlanoFachadas";
 import { etiquetaChipVencimiento, TIPO_INTERVENCION_FACHADA_LABEL } from "@/lib/fachadas/indicadores";
-import { ESTADO_INTERVENCION_FACHADA_LABEL } from "@/lib/fachadas/estado";
 import type { EstadoPlano } from "@/lib/fachadas/plano";
 import type { FachadaDelPlano } from "@/app/dev/fachadas-v2/esqueleto/fachadasDelPlano";
 import { ChipEstado, MarcaEstimado } from "@/app/dev/fachadas-v2/esqueleto/VistaPrincipal";
 import {
   costoEsReal,
   EJECUTOR_DEMO_LABEL,
+  ESTADO_INTERVENCION_DEMO_LABEL,
   estadoIntervencionDemo,
   formatoFecha,
   formatoM2,
@@ -116,6 +116,7 @@ export function FichaFachada({
   onRegistrar,
   onProgramar,
   onEvaluar,
+  onMarcarHecha,
   onSubirArchivos,
   onSubirDocumentos,
 }: {
@@ -131,6 +132,7 @@ export function FichaFachada({
   onRegistrar: () => void;
   onProgramar: () => void;
   onEvaluar: () => void;
+  onMarcarHecha: (intervencion: IntervencionDemo) => void;
   onSubirArchivos: (momento: MomentoArchivo, archivos: File[]) => void;
   onSubirDocumentos: (archivos: File[]) => void;
 }) {
@@ -254,9 +256,25 @@ export function FichaFachada({
               <li key={i.id} className="py-3 text-sm">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{i.tipos.map((t) => TIPO_DEMO_LABEL[t]).join(" + ")}</span>
-                  <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs">
-                    {ESTADO_INTERVENCION_FACHADA_LABEL[estadoIntervencionDemo(i, hoy)]}
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-xs ${
+                      estadoIntervencionDemo(i, hoy) === "atrasada" ? "bg-red-50 font-medium text-red-700" : "bg-neutral-100"
+                    }`}
+                  >
+                    {ESTADO_INTERVENCION_DEMO_LABEL[estadoIntervencionDemo(i, hoy)]}
                   </span>
+                  {i.origen === "programada" ? (
+                    <span className="text-xs text-neutral-500">{i.hecha ? "· programada y hecha" : "· programada"}</span>
+                  ) : null}
+                  {puedeEditar && i.origen === "programada" && !i.hecha ? (
+                    <button
+                      type="button"
+                      onClick={() => onMarcarHecha(i)}
+                      className="ml-auto min-h-9 rounded-md border border-neutral-300 bg-white px-3 text-xs font-medium"
+                    >
+                      Marcar como hecha
+                    </button>
+                  ) : null}
                 </div>
                 <p className="mt-1 text-neutral-600">
                   {formatoFecha(i.fechaInicio)} → {i.fechaTermino ? formatoFecha(i.fechaTermino) : "sin término"} ·{" "}

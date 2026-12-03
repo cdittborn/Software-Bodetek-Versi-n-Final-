@@ -28,6 +28,7 @@ test("ejemplo completo: intervenciones, fechas, tipos, ejecutores y costos razon
   assert.deepEqual(new Set(e.intervenciones.map((i) => i.ejecutor)).size, 2);
   for (const i of e.intervenciones) {
     assert.ok(i.fechaInicio >= INICIO_EJEMPLO, `${i.codigo} empieza ${i.fechaInicio}`);
+    if (i.origen === "registrada") assert.ok(i.fechaInicio <= HOY, `${i.codigo}: registrada con fecha futura`);
     assert.ok(i.fechaInicio <= sumarDias(HOY, 60), `${i.codigo} dentro de 2 meses`);
     assert.ok(i.costoManoObra >= 90_000 && i.costoManoObra <= 8_000_000, `${i.codigo} MO ${i.costoManoObra}`);
     assert.ok(i.costoMateriales >= 15_000 && i.costoMateriales <= 3_000_000);
@@ -42,14 +43,19 @@ test("ejemplo completo: intervenciones, fechas, tipos, ejecutores y costos razon
   assert.ok(ind.costoPorM2 != null && ind.costoPorM2 > 1_000 && ind.costoPorM2 < 20_000, `costo/m² ${ind.costoPorM2}`);
 });
 
-test("ejemplo completo: el calendario tiene varios eventos y hay fotos y documentos", () => {
+test("ejemplo completo: calendario con terminadas, atrasadas y varias programadas; fotos y documentos", () => {
   const HOY = "2026-12-03";
   const e = ejemploCompletoDemo(HOY);
-  const eventos = eventosCalendario(FACHADAS_DEL_PLANO, e.intervenciones, e.evaluaciones, HOY);
-  const proximos2Meses = eventos.filter((v) => v.situacion !== "vencido" && v.hasta >= HOY && v.desde <= sumarDias(HOY, 60));
-  assert.ok(proximos2Meses.filter((v) => v.clase === "intervencion").length >= 10);
-  assert.ok(proximos2Meses.filter((v) => v.clase === "vencimiento" && v.tipo === "limpieza").length >= 5);
-  assert.ok(proximosDias(eventos, HOY).length >= 6);
+  const eventos = eventosCalendario(e.intervenciones, HOY);
+  const cuenta = (s: string) => eventos.filter((v) => v.situacion === s).length;
+  assert.ok(cuenta("terminada") >= 30);
+  assert.ok(cuenta("atrasada") >= 2);
+  assert.ok(cuenta("programada") >= 10);
+  assert.ok(cuenta("en_curso") >= 5);
+  const proximos2Meses = eventos.filter((v) => v.situacion === "programada" && v.desde <= sumarDias(HOY, 60));
+  assert.ok(proximos2Meses.length >= 10);
+  assert.ok(proximosDias(eventos, HOY).length >= 8);
+  assert.ok(e.intervenciones.some((i) => i.origen === "programada" && i.hecha), "hay programadas marcadas como hechas");
   assert.ok(e.archivos.some((a) => a.momento === "antes") && e.archivos.some((a) => a.momento === "despues"));
   assert.ok(e.documentos.length >= 6);
   // Mismo ejemplo cada vez.

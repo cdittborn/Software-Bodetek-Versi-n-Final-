@@ -40,9 +40,18 @@ export const EJECUTOR_DEMO_LABEL: Record<EjecutorDemo, string> = {
   proveedor_externo: "Proveedor externo",
 };
 
+/**
+ * "registrada": trabajo real, anotado con "Registrar intervención".
+ * "programada": trabajo agendado con "Programar intervención"; queda pendiente hasta que se marca como hecho.
+ */
+export type OrigenIntervencion = "registrada" | "programada";
+
 export type IntervencionDemo = {
   id: string;
   codigo: string;
+  origen: OrigenIntervencion;
+  /** Solo aplica a las programadas: true cuando alguien la marcó como hecha. */
+  hecha: boolean;
   tipos: TipoDemo[];
   fechaInicio: string;
   fechaTermino: string | null;
@@ -79,14 +88,47 @@ export type DocumentoDemo = {
   fecha: string;
 };
 
-/** Programada si aún no empieza; terminada si ya tiene término; si no, en ejecución. */
+export type EstadoIntervencionDemo = "programada" | "en_ejecucion" | "terminada" | "atrasada";
+
+export const ESTADO_INTERVENCION_DEMO_LABEL: Record<EstadoIntervencionDemo, string> = {
+  programada: "Programada",
+  en_ejecucion: "En ejecución",
+  terminada: "Terminada",
+  atrasada: "Atrasada",
+};
+
+/** Una fachada pasa a "Programada" solo si lo próximo agendado empieza dentro de estos días. */
+export const DIAS_PROGRAMADA = 30;
+
+export function sumarDias(iso: string, dias: number): string {
+  const fecha = new Date(`${iso}T00:00:00Z`);
+  fecha.setUTCDate(fecha.getUTCDate() + dias);
+  return fecha.toISOString().slice(0, 10);
+}
+
+export function finIntervencion(intervencion: Pick<IntervencionDemo, "fechaInicio" | "fechaTermino">): string {
+  return intervencion.fechaTermino ?? intervencion.fechaInicio;
+}
+
+/**
+ * Programada pendiente: atrasada si ya pasó su fecha y nadie la marcó como hecha.
+ * Registrada (o programada ya hecha): terminada si tiene término; si no, en ejecución.
+ */
 export function estadoIntervencionDemo(
-  intervencion: Pick<IntervencionDemo, "fechaInicio" | "fechaTermino">,
+  intervencion: Pick<IntervencionDemo, "fechaInicio" | "fechaTermino" | "origen" | "hecha">,
   hoy: string,
-): EstadoIntervencionFachada {
+): EstadoIntervencionDemo {
+  if (intervencion.origen === "programada" && !intervencion.hecha) {
+    if (finIntervencion(intervencion) < hoy) return "atrasada";
+    return intervencion.fechaInicio <= hoy ? "en_ejecucion" : "programada";
+  }
   if (intervencion.fechaInicio > hoy) return "programada";
   if (intervencion.fechaTermino && intervencion.fechaTermino <= hoy) return "terminada";
   return "en_ejecucion";
+}
+
+function estadoParaIndicadores(estado: EstadoIntervencionDemo): EstadoIntervencionFachada {
+  return estado === "atrasada" ? "programada" : estado;
 }
 
 function diasCalendario(inicio: string, termino: string | null): number {
@@ -109,7 +151,7 @@ export function aIntervencionIndicadores(
   return {
     id: intervencion.id,
     fachadaId: intervencion.codigo,
-    estado: estadoIntervencionDemo(intervencion, hoy),
+    estado: estadoParaIndicadores(estadoIntervencionDemo(intervencion, hoy)),
     ejecutadoPor: intervencion.ejecutor,
     requiereHojalateria: intervencion.tipos.includes("hojalateria"),
     sinMateriales: intervencion.costoMateriales <= 0,
@@ -147,6 +189,14 @@ export function nombreFachada(fachada: FachadaDelPlano): string {
   return `${fachada.unidad} · Fachada ${fachada.numero}`;
 }
 
+/**
+ * Estado automático de la fachada:
+ *  1. Sin evaluar: nunca se evaluó y no tiene intervenciones.
+ *  2. En ejecución: hay un trabajo en curso.
+ *  3. Programada: lo próximo agendado empieza en 30 días o menos.
+ *  4. Si no, Al día o Requiere trabajo según lo TERMINADO (misma regla de vencimientos del módulo).
+ *     Algo agendado a más de 30 días no cambia el estado.
+ */
 export function estadoFachadaDemo(
   fachada: FachadaDelPlano,
   intervenciones: IntervencionDemo[],
@@ -155,9 +205,14 @@ export function estadoFachadaDemo(
 ): EstadoPlano {
   const propias = intervenciones.filter((i) => i.codigo === fachada.codigo);
   if (!evaluacion && propias.length === 0) return "sin_evaluar";
+  const estados = propias.map((i) => estadoIntervencionDemo(i, hoy));
+  if (estados.includes("en_ejecucion")) return "en_ejecucion";
+  const limite = sumarDias(hoy, DIAS_PROGRAMADA);
+  if (propias.some((i, k) => estados[k] === "programada" && i.fechaInicio <= limite)) return "programada";
+  const terminadas = propias.filter((_, k) => estados[k] === "terminada");
   return estadoCalculadoFachada(
     aFachadaIndicadores(fachada, evaluacion),
-    propias.map((i) => aIntervencionIndicadores(i, hoy)),
+    terminadas.map((i) => aIntervencionIndicadores(i, hoy)),
     hoy,
   );
 }
@@ -236,7 +291,7 @@ export function indicadoresDemo(
 
 /** El costo es real solo cuando la intervención terminó; antes es un estimado. */
 export function costoEsReal(
-  intervencion: Pick<IntervencionDemo, "fechaInicio" | "fechaTermino">,
+  intervencion: Pick<IntervencionDemo, "fechaInicio" | "fechaTermino" | "origen" | "hecha">,
   hoy: string,
 ): boolean {
   return estadoIntervencionDemo(intervencion, hoy) === "terminada";

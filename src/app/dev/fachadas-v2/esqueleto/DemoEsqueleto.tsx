@@ -7,7 +7,12 @@ import type { EstadoPlano } from "@/lib/fachadas/plano";
 import { FACHADAS_DEL_PLANO } from "@/app/dev/fachadas-v2/esqueleto/fachadasDelPlano";
 import { ejemploDemo, eventosCalendario } from "@/app/dev/fachadas-v2/esqueleto/calendario";
 import { ejemploCompletoDemo } from "@/app/dev/fachadas-v2/esqueleto/ejemploCompleto";
-import { DialogoEvaluar, DialogoIntervencion, type ModoIntervencion } from "@/app/dev/fachadas-v2/esqueleto/Formularios";
+import {
+  DialogoEvaluar,
+  DialogoHecha,
+  DialogoIntervencion,
+  type ModoIntervencion,
+} from "@/app/dev/fachadas-v2/esqueleto/Formularios";
 import { FichaFachada } from "@/app/dev/fachadas-v2/esqueleto/FichaFachada";
 import { VistaPrincipal } from "@/app/dev/fachadas-v2/esqueleto/VistaPrincipal";
 import {
@@ -50,6 +55,7 @@ export function DemoEsqueleto() {
   const [documentos, setDocumentos] = useState<DocumentoDemo[]>([]);
   const [dialogoIntervencion, setDialogoIntervencion] = useState<ModoIntervencion | null>(null);
   const [dialogoEvaluar, setDialogoEvaluar] = useState(false);
+  const [porMarcarHecha, setPorMarcarHecha] = useState<IntervencionDemo | null>(null);
   const [ejemplo, setEjemplo] = useState<Ejemplo | null>(null);
 
   useEffect(() => {
@@ -92,8 +98,8 @@ export function DemoEsqueleto() {
   );
 
   const eventos = useMemo(
-    () => eventosCalendario(FACHADAS_DEL_PLANO, intervenciones, evaluaciones, hoy),
-    [intervenciones, evaluaciones, hoy],
+    () => eventosCalendario(intervenciones, hoy),
+    [intervenciones, hoy],
   );
 
   /** Cada ejemplo reemplaza todo lo que había en la pestaña. */
@@ -219,6 +225,7 @@ export function DemoEsqueleto() {
             onRegistrar={() => setDialogoIntervencion("registrar")}
             onProgramar={() => setDialogoIntervencion("programar")}
             onEvaluar={() => setDialogoEvaluar(true)}
+            onMarcarHecha={setPorMarcarHecha}
             onSubirArchivos={(momento, files) => subirArchivos(fachada.codigo, momento, files)}
             onSubirDocumentos={(files) => subirDocumentos(fachada.codigo, files)}
           />
@@ -243,8 +250,34 @@ export function DemoEsqueleto() {
             hoy={hoy}
             onCerrar={() => setDialogoIntervencion(null)}
             onGuardar={(datos) => {
-              setIntervenciones((actual) => [...actual, { ...datos, id: nuevoId("int"), codigo: fachada.codigo }]);
+              const origen = dialogoIntervencion === "programar" ? "programada" : "registrada";
+              setIntervenciones((actual) => [
+                ...actual,
+                { ...datos, id: nuevoId("int"), codigo: fachada.codigo, origen, hecha: false },
+              ]);
               setDialogoIntervencion(null);
+            }}
+          />
+          <DialogoHecha
+            intervencion={porMarcarHecha}
+            nombreFachada={`${fachada.codigo} · ${nombreFachada(fachada)}`}
+            hoy={hoy}
+            onCerrar={() => setPorMarcarHecha(null)}
+            onGuardar={(datos) => {
+              const id = porMarcarHecha?.id;
+              setIntervenciones((actual) =>
+                actual.map((i) =>
+                  i.id === id
+                    ? {
+                        ...i,
+                        ...datos,
+                        hecha: true,
+                        fechaInicio: i.fechaInicio > datos.fechaTermino ? datos.fechaTermino : i.fechaInicio,
+                      }
+                    : i,
+                ),
+              );
+              setPorMarcarHecha(null);
             }}
           />
           <DialogoEvaluar

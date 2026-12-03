@@ -1,116 +1,85 @@
 /**
- * "Próximas intervenciones": eventos del calendario de Fachadas (demo).
+ * "Próximas intervenciones" (demo): el calendario muestra solo lo que agendaron personas
+ * y lo que ya se hizo. El sistema no inventa fechas (no hay vencimientos calculados).
  *
- * Dos clases de evento:
- *  - "intervencion": la programó una persona (programada o en curso). Color lleno.
- *  - "vencimiento": lo calcula el sistema (próxima limpieza, reparación o pintura). Borde punteado.
+ *  - programada / en_curso: agendado, con fondo pastel del tipo.
+ *  - atrasada: agendado, ya pasó su fecha y nadie lo marcó como hecho → borde rojo.
+ *  - terminada: trabajo hecho, en gris claro y tachado.
  */
 
-import type { FachadaDelPlano } from "@/app/dev/fachadas-v2/esqueleto/fachadasDelPlano";
 import {
   estadoIntervencionDemo,
-  vencimientosDemo,
+  sumarDias,
   type EvaluacionDemo,
   type IntervencionDemo,
   type TipoDemo,
 } from "@/app/dev/fachadas-v2/esqueleto/logica";
 
-export type ClaseEvento = "intervencion" | "vencimiento";
+export { sumarDias };
 
-/** en_curso / programada para intervenciones; vencido / vence_pronto / al_dia para vencimientos. */
-export type SituacionEvento = "en_curso" | "programada" | "vencido" | "vence_pronto" | "al_dia";
+export type SituacionEvento = "programada" | "en_curso" | "atrasada" | "terminada";
 
 export type EventoCalendario = {
   id: string;
   codigo: string;
   tipo: TipoDemo;
-  clase: ClaseEvento;
   desde: string;
   hasta: string;
   situacion: SituacionEvento;
 };
 
-export const COLOR_TIPO: Record<TipoDemo, { fuerte: string; suave: string }> = {
-  limpieza: { fuerte: "#0F766E", suave: "#E6F6F4" },
-  reparacion: { fuerte: "#B45309", suave: "#FEF3E2" },
-  pintura: { fuerte: "#6D28D9", suave: "#F1EBFD" },
-  hojalateria: { fuerte: "#4B5563", suave: "#F1F2F4" },
+/** Fondo pastel, borde y texto oscuro del mismo tono. */
+export const COLOR_TIPO: Record<TipoDemo, { fondo: string; borde: string; texto: string }> = {
+  limpieza: { fondo: "#CCFBF1", borde: "#0D9488", texto: "#134E4A" },
+  reparacion: { fondo: "#FEF3C7", borde: "#D97706", texto: "#78350F" },
+  pintura: { fondo: "#EDE9FE", borde: "#7C3AED", texto: "#4C1D95" },
+  hojalateria: { fondo: "#F1F5F9", borde: "#64748B", texto: "#1E293B" },
 };
+
+export const COLOR_TERMINADA = { fondo: "#F3F4F6", borde: "#D1D5DB", texto: "#9CA3AF" };
+export const COLOR_ATRASADA = "#DC2626";
 
 export const DIAS_LISTA = 30;
 
-export function sumarDias(iso: string, dias: number): string {
-  const fecha = new Date(`${iso}T00:00:00Z`);
-  fecha.setUTCDate(fecha.getUTCDate() + dias);
-  return fecha.toISOString().slice(0, 10);
-}
-
-export function eventosCalendario(
-  fachadas: FachadaDelPlano[],
-  intervenciones: IntervencionDemo[],
-  evaluaciones: Record<string, EvaluacionDemo>,
-  hoy: string,
-): EventoCalendario[] {
+export function eventosCalendario(intervenciones: IntervencionDemo[], hoy: string): EventoCalendario[] {
   const eventos: EventoCalendario[] = [];
   for (const i of intervenciones) {
     const estado = estadoIntervencionDemo(i, hoy);
-    if (estado === "terminada") continue;
-    // Sin término: en curso se muestra hasta hoy; programada, solo el día de inicio.
+    // Un trabajo en curso sin término se muestra hasta hoy.
     const hasta = i.fechaTermino ?? (estado === "en_ejecucion" ? hoy : i.fechaInicio);
+    const situacion: SituacionEvento = estado === "en_ejecucion" ? "en_curso" : estado;
     for (const tipo of i.tipos) {
       eventos.push({
         id: `${i.id}-${tipo}`,
         codigo: i.codigo,
         tipo,
-        clase: "intervencion",
         desde: i.fechaInicio,
         hasta: hasta < i.fechaInicio ? i.fechaInicio : hasta,
-        situacion: estado === "en_ejecucion" ? "en_curso" : "programada",
+        situacion,
       });
     }
   }
-  for (const f of fachadas) {
-    const propias = intervenciones.filter((i) => i.codigo === f.codigo);
-    for (const v of vencimientosDemo(f, propias, evaluaciones[f.codigo] ?? null, hoy)) {
-      // Sin fecha = nunca se hizo: la fachada ya aparece como "Requiere trabajo".
-      if (!v.proximaFecha) continue;
-      eventos.push({
-        id: `venc-${f.codigo}-${v.tipo}`,
-        codigo: f.codigo,
-        tipo: v.tipo,
-        clase: "vencimiento",
-        desde: v.proximaFecha,
-        hasta: v.proximaFecha,
-        situacion: v.estado,
-      });
-    }
-  }
-  return eventos.sort((a, b) => a.desde.localeCompare(b.desde) || a.codigo.localeCompare(b.codigo));
+  return eventos.sort(
+    (a, b) => a.desde.localeCompare(b.desde) || b.hasta.localeCompare(a.hasta) || a.codigo.localeCompare(b.codigo),
+  );
 }
 
 export function eventosDelDia(eventos: EventoCalendario[], dia: string): EventoCalendario[] {
   return eventos.filter((e) => e.desde <= dia && dia <= e.hasta);
 }
 
-/**
- * Lo que está en curso o empieza dentro de los próximos 30 días, por fecha.
- * Los vencidos no entran (pueden ser muchos): la lista los resume con `contarVencidos`.
- */
-export function proximosDias(
-  eventos: EventoCalendario[],
-  hoy: string,
-  dias = DIAS_LISTA,
-): EventoCalendario[] {
+/** Atrasadas primero; luego lo en curso y lo que empieza en los próximos 30 días, por fecha. */
+export function proximosDias(eventos: EventoCalendario[], hoy: string, dias = DIAS_LISTA): EventoCalendario[] {
   const limite = sumarDias(hoy, dias);
-  return eventos.filter((e) => e.situacion !== "vencido" && e.hasta >= hoy && e.desde <= limite);
-}
-
-export function contarVencidos(eventos: EventoCalendario[]): number {
-  return eventos.filter((e) => e.situacion === "vencido").length;
+  const atrasadas = eventos.filter((e) => e.situacion === "atrasada");
+  const proximas = eventos.filter(
+    (e) => (e.situacion === "programada" || e.situacion === "en_curso") && e.hasta >= hoy && e.desde <= limite,
+  );
+  return [...atrasadas, ...proximas];
 }
 
 export function destacado(e: EventoCalendario): boolean {
-  return e.situacion === "en_curso" || e.situacion === "vence_pronto" || e.situacion === "vencido";
+  return e.situacion === "en_curso" || e.situacion === "atrasada";
 }
 
 /** Semanas (lunes a domingo) del mes; los días de otros meses quedan en null. */
@@ -133,6 +102,64 @@ export function moverMes(anio: number, mes: number, delta: number): { anio: numb
   return { anio: Math.floor(indice / 12), mes: (indice % 12) + 1 };
 }
 
+const PRIORIDAD: Record<SituacionEvento, number> = { atrasada: 0, en_curso: 1, programada: 2, terminada: 3 };
+
+/** Un trozo de barra dentro de una semana (columnas 0 a 6) en un carril (fila). */
+export type SegmentoSemana = {
+  evento: EventoCalendario;
+  colInicio: number;
+  colFin: number;
+  carril: number;
+  continuaAntes: boolean;
+  continuaDespues: boolean;
+};
+
+/**
+ * Reparte las barras de una semana en carriles, como Google Calendar.
+ * Lo que no cabe en `maxCarriles` se cuenta por día en `ocultosPorDia`.
+ */
+export function segmentosSemana(
+  semana: (string | null)[],
+  eventos: EventoCalendario[],
+  maxCarriles: number,
+): { segmentos: SegmentoSemana[]; ocultosPorDia: number[] } {
+  const segmentos: SegmentoSemana[] = [];
+  const ocultosPorDia = Array(7).fill(0) as number[];
+  const ocupado: boolean[][] = [];
+  // Si no cabe todo, primero lo que importa: atrasadas, en curso, programadas; al final las terminadas.
+  const ordenados = [...eventos].sort(
+    (a, b) => PRIORIDAD[a.situacion] - PRIORIDAD[b.situacion] || a.desde.localeCompare(b.desde) || b.hasta.localeCompare(a.hasta),
+  );
+  for (const evento of ordenados) {
+    let colInicio = -1;
+    let colFin = -1;
+    semana.forEach((dia, col) => {
+      if (!dia || dia < evento.desde || dia > evento.hasta) return;
+      if (colInicio < 0) colInicio = col;
+      colFin = col;
+    });
+    if (colInicio < 0) continue;
+    const libre = (fila: boolean[]) => fila.slice(colInicio, colFin + 1).every((x) => !x);
+    let carril = ocupado.findIndex(libre);
+    if (carril < 0) carril = ocupado.length;
+    if (carril >= maxCarriles) {
+      for (let col = colInicio; col <= colFin; col += 1) ocultosPorDia[col] += 1;
+      continue;
+    }
+    ocupado[carril] ??= Array(7).fill(false);
+    for (let col = colInicio; col <= colFin; col += 1) ocupado[carril][col] = true;
+    segmentos.push({
+      evento,
+      colInicio,
+      colFin,
+      carril,
+      continuaAntes: evento.desde < (semana[colInicio] as string),
+      continuaDespues: evento.hasta > (semana[colFin] as string),
+    });
+  }
+  return { segmentos, ocultosPorDia };
+}
+
 /** Intervenciones de prueba para "Cargar ejemplo", con fechas relativas a hoy. */
 export function ejemploDemo(hoy: string): {
   intervenciones: Omit<IntervencionDemo, "id">[];
@@ -143,9 +170,11 @@ export function ejemploDemo(hoy: string): {
     intervenciones: [
       {
         codigo: "F-23",
+        origen: "registrada",
+        hecha: false,
         tipos: ["limpieza"],
-        fechaInicio: d(-40),
-        fechaTermino: d(-38),
+        fechaInicio: d(-12),
+        fechaTermino: d(-10),
         ejecutor: "maestros_bodetek",
         costoManoObra: 180_000,
         costoMateriales: 45_000,
@@ -153,6 +182,8 @@ export function ejemploDemo(hoy: string): {
       },
       {
         codigo: "F-12",
+        origen: "registrada",
+        hecha: false,
         tipos: ["reparacion"],
         fechaInicio: d(-2),
         fechaTermino: d(2),
@@ -163,6 +194,8 @@ export function ejemploDemo(hoy: string): {
       },
       {
         codigo: "F-05",
+        origen: "programada",
+        hecha: false,
         tipos: ["pintura"],
         fechaInicio: d(6),
         fechaTermino: d(10),
@@ -173,6 +206,8 @@ export function ejemploDemo(hoy: string): {
       },
       {
         codigo: "F-40",
+        origen: "programada",
+        hecha: false,
         tipos: ["reparacion", "hojalateria"],
         fechaInicio: d(15),
         fechaTermino: d(17),
@@ -182,14 +217,6 @@ export function ejemploDemo(hoy: string): {
         nota: "Ejemplo: reparación y hojalatería programadas.",
       },
     ],
-    evaluaciones: {
-      // Limpieza semestral que vence en ~12 días: aparece con borde punteado.
-      "F-02": {
-        fecha: d(-1),
-        ultimaLimpieza: sumarDias(d(12), -182),
-        ultimaReparacion: d(-60),
-        ultimaPintura: d(-60),
-      },
-    },
+    evaluaciones: {},
   };
 }
