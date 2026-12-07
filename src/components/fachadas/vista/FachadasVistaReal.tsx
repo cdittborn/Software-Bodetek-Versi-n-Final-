@@ -8,7 +8,6 @@ import type { EstadoPlano } from "@/lib/fachadas/plano";
 import { eventosCalendario } from "@/lib/fachadas/vista/calendario";
 import {
   DialogoDatosFachada,
-  DialogoDocumento,
   DialogoElegirFachada,
   DialogoEmpresas,
   DialogoEvaluar,
@@ -17,24 +16,41 @@ import {
   type ModoIntervencion,
 } from "@/components/fachadas/vista/Formularios";
 import { FichaFachada } from "@/components/fachadas/vista/FichaFachada";
+import {
+  DialogoDocumentoCosto,
+  DialogoFrecuencias,
+  DialogoPintura,
+  DialogoProveedorBloque,
+  type ContextoDocumento,
+  type ContextoProveedor,
+} from "@/components/fachadas/vista/FormulariosCostos";
+import { CATEGORIAS_BLOQUE } from "@/lib/fachadas/vista/costos";
 import { VistaPrincipal } from "@/components/fachadas/vista/VistaPrincipal";
 import {
   estadoFachadaDemo,
   indicadoresDemo,
   nombreFachada,
+  proximaMasCercana,
+  proximasFachada,
   type IntervencionDemo,
+  type ProximaVista,
 } from "@/lib/fachadas/vista/logica";
 import type { DatosFachadasVista } from "@/lib/fachadas/vista/real";
 import {
+  agregarPintura,
   borrarArchivo,
   borrarIntervencion,
+  borrarPintura,
+  editarDocumentoCosto,
   guardarDatosFachada,
+  guardarFrecuencias,
+  guardarProveedorBloque,
   guardarEmpresasUsuarias,
   guardarEvaluacion,
   moverArchivo,
   marcarIntervencionHecha,
   registrarIntervencion,
-  subirDocumento,
+  subirDocumentoCosto,
   subirFotosYVideos,
 } from "@/lib/fachadas/vista/guardarReal";
 
@@ -57,6 +73,7 @@ export function FachadasVistaReal({
   puedeBorrar,
   puedeEditarEmpresas,
   orientacionDisponible,
+  fase2Disponible,
 }: {
   datos: DatosFachadasVista;
   hoy: string;
@@ -69,6 +86,8 @@ export function FachadasVistaReal({
   puedeEditarEmpresas: boolean;
   /** false si el SQL de orientación (20261207120000) todavía no está aplicado. */
   orientacionDisponible: boolean;
+  /** false si el SQL de la fase 2 (20261208120000) todavía no está aplicado: sin pintura ni frecuencia de hojalatería. */
+  fase2Disponible: boolean;
 }) {
   const router = useRouter();
   const [actualizando, startTransition] = useTransition();
@@ -78,11 +97,19 @@ export function FachadasVistaReal({
   const [intervencion, setIntervencion] = useState<{ codigo: string; modo: ModoIntervencion } | null>(null);
   const [evaluar, setEvaluar] = useState<string | null>(null);
   const [porMarcarHecha, setPorMarcarHecha] = useState<IntervencionDemo | null>(null);
-  const [documento, setDocumento] = useState<string | null>(null);
+  /** Documento por subir o corregir: fachada (código) + intervención, bloque o documento. */
+  const [documento, setDocumento] = useState<({ codigo: string } & ContextoDocumento) | null>(null);
+  const [proveedorBloque, setProveedorBloque] = useState<ContextoProveedor | null>(null);
+  const [pinturaDe, setPinturaDe] = useState<IntervencionDemo | null>(null);
+  const [editarFrecuencias, setEditarFrecuencias] = useState<string | null>(null);
   const [editarDatos, setEditarDatos] = useState<string | null>(null);
   const [editarEmpresas, setEditarEmpresas] = useState<string | null>(null);
 
-  const { fachadas, intervenciones, evaluaciones, archivos, documentos } = datos;
+  const { fachadas, intervenciones, evaluaciones, archivos, documentos, documentosCosto, pinturas, proveedores } = datos;
+  const nombreProveedor = useMemo(() => {
+    const porId = new Map(proveedores.map((p) => [p.id, p.nombre]));
+    return (id: string | null) => (id ? (porId.get(id) ?? null) : null);
+  }, [proveedores]);
   const porCodigo = useMemo(() => new Map(fachadas.map((f) => [f.codigo, f])), [fachadas]);
 
   useEffect(() => {
@@ -122,9 +149,17 @@ export function FachadasVistaReal({
   }, [fachadas, intervenciones, evaluaciones, hoy]);
 
   const indicadores = useMemo(
-    () => indicadoresDemo(fachadas, intervenciones, evaluaciones, hoy),
-    [fachadas, intervenciones, evaluaciones, hoy],
+    () => indicadoresDemo(fachadas, intervenciones, evaluaciones, hoy, documentosCosto),
+    [fachadas, intervenciones, evaluaciones, hoy, documentosCosto],
   );
+  const proximaPorCodigo = useMemo(() => {
+    const out: Record<string, ProximaVista | null> = {};
+    for (const f of fachadas) {
+      const propias = intervenciones.filter((i) => i.codigo === f.codigo);
+      out[f.codigo] = proximaMasCercana(proximasFachada(f, propias, evaluaciones[f.codigo] ?? null, hoy));
+    }
+    return out;
+  }, [fachadas, intervenciones, evaluaciones, hoy]);
   const eventos = useMemo(() => eventosCalendario(intervenciones, hoy), [intervenciones, hoy]);
 
   /** Guarda, vuelve a leer la base y avisa. Si falla, el error sube al formulario. */
@@ -137,7 +172,9 @@ export function FachadasVistaReal({
   const fachada = abierta ? (porCodigo.get(abierta) ?? null) : null;
   const fachadaDialogo = intervencion ? porCodigo.get(intervencion.codigo) : null;
   const fachadaEvaluar = evaluar ? porCodigo.get(evaluar) : null;
-  const fachadaDocumento = documento ? porCodigo.get(documento) : null;
+  const fachadaDocumento = documento ? porCodigo.get(documento.codigo) : null;
+  const fachadaFrecuencias = editarFrecuencias ? (porCodigo.get(editarFrecuencias) ?? null) : null;
+  const tiposDe = (intervencionId: string) => intervenciones.find((i) => i.id === intervencionId)?.tipos ?? [];
   const fachadaDatos = editarDatos ? (porCodigo.get(editarDatos) ?? null) : null;
   const fachadaEmpresas = editarEmpresas ? (porCodigo.get(editarEmpresas) ?? null) : null;
   const nombreCompleto = (codigo: string) => {
@@ -203,7 +240,7 @@ export function FachadasVistaReal({
                 files.length === 1 ? "Archivo subido" : `${files.length} archivos subidos`,
               )
             }
-            onSubirDocumento={() => setDocumento(fachada.codigo)}
+            onSubirDocumento={() => setDocumento({ codigo: fachada.codigo })}
             onBorrarIntervencion={
               puedeBorrar
                 ? (i) => guardarYRefrescar(() => borrarIntervencion(i.id), "Intervención borrada")
@@ -223,6 +260,27 @@ export function FachadasVistaReal({
             onBorrarArchivo={
               puedeBorrar ? (a) => guardarYRefrescar(() => borrarArchivo(a.id), "Archivo borrado") : undefined
             }
+            costos={{
+              documentos: documentosCosto.filter((d) =>
+                intervenciones.some((i) => i.id === d.intervencionId && i.codigo === fachada.codigo),
+              ),
+              pinturas,
+              pinturaDisponible: fase2Disponible,
+              nombreProveedor,
+              onSubirDocumento: puedeEditar
+                ? (i, bloque) =>
+                    setDocumento({ codigo: fachada.codigo, intervencionId: i.id, categoria: CATEGORIAS_BLOQUE[bloque][0] })
+                : undefined,
+              onEditarDocumento: puedeEditar ? (d) => setDocumento({ codigo: fachada.codigo, documento: d }) : undefined,
+              onCambiarProveedor: puedeEditar
+                ? (i, bloque, proveedorId) => setProveedorBloque({ intervencion: i, bloque, proveedorId })
+                : undefined,
+              onAgregarPintura: puedeEditar && fase2Disponible ? setPinturaDe : undefined,
+              onBorrarPintura: puedeBorrar
+                ? (p) => guardarYRefrescar(() => borrarPintura(p.id), "Pintura borrada")
+                : undefined,
+              onEditarFrecuencias: puedeEditar ? () => setEditarFrecuencias(fachada.codigo) : undefined,
+            }}
           />
         ) : (
           <VistaPrincipal
@@ -234,6 +292,7 @@ export function FachadasVistaReal({
             eventos={eventos}
             hoy={hoy}
             onAbrirFicha={abrirFicha}
+            proximaPorCodigo={proximaPorCodigo}
           />
         )}
       </div>
@@ -315,18 +374,70 @@ export function FachadasVistaReal({
               setEditarDatos(null);
             }}
           />
-          <DialogoDocumento
-            abierto={documento != null}
-            nombreFachada={documento ? nombreCompleto(documento) : ""}
-            intervenciones={documento ? intervenciones.filter((i) => i.codigo === documento) : []}
+          <DialogoDocumentoCosto
+            contexto={documento}
+            nombreFachada={documento ? nombreCompleto(documento.codigo) : ""}
+            intervenciones={documento ? intervenciones.filter((i) => i.codigo === documento.codigo) : []}
+            proveedores={proveedores}
+            hoy={hoy}
             onCerrar={() => setDocumento(null)}
             onGuardar={async (datosForm) => {
-              if (!fachadaDocumento?.id) return;
+              if (!fachadaDocumento?.id || !documento) return;
+              const fachadaId = fachadaDocumento.id as string;
+              const tipos = tiposDe(datosForm.intervencionId);
+              const existente = documento.documento;
               await guardarYRefrescar(
-                () => subirDocumento(fachadaDocumento.id as string, datosForm),
-                "Documento subido",
+                () =>
+                  existente
+                    ? editarDocumentoCosto({ id: existente.id, fachadaId, tipos, datos: datosForm })
+                    : subirDocumentoCosto({ fachadaId, tipos, datos: datosForm }),
+                existente ? "Documento guardado" : "Documento subido",
               );
               setDocumento(null);
+            }}
+          />
+          <DialogoProveedorBloque
+            contexto={proveedorBloque}
+            proveedores={proveedores}
+            onCerrar={() => setProveedorBloque(null)}
+            onGuardar={async (eleccion) => {
+              const actual = proveedorBloque;
+              if (!actual) return;
+              await guardarYRefrescar(
+                () =>
+                  guardarProveedorBloque({
+                    intervencionId: actual.intervencion.id,
+                    bloque: actual.bloque,
+                    tipos: actual.intervencion.tipos,
+                    eleccion,
+                  }),
+                "Proveedor guardado",
+              );
+              setProveedorBloque(null);
+            }}
+          />
+          <DialogoPintura
+            intervencion={pinturaDe}
+            onCerrar={() => setPinturaDe(null)}
+            onGuardar={async (datosForm) => {
+              const actual = pinturaDe;
+              if (!actual) return;
+              await guardarYRefrescar(() => agregarPintura(actual.id, datosForm), "Pintura agregada");
+              setPinturaDe(null);
+            }}
+          />
+          <DialogoFrecuencias
+            fachada={fachadaFrecuencias}
+            nombreFachada={editarFrecuencias ? nombreCompleto(editarFrecuencias) : ""}
+            fase2Disponible={fase2Disponible}
+            onCerrar={() => setEditarFrecuencias(null)}
+            onGuardar={async (datosForm) => {
+              if (!fachadaFrecuencias?.id) return;
+              await guardarYRefrescar(
+                () => guardarFrecuencias({ fachadaId: fachadaFrecuencias.id as string, ...datosForm, fase2Disponible }),
+                "Frecuencias guardadas",
+              );
+              setEditarFrecuencias(null);
             }}
           />
         </>

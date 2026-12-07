@@ -11,6 +11,7 @@ import { validarArchivoFachada } from "@/lib/fachadas/cola-subida";
 import { guardarArchivoDocumento, insertarDocumento, borrarDocumento } from "@/lib/fachadas/guardar";
 import { subirArchivoEstadoFachada, subirArchivoFachada } from "@/lib/fachadas/upload";
 import type { DatosDocumento, DatosIntervencion, ModoIntervencion } from "@/components/fachadas/vista/Formularios";
+import type { CategoriaDocumento, TipoDocumento } from "@/lib/fachadas/vista/costos";
 import type { EvaluacionDemo, MomentoArchivo, Orientacion } from "@/lib/fachadas/vista/logica";
 import { diasDeTrabajo, estadoAlGuardar } from "@/lib/fachadas/vista/real";
 
@@ -229,4 +230,273 @@ export async function borrarArchivo(id: string): Promise<void> {
     const data = (await res.json().catch(() => ({}))) as { error?: string };
     throw new Error(data.error ?? "No se pudo borrar el archivo.");
   }
+}
+
+// ===================== Fase 2: proveedores, documentos con montos, pintura y frecuencias =====================
+
+/** Proveedor elegido en un formulario: uno de la lista, uno nuevo (por nombre) o ninguno. */
+export type EleccionProveedor = { proveedorId: string | null; nuevo: string | null };
+
+const RUBROS_VALIDOS = ["limpieza", "reparacion", "pintura", "hojalateria", "materiales"];
+
+/**
+ * Crea un proveedor en la lista general (módulo Proveedores) solo con su nombre.
+ * Si ya hay uno con el mismo nombre (sin importar mayúsculas), usa ese.
+ * Rubros: se agregan si se puede (si no, el proveedor queda igual creado).
+ */
+export async function crearProveedor(nombre: string, rubros: string[]): Promise<string> {
+  const limpio = nombre.trim().replace(/\s+/g, " ");
+  if (!limpio) throw new Error("Escribe el nombre del proveedor.");
+  if (limpio.length > 200) throw new Error("El nombre del proveedor es demasiado largo.");
+  const supabase = createClient();
+  const patron = limpio.replace(/[\\%_]/g, (c) => `\\${c}`);
+  const { data: existentes, error: errBuscar } = await supabase
+    .from("proveedores")
+    .select("id")
+    .ilike("nombre_empresa", patron)
+    .limit(1);
+  if (errBuscar) throw new Error(mensaje(errBuscar, "No se pudo revisar la lista de proveedores."));
+  let id = existentes?.[0]?.id as string | undefined;
+  if (!id) {
+    const { data, error } = await supabase.from("proveedores").insert({ nombre_empresa: limpio }).select("id").single();
+    if (error || !data) {
+      if (error?.code === "42501" || /row-level security/i.test(error?.message ?? "")) {
+        throw new Error("No tienes permiso para crear proveedores. Pídele a Administración que lo agregue.");
+      }
+      throw new Error(mensaje(error, "No se pudo crear el proveedor."));
+    }
+    id = data.id as string;
+  }
+  const validos = [...new Set(rubros)].filter((r) => RUBROS_VALIDOS.includes(r));
+  if (validos.length) {
+    // Si no se puede (por ejemplo, sin permiso), el proveedor queda igual creado.
+    await supabase
+      .from("proveedor_rubros")
+      .upsert(
+        validos.map((rubro) => ({ proveedor_id: id, rubro })),
+        { onConflict: "proveedor_id,rubro", ignoreDuplicates: true },
+      );
+  }
+  return id;
+}
+
+async function resolverProveedor(eleccion: EleccionProveedor, rubros: string[]): Promise<string | null> {
+  if (eleccion.nuevo?.trim()) return crearProveedor(eleccion.nuevo, rubros);
+  return eleccion.proveedorId || null;
+}
+
+/**
+ * Proveedor de un bloque de la intervención.
+ *   principal (limpieza / reparación / pintura): fachada_intervenciones.proveedor_id.
+ *   hojalatería: la fila de fachada_hojalateria de la intervención (se crea si no existe, con montos 0:
+ *   los montos van en los documentos).
+ */
+export async function guardarProveedorBloque(input: {
+  intervencionId: string;
+  bloque: "principal" | "hojalateria";
+  tipos: string[];
+  eleccion: EleccionProveedor;
+}): Promise<void> {
+  const supabase = createClient();
+  const rubros = input.bloque === "hojalateria" ? ["hojalateria"] : input.tipos.filter((t) => t !== "hojalateria");
+  const proveedorId = await resolverProveedor(input.eleccion, rubros);
+
+  if (input.bloque === "principal") {
+    const { data, error } = await supabase
+      .from("fachada_intervenciones")
+      .update({ proveedor_id: proveedorId })
+      .eq("id", input.intervencionId)
+      .select("id");
+    if (error) throw new Error(mensaje(error, "No se pudo guardar el proveedor."));
+    if (!data?.length) throw new Error("No tienes permiso para editar esta intervención.");
+    return;
+  }
+
+  const { data: filas, error: errLeer } = await supabase
+    .from("fachada_hojalateria")
+    .select("id")
+    .eq("intervencion_id", input.intervencionId);
+  if (errLeer) throw new Error(mensaje(errLeer, "No se pudo leer la hojalatería."));
+  if (filas?.length) {
+    const { data, error } = await supabase
+      .from("fachada_hojalateria")
+      .update({ proveedor_id: proveedorId })
+      .eq("intervencion_id", input.intervencionId)
+      .select("id");
+    if (error) throw new Error(mensaje(error, "No se pudo guardar el proveedor."));
+    if (!data?.length) throw new Error("No tienes permiso para editar esta intervención.");
+    return;
+  }
+  if (!proveedorId) return;
+  const { data: usuario } = await supabase.auth.getUser();
+  const { error } = await supabase.from("fachada_hojalateria").insert({
+    intervencion_id: input.intervencionId,
+    proveedor_id: proveedorId,
+    valor_neto: 0,
+    valor_iva: 0,
+    valor_bruto: 0,
+    created_by: usuario.user?.id ?? null,
+  });
+  if (error) throw new Error(mensaje(error, "No se pudo guardar el proveedor."));
+}
+
+export type DatosDocumentoCosto = {
+  intervencionId: string;
+  tipoDocumento: TipoDocumento;
+  categoria: CategoriaDocumento;
+  numero: string | null;
+  fecha: string | null;
+  valorNeto: number;
+  estado: string;
+  proveedor: EleccionProveedor;
+  /** Obligatorio al subir uno nuevo; al editar, solo si se cambia el archivo. */
+  archivo: File | null;
+};
+
+function rubrosDeCategoria(categoria: CategoriaDocumento, tipos: string[]): string[] {
+  if (categoria === "hojalateria") return ["hojalateria"];
+  if (categoria === "materiales") return ["materiales"];
+  return tipos.filter((t) => t !== "hojalateria");
+}
+
+/** Sube un documento con su N°, fecha, monto neto, proveedor y estado. */
+export async function subirDocumentoCosto(input: {
+  fachadaId: string;
+  tipos: string[];
+  datos: DatosDocumentoCosto;
+}): Promise<void> {
+  const { datos } = input;
+  const archivo = datos.archivo;
+  if (!archivo) throw new Error("Elige el archivo.");
+  const proveedorId = await resolverProveedor(datos.proveedor, rubrosDeCategoria(datos.categoria, input.tipos));
+  const supabase = createClient();
+  const { data: usuario } = await supabase.auth.getUser();
+  const { data, error } = await supabase
+    .from("fachada_documentos")
+    .insert({
+      intervencion_id: datos.intervencionId,
+      tipo_documento: datos.tipoDocumento,
+      categoria: datos.categoria,
+      numero: datos.numero?.trim() || null,
+      fecha: datos.fecha || null,
+      valor_neto: datos.valorNeto,
+      estado: datos.estado,
+      proveedor_id: proveedorId,
+      created_by: usuario.user?.id ?? null,
+    })
+    .select("id")
+    .single();
+  if (error || !data) throw new Error(mensaje(error, "No se pudo guardar el documento."));
+  try {
+    const subido = await subirArchivoFachada({
+      file: archivo,
+      carpeta: carpetaIntervencionDocs(input.fachadaId, datos.intervencionId),
+    });
+    await guardarArchivoDocumento(data.id as string, subido.key, subido.nombre);
+  } catch (e) {
+    // Sin archivo, el documento no sirve: se quita la fila recién creada.
+    await borrarDocumento(data.id as string).catch(() => undefined);
+    throw e;
+  }
+}
+
+/** Corrige los datos de un documento ya subido (y, si se elige, cambia su archivo). */
+export async function editarDocumentoCosto(input: {
+  id: string;
+  fachadaId: string;
+  tipos: string[];
+  datos: DatosDocumentoCosto;
+}): Promise<void> {
+  const { datos } = input;
+  const proveedorId = await resolverProveedor(datos.proveedor, rubrosDeCategoria(datos.categoria, input.tipos));
+  const cambios: Record<string, unknown> = {
+    tipo_documento: datos.tipoDocumento,
+    categoria: datos.categoria,
+    numero: datos.numero?.trim() || null,
+    fecha: datos.fecha || null,
+    valor_neto: datos.valorNeto,
+    estado: datos.estado,
+    proveedor_id: proveedorId,
+  };
+  if (datos.archivo) {
+    const subido = await subirArchivoFachada({
+      file: datos.archivo,
+      carpeta: carpetaIntervencionDocs(input.fachadaId, datos.intervencionId),
+    });
+    cambios.archivo_key = subido.key;
+    cambios.archivo_nombre = subido.nombre;
+  }
+  const supabase = createClient();
+  const { data, error } = await supabase.from("fachada_documentos").update(cambios).eq("id", input.id).select("id");
+  if (error) throw new Error(mensaje(error, "No se pudo guardar el documento."));
+  if (!data?.length) throw new Error("No tienes permiso para editar este documento.");
+}
+
+export type DatosPintura = {
+  marca: string;
+  color: string;
+  unidad: string;
+  cantidad: number;
+  precioUnitario: number;
+};
+
+/**
+ * Pintura usada en una intervención (fachada_materiales, tipo pintura).
+ * Solo informativa: los montos de la fila quedan en 0 para que no se sume dos veces con las facturas.
+ */
+export async function agregarPintura(intervencionId: string, datos: DatosPintura): Promise<void> {
+  const supabase = createClient();
+  const { data: usuario } = await supabase.auth.getUser();
+  const resumen = [datos.marca, datos.color].map((t) => t.trim()).filter(Boolean).join(" · ") || "Pintura";
+  const { error } = await supabase.from("fachada_materiales").insert({
+    intervencion_id: intervencionId,
+    tipo: "pintura",
+    material: resumen,
+    marca: datos.marca.trim() || null,
+    color: datos.color.trim() || null,
+    unidad: datos.unidad.trim() || null,
+    cantidad: datos.cantidad,
+    precio_unitario: datos.precioUnitario,
+    valor_neto: 0,
+    valor_iva: 0,
+    valor_bruto: 0,
+    created_by: usuario.user?.id ?? null,
+  });
+  if (error) throw new Error(mensaje(error, "No se pudo guardar la pintura."));
+}
+
+/** Borra una pintura usada. Solo Gerente General y Administrador (RLS). */
+export async function borrarPintura(id: string): Promise<void> {
+  const supabase = createClient();
+  const { error, count } = await supabase
+    .from("fachada_materiales")
+    .delete({ count: "exact" })
+    .eq("id", id)
+    .eq("tipo", "pintura");
+  if (error) throw new Error(mensaje(error, "No se pudo borrar."));
+  if (count === 0) throw new Error("No tienes permiso para borrar la pintura.");
+}
+
+/**
+ * Cada cuántos meses toca cada trabajo en una fachada.
+ * Hojalatería puede quedar vacía; solo se guarda si el SQL de la fase 2 está aplicado.
+ */
+export async function guardarFrecuencias(input: {
+  fachadaId: string;
+  limpieza: number;
+  reparacion: number;
+  pintura: number;
+  hojalateria: number | null;
+  fase2Disponible: boolean;
+}): Promise<void> {
+  const supabase = createClient();
+  const cambios: Record<string, unknown> = {
+    frecuencia_limpieza_meses: input.limpieza,
+    frecuencia_reparacion_meses: input.reparacion,
+    frecuencia_pintura_meses: input.pintura,
+  };
+  if (input.fase2Disponible) cambios.frecuencia_hojalateria_meses = input.hojalateria;
+  const { data, error } = await supabase.from("fachadas").update(cambios).eq("id", input.fachadaId).select("id");
+  if (error) throw new Error(mensaje(error, "No se pudieron guardar las frecuencias."));
+  if (!data?.length) throw new Error("No tienes permiso para editar esta fachada.");
 }

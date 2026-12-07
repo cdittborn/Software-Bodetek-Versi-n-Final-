@@ -7,6 +7,7 @@ import type { EventoCalendario } from "@/lib/fachadas/vista/calendario";
 import { ProximasIntervenciones } from "@/components/fachadas/vista/ProximasIntervenciones";
 import {
   filtrarFachadas,
+  formatoFecha,
   formatoM2,
   formatoPesos,
   m2EsEstimado,
@@ -16,11 +17,30 @@ import {
   ORIENTACION_LABEL,
   textoEmpresas,
   textoOrientacion,
+  textoProxima,
+  TIPO_DEMO_LABEL,
   type FachadaVista,
   type FiltroOrientacion,
   type FiltroTipo,
   type IndicadoresDemo,
+  type ProximaVista,
 } from "@/lib/fachadas/vista/logica";
+
+/** Columna "Próxima intervención": la más urgente de los cuatro tipos (en rojo si está vencida). */
+function ProximaCelda({ proxima }: { proxima: ProximaVista | null | undefined }) {
+  if (!proxima) return <span className="text-neutral-400">—</span>;
+  const vencida = proxima.estado === "vencido";
+  return (
+    <span className={vencida ? "font-medium text-red-700" : proxima.estado === "vence_pronto" ? "text-amber-800" : ""}>
+      {TIPO_DEMO_LABEL[proxima.tipo]}
+      <span className="block text-xs">
+        {proxima.proximaFecha ? formatoFecha(proxima.proximaFecha) : ""}
+        {proxima.proximaFecha && vencida ? " · " : ""}
+        {vencida || proxima.estado === "vence_pronto" ? textoProxima(proxima) : ""}
+      </span>
+    </span>
+  );
+}
 
 export function ChipEstado({ estado }: { estado: EstadoPlano }) {
   const estilo = estiloEstado(estado);
@@ -140,6 +160,7 @@ export function VistaPrincipal({
   eventos,
   hoy,
   onAbrirFicha,
+  proximaPorCodigo,
 }: {
   fachadas: FachadaVista[];
   /** Botones arriba (por ejemplo, Registrar y Programar intervención). */
@@ -150,6 +171,8 @@ export function VistaPrincipal({
   eventos: EventoCalendario[];
   hoy: string;
   onAbrirFicha: (codigo: string) => void;
+  /** Sin esto (demo) no se muestra la columna "Próxima intervención". */
+  proximaPorCodigo?: Record<string, ProximaVista | null>;
 }) {
   const [busqueda, setBusqueda] = useState("");
   const [filtro, setFiltro] = useState<FiltroTipo>("todas");
@@ -318,7 +341,7 @@ export function VistaPrincipal({
           <p className="py-8 text-center text-sm text-neutral-500 md:hidden">Ninguna fachada coincide con la búsqueda.</p>
         ) : null}
         <div className="hidden overflow-x-auto md:block">
-          <table className="w-full min-w-[900px] text-left text-sm">
+          <table className="w-full min-w-[1000px] text-left text-sm">
             <thead className="border-b border-neutral-200 text-xs uppercase tracking-wide text-neutral-500">
               <tr>
                 <th className="py-2 pr-3 font-medium">Código</th>
@@ -329,6 +352,7 @@ export function VistaPrincipal({
                 <th className="py-2 pr-3 font-medium">Orientación</th>
                 <th className="py-2 pr-3 font-medium">Empresa usuaria</th>
                 <th className="py-2 pr-3 text-right font-medium">m²</th>
+                {proximaPorCodigo ? <th className="py-2 pr-3 font-medium">Próxima intervención</th> : null}
                 <th className="py-2 font-medium">Estado</th>
               </tr>
             </thead>
@@ -363,6 +387,11 @@ export function VistaPrincipal({
                   <td className="py-2 pr-3 text-right tabular-nums">
                     <M2Celda fachada={f} />
                   </td>
+                  {proximaPorCodigo ? (
+                    <td className="py-2 pr-3">
+                      <ProximaCelda proxima={proximaPorCodigo[f.codigo]} />
+                    </td>
+                  ) : null}
                   <td className="py-2">
                     <ChipEstado estado={estadosPorCodigo[f.codigo] ?? "sin_evaluar"} />
                   </td>
@@ -370,7 +399,7 @@ export function VistaPrincipal({
               ))}
               {filas.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-8 text-center text-neutral-500">
+                  <td colSpan={proximaPorCodigo ? 10 : 9} className="py-8 text-center text-neutral-500">
                     Ninguna fachada coincide con la búsqueda.
                   </td>
                 </tr>
