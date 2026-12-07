@@ -37,7 +37,70 @@ export type FachadaVista = {
   m2Medido?: number | null;
   /** Frecuencias en meses (0 o vacío = las de siempre: 6, 24 y 24). */
   frecuencias?: { limpieza: number; reparacion: number; pintura: number };
+  /** Norte, sur, oriente o poniente (fachadas.orientacion). Vacío = sin dato. */
+  orientacion?: Orientacion | null;
+  /** Da a un andén (fachadas.da_a_anden). */
+  daAAnden?: boolean;
+  /** Bodegas o locales de la fachada, con su empresa usuaria (recintos.arrendatario_actual). */
+  empresas?: EmpresaUsuaria[];
 };
+
+export const ORIENTACIONES = ["norte", "sur", "oriente", "poniente"] as const;
+export type Orientacion = (typeof ORIENTACIONES)[number];
+
+export const ORIENTACION_LABEL: Record<Orientacion, string> = {
+  norte: "Norte",
+  sur: "Sur",
+  oriente: "Oriente",
+  poniente: "Poniente",
+};
+
+export function esOrientacion(valor: unknown): valor is Orientacion {
+  return typeof valor === "string" && (ORIENTACIONES as readonly string[]).includes(valor);
+}
+
+/** Una bodega o local (Recintos) y su empresa usuaria. Null = sin dato en Recintos. */
+export type EmpresaUsuaria = {
+  recintoId: string;
+  recinto: string;
+  empresa: string | null;
+};
+
+/** "Norte · da a un andén", "Da a un andén", "Norte" o "" si no hay nada. */
+export function textoOrientacion(fachada: Pick<FachadaVista, "orientacion" | "daAAnden">): string {
+  const partes: string[] = [];
+  if (fachada.orientacion) partes.push(ORIENTACION_LABEL[fachada.orientacion]);
+  if (fachada.daAAnden) partes.push(partes.length ? "da a un andén" : "Da a un andén");
+  return partes.join(" · ");
+}
+
+/** Empresas usuarias sin repetir, en el orden de sus recintos ("" si ninguna tiene dato). */
+export function textoEmpresas(fachada: Pick<FachadaVista, "empresas">): string {
+  const nombres: string[] = [];
+  for (const e of fachada.empresas ?? []) {
+    const nombre = e.empresa?.trim();
+    if (nombre && !nombres.includes(nombre)) nombres.push(nombre);
+  }
+  return nombres.join(" · ");
+}
+
+/**
+ * Lee los m² reales escritos a mano. "" = sin medida (vuelve al estimado).
+ * Acepta coma o punto decimal y puntos de miles ("1.250,5").
+ */
+export function leerM2(texto: string): { ok: true; valor: number | null } | { ok: false; mensaje: string } {
+  const limpio = texto.trim().replace(/\s|m²|m2/gi, "");
+  if (!limpio) return { ok: true, valor: null };
+  // En Chile el punto separa miles: "1.250" son 1250 m². Con coma, la coma es el decimal.
+  const soloMiles = /^\d{1,3}(\.\d{3})+$/.test(limpio);
+  const normal =
+    limpio.includes(",") || soloMiles ? limpio.replace(/\./g, "").replace(",", ".") : limpio;
+  if (!/^\d+(\.\d+)?$/.test(normal)) return { ok: false, mensaje: "Escribe los m² como un número, por ejemplo 280 o 280,5." };
+  const valor = Math.round(Number(normal) * 100) / 100;
+  if (!(valor > 0)) return { ok: false, mensaje: "Los m² deben ser mayores que 0." };
+  if (valor >= 1e10) return { ok: false, mensaje: "Ese número de m² es demasiado grande." };
+  return { ok: true, valor };
+}
 
 /** Alias usado por la demo. */
 type FachadaDelPlano = FachadaVista;
@@ -331,6 +394,9 @@ export function costoEsReal(
 
 export type FiltroTipo = "todas" | "Exterior" | "Interior";
 
+/** Filtro de la tabla por orientación: un punto cardinal, "anden" o "sin_dato". */
+export type FiltroOrientacion = "todas" | Orientacion | "anden" | "sin_dato";
+
 function normalizar(texto: string): string {
   return texto.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
@@ -339,13 +405,18 @@ export function filtrarFachadas(
   fachadas: FachadaDelPlano[],
   busqueda: string,
   filtro: FiltroTipo,
+  orientacion: FiltroOrientacion = "todas",
 ): FachadaDelPlano[] {
   const q = normalizar(busqueda.trim());
   return fachadas.filter((fachada) => {
     if (filtro !== "todas" && fachada.tipo !== filtro) return false;
+    if (orientacion === "anden" && !fachada.daAAnden) return false;
+    if (orientacion === "sin_dato" && fachada.orientacion) return false;
+    if (esOrientacion(orientacion) && fachada.orientacion !== orientacion) return false;
     if (!q) return true;
     const texto = normalizar(
-      `${fachada.codigo} ${fachada.unidad} fachada ${fachada.numero} ${fachada.hacia} ${fachada.tipo}`,
+      `${fachada.codigo} ${fachada.unidad} fachada ${fachada.numero} ${fachada.hacia} ${fachada.tipo} ` +
+        `${textoOrientacion(fachada)} ${fachada.daAAnden ? "anden" : ""} ${textoEmpresas(fachada)}`,
     );
     return texto.includes(q);
   });

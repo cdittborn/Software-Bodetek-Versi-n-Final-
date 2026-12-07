@@ -18,7 +18,9 @@ import {
   TIPOS_DEMO,
   TIPO_DEMO_LABEL,
   formatoFecha,
+  esOrientacion,
   type ArchivoDemo,
+  type EmpresaUsuaria,
   type DocumentoDemo,
   type EjecutorDemo,
   type EvaluacionDemo,
@@ -51,6 +53,18 @@ export type FilaFachadaDb = {
   frecuencia_pintura_meses: number | null;
   /** PostgREST lo entrega como objeto (uno a uno); por si acaso, también se acepta lista. */
   fachadas_plano: FilaPlanoDb | FilaPlanoDb[] | null;
+  /** Columnas de 20261207120000. Faltan (undefined) si ese SQL todavía no se aplica. */
+  orientacion?: string | null;
+  da_a_anden?: boolean | null;
+  /** Bodegas o locales de la fachada. recintos es null si el usuario no puede ver Recintos. */
+  fachada_recintos?: { recintos: FilaRecintoDb | FilaRecintoDb[] | null }[] | null;
+};
+
+export type FilaRecintoDb = {
+  id: string;
+  codigo: string | null;
+  nombre: string | null;
+  arrendatario_actual: string | null;
 };
 
 export type FilaIntervencionDb = {
@@ -101,6 +115,23 @@ function numero(valor: number | string | null | undefined): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** Recintos de la fachada, sin repetir, con su empresa usuaria. */
+export function aEmpresas(fila: Pick<FilaFachadaDb, "fachada_recintos">): EmpresaUsuaria[] {
+  const out: EmpresaUsuaria[] = [];
+  for (const fr of fila.fachada_recintos ?? []) {
+    const lista = Array.isArray(fr.recintos) ? fr.recintos : fr.recintos ? [fr.recintos] : [];
+    for (const r of lista) {
+      if (out.some((e) => e.recintoId === r.id)) continue;
+      out.push({
+        recintoId: r.id,
+        recinto: r.nombre?.trim() || r.codigo?.trim() || "Recinto",
+        empresa: r.arrendatario_actual?.trim() || null,
+      });
+    }
+  }
+  return out.sort((a, b) => a.recinto.localeCompare(b.recinto, "es"));
+}
+
 function planoDe(fila: FilaFachadaDb): FilaPlanoDb | null {
   const p = fila.fachadas_plano;
   if (Array.isArray(p)) return p[0] ?? null;
@@ -129,6 +160,9 @@ export function aFachadasVista(filas: FilaFachadaDb[]): FachadaVista[] {
         reparacion: f.frecuencia_reparacion_meses ?? 0,
         pintura: f.frecuencia_pintura_meses ?? 0,
       },
+      orientacion: esOrientacion(f.orientacion) ? f.orientacion : null,
+      daAAnden: f.da_a_anden === true,
+      empresas: aEmpresas(f),
     });
   }
   return out.sort((a, b) => a.codigo.localeCompare(b.codigo));

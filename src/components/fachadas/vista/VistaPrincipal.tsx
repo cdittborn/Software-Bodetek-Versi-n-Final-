@@ -12,7 +12,12 @@ import {
   m2EsEstimado,
   m2Fachada,
   nombreFachada,
+  ORIENTACIONES,
+  ORIENTACION_LABEL,
+  textoEmpresas,
+  textoOrientacion,
   type FachadaVista,
+  type FiltroOrientacion,
   type FiltroTipo,
   type IndicadoresDemo,
 } from "@/lib/fachadas/vista/logica";
@@ -96,6 +101,11 @@ function TarjetasPorUnidad({
                     <span className="block truncate text-xs text-neutral-600">
                       {f.tipo} · hacia {f.hacia} · <M2Celda fachada={f} />
                     </span>
+                    {textoOrientacion(f) || textoEmpresas(f) ? (
+                      <span className="block truncate text-xs text-neutral-500">
+                        {[textoOrientacion(f), textoEmpresas(f)].filter(Boolean).join(" · ")}
+                      </span>
+                    ) : null}
                   </span>
                   <ChipEstado estado={estadosPorCodigo[f.codigo] ?? "sin_evaluar"} />
                 </button>
@@ -107,6 +117,13 @@ function TarjetasPorUnidad({
     </div>
   );
 }
+
+const FILTROS_ORIENTACION: { valor: FiltroOrientacion; etiqueta: string }[] = [
+  { valor: "todas", etiqueta: "Todas las orientaciones" },
+  ...ORIENTACIONES.map((o) => ({ valor: o, etiqueta: ORIENTACION_LABEL[o] })),
+  { valor: "anden", etiqueta: "Dan a un andén" },
+  { valor: "sin_dato", etiqueta: "Sin orientación" },
+];
 
 const FILTROS: { valor: FiltroTipo; etiqueta: string }[] = [
   { valor: "todas", etiqueta: "Todas" },
@@ -136,6 +153,7 @@ export function VistaPrincipal({
 }) {
   const [busqueda, setBusqueda] = useState("");
   const [filtro, setFiltro] = useState<FiltroTipo>("todas");
+  const [filtroOrientacion, setFiltroOrientacion] = useState<FiltroOrientacion>("todas");
   const [ampliado, setAmpliado] = useState(false);
 
   const nombres = useMemo(
@@ -166,7 +184,7 @@ export function VistaPrincipal({
   }, [fachadas, estadosPorCodigo]);
 
   const hayEstimados = fachadas.some((f) => m2EsEstimado(f));
-  const filas = filtrarFachadas(fachadas, busqueda, filtro);
+  const filas = filtrarFachadas(fachadas, busqueda, filtro, filtroOrientacion);
   const abrirDesdePlano = (idPlano: string) => {
     const codigo = codigoPorPlano[idPlano];
     if (codigo) onAbrirFicha(codigo);
@@ -265,10 +283,22 @@ export function VistaPrincipal({
             type="search"
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Buscar por código, unidad o calle"
+            placeholder="Buscar por código, unidad, calle, orientación o empresa"
             aria-label="Buscar fachada"
-            className="h-11 w-full rounded-md border border-neutral-300 px-3 text-sm sm:w-72"
+            className="h-11 w-full rounded-md border border-neutral-300 px-3 text-sm sm:w-80"
           />
+          <select
+            value={filtroOrientacion}
+            onChange={(e) => setFiltroOrientacion(e.target.value as FiltroOrientacion)}
+            aria-label="Filtrar por orientación"
+            className="h-11 w-full rounded-md border border-neutral-300 bg-white px-3 text-sm sm:w-auto"
+          >
+            {FILTROS_ORIENTACION.map((o) => (
+              <option key={o.valor} value={o.valor}>
+                {o.etiqueta}
+              </option>
+            ))}
+          </select>
           <div role="group" aria-label="Filtrar por tipo" className="flex rounded-md border border-neutral-300 p-0.5">
             {FILTROS.map((f) => (
               <button
@@ -288,7 +318,7 @@ export function VistaPrincipal({
           <p className="py-8 text-center text-sm text-neutral-500 md:hidden">Ninguna fachada coincide con la búsqueda.</p>
         ) : null}
         <div className="hidden overflow-x-auto md:block">
-          <table className="w-full min-w-[640px] text-left text-sm">
+          <table className="w-full min-w-[900px] text-left text-sm">
             <thead className="border-b border-neutral-200 text-xs uppercase tracking-wide text-neutral-500">
               <tr>
                 <th className="py-2 pr-3 font-medium">Código</th>
@@ -296,6 +326,8 @@ export function VistaPrincipal({
                 <th className="py-2 pr-3 font-medium">N°</th>
                 <th className="py-2 pr-3 font-medium">Tipo</th>
                 <th className="py-2 pr-3 font-medium">Hacia</th>
+                <th className="py-2 pr-3 font-medium">Orientación</th>
+                <th className="py-2 pr-3 font-medium">Empresa usuaria</th>
                 <th className="py-2 pr-3 text-right font-medium">m²</th>
                 <th className="py-2 font-medium">Estado</th>
               </tr>
@@ -324,6 +356,10 @@ export function VistaPrincipal({
                   <td className="py-2 pr-3">{f.numero}</td>
                   <td className="py-2 pr-3">{f.tipo}</td>
                   <td className="py-2 pr-3">{f.hacia}</td>
+                  <td className="py-2 pr-3">{textoOrientacion(f) || <span className="text-neutral-400">—</span>}</td>
+                  <td className="max-w-[14rem] py-2 pr-3" title={textoEmpresas(f) || undefined}>
+                    <span className="block truncate">{textoEmpresas(f) || <span className="text-neutral-400">—</span>}</span>
+                  </td>
                   <td className="py-2 pr-3 text-right tabular-nums">
                     <M2Celda fachada={f} />
                   </td>
@@ -334,7 +370,7 @@ export function VistaPrincipal({
               ))}
               {filas.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-neutral-500">
+                  <td colSpan={9} className="py-8 text-center text-neutral-500">
                     Ninguna fachada coincide con la búsqueda.
                   </td>
                 </tr>

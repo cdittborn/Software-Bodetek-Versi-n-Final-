@@ -7,8 +7,10 @@ import type { VariantePlano } from "@/components/fachadas/plano/PlanoFachadas";
 import type { EstadoPlano } from "@/lib/fachadas/plano";
 import { eventosCalendario } from "@/lib/fachadas/vista/calendario";
 import {
+  DialogoDatosFachada,
   DialogoDocumento,
   DialogoElegirFachada,
+  DialogoEmpresas,
   DialogoEvaluar,
   DialogoHecha,
   DialogoIntervencion,
@@ -24,8 +26,12 @@ import {
 } from "@/lib/fachadas/vista/logica";
 import type { DatosFachadasVista } from "@/lib/fachadas/vista/real";
 import {
+  borrarArchivo,
   borrarIntervencion,
+  guardarDatosFachada,
+  guardarEmpresasUsuarias,
   guardarEvaluacion,
+  moverArchivo,
   marcarIntervencionHecha,
   registrarIntervencion,
   subirDocumento,
@@ -49,13 +55,20 @@ export function FachadasVistaReal({
   subtitulo,
   puedeEditar,
   puedeBorrar,
+  puedeEditarEmpresas,
+  orientacionDisponible,
 }: {
   datos: DatosFachadasVista;
   hoy: string;
   titulo: string;
   subtitulo: string;
   puedeEditar: boolean;
+  /** Borrar intervenciones, fotos y videos: Gerente General y Administrador. */
   puedeBorrar: boolean;
+  /** Empresa usuaria (se guarda en Recintos): Gerente General y Administrador, como en Recintos. */
+  puedeEditarEmpresas: boolean;
+  /** false si el SQL de orientación (20261207120000) todavía no está aplicado. */
+  orientacionDisponible: boolean;
 }) {
   const router = useRouter();
   const [actualizando, startTransition] = useTransition();
@@ -66,6 +79,8 @@ export function FachadasVistaReal({
   const [evaluar, setEvaluar] = useState<string | null>(null);
   const [porMarcarHecha, setPorMarcarHecha] = useState<IntervencionDemo | null>(null);
   const [documento, setDocumento] = useState<string | null>(null);
+  const [editarDatos, setEditarDatos] = useState<string | null>(null);
+  const [editarEmpresas, setEditarEmpresas] = useState<string | null>(null);
 
   const { fachadas, intervenciones, evaluaciones, archivos, documentos } = datos;
   const porCodigo = useMemo(() => new Map(fachadas.map((f) => [f.codigo, f])), [fachadas]);
@@ -123,6 +138,8 @@ export function FachadasVistaReal({
   const fachadaDialogo = intervencion ? porCodigo.get(intervencion.codigo) : null;
   const fachadaEvaluar = evaluar ? porCodigo.get(evaluar) : null;
   const fachadaDocumento = documento ? porCodigo.get(documento) : null;
+  const fachadaDatos = editarDatos ? (porCodigo.get(editarDatos) ?? null) : null;
+  const fachadaEmpresas = editarEmpresas ? (porCodigo.get(editarEmpresas) ?? null) : null;
   const nombreCompleto = (codigo: string) => {
     const f = porCodigo.get(codigo);
     return f ? `${f.codigo} · ${nombreFachada(f)}` : codigo;
@@ -191,6 +208,20 @@ export function FachadasVistaReal({
               puedeBorrar
                 ? (i) => guardarYRefrescar(() => borrarIntervencion(i.id), "Intervención borrada")
                 : undefined
+            }
+            onEditarDatos={puedeEditar ? () => setEditarDatos(fachada.codigo) : undefined}
+            onEditarEmpresas={puedeEditarEmpresas ? () => setEditarEmpresas(fachada.codigo) : undefined}
+            onMoverArchivo={
+              puedeEditar
+                ? (a, momento) =>
+                    guardarYRefrescar(
+                      () => moverArchivo(a.id, momento),
+                      momento === "despues" ? "Movido a «Después»" : "Movido a «Antes»",
+                    )
+                : undefined
+            }
+            onBorrarArchivo={
+              puedeBorrar ? (a) => guardarYRefrescar(() => borrarArchivo(a.id), "Archivo borrado") : undefined
             }
           />
         ) : (
@@ -266,6 +297,24 @@ export function FachadasVistaReal({
               setPorMarcarHecha(null);
             }}
           />
+          <DialogoDatosFachada
+            fachada={fachadaDatos}
+            orientacionDisponible={orientacionDisponible}
+            onCerrar={() => setEditarDatos(null)}
+            onGuardar={async (datosForm) => {
+              if (!fachadaDatos?.id) return;
+              await guardarYRefrescar(
+                () =>
+                  guardarDatosFachada({
+                    fachadaId: fachadaDatos.id as string,
+                    ...datosForm,
+                    orientacionDisponible,
+                  }),
+                "Datos guardados",
+              );
+              setEditarDatos(null);
+            }}
+          />
           <DialogoDocumento
             abierto={documento != null}
             nombreFachada={documento ? nombreCompleto(documento) : ""}
@@ -281,6 +330,16 @@ export function FachadasVistaReal({
             }}
           />
         </>
+      ) : null}
+      {puedeEditarEmpresas ? (
+        <DialogoEmpresas
+          fachada={fachadaEmpresas}
+          onCerrar={() => setEditarEmpresas(null)}
+          onGuardar={async (cambios) => {
+            await guardarYRefrescar(() => guardarEmpresasUsuarias(cambios), "Empresa usuaria guardada");
+            setEditarEmpresas(null);
+          }}
+        />
       ) : null}
     </main>
   );

@@ -65,6 +65,8 @@ export default async function FachadasSubtipoPage({ params }: PageProps) {
       subtitulo={categoria.nombre}
       puedeEditar={permiso?.puede_editar === true}
       puedeBorrar={perfil?.rol === "admin" || perfil?.rol === "pablo"}
+      puedeEditarEmpresas={perfil?.rol === "admin" || perfil?.rol === "pablo"}
+      orientacionDisponible={carga.orientacionDisponible}
     />
   );
 }

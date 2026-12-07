@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { PlanoFachadas } from "@/components/fachadas/plano/PlanoFachadas";
 import { etiquetaChipVencimiento, TIPO_INTERVENCION_FACHADA_LABEL } from "@/lib/fachadas/indicadores";
 import type { EstadoPlano } from "@/lib/fachadas/plano";
@@ -14,6 +14,7 @@ import {
   formatoM2,
   formatoPesos,
   nombreFachada,
+  textoOrientacion,
   TIPO_DEMO_LABEL,
   vencimientosDemo,
   m2EsEstimado,
@@ -87,18 +88,207 @@ function BotonSubir({
   );
 }
 
-function Galeria({ archivos }: { archivos: ArchivoDemo[] }) {
+const OTRO_MOMENTO: Record<MomentoArchivo, MomentoArchivo> = { antes: "despues", despues: "antes" };
+const MOVER_A: Record<MomentoArchivo, string> = { antes: "Mover a después", despues: "Mover a antes" };
+
+type AccionesArchivo = {
+  /** Sin esta función no se muestra "Mover" (no puede editar). */
+  onMover?: (archivo: ArchivoDemo, momento: MomentoArchivo) => Promise<void>;
+  /** Sin esta función no se muestra "Borrar" (solo Gerente General y Administrador). */
+  onBorrar?: (archivo: ArchivoDemo) => Promise<void>;
+};
+
+function BotonesArchivo({
+  archivo,
+  onMover,
+  onBorrar,
+  ocupado,
+  oscuro = false,
+}: AccionesArchivo & { archivo: ArchivoDemo; ocupado: boolean; oscuro?: boolean }) {
+  if (!onMover && !onBorrar) return null;
+  const base = `min-h-9 rounded-md px-2 text-xs font-medium disabled:opacity-50 ${
+    oscuro ? "bg-white/10 hover:bg-white/20" : "border border-neutral-300 bg-white"
+  }`;
+  return (
+    <div className="flex flex-wrap gap-1">
+      {onMover ? (
+        <button
+          type="button"
+          disabled={ocupado}
+          className={`${base} ${oscuro ? "text-white" : ""}`}
+          onClick={() => void onMover(archivo, OTRO_MOMENTO[archivo.momento])}
+        >
+          {MOVER_A[archivo.momento]}
+        </button>
+      ) : null}
+      {onBorrar ? (
+        <button
+          type="button"
+          disabled={ocupado}
+          className={`${base} ${oscuro ? "text-red-200" : "text-red-700 hover:bg-red-50"}`}
+          onClick={() => void onBorrar(archivo)}
+        >
+          Borrar
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** Foto o video en grande, con flechas para pasar al siguiente. Esc cierra. */
+function VerEnGrande({
+  archivos,
+  indice,
+  onCambiar,
+  onCerrar,
+  ocupado,
+  ...acciones
+}: AccionesArchivo & {
+  archivos: ArchivoDemo[];
+  indice: number;
+  onCambiar: (indice: number) => void;
+  onCerrar: () => void;
+  ocupado: boolean;
+}) {
+  const a = archivos[indice];
+  const total = archivos.length;
+  const ir = useCallback((paso: number) => onCambiar((indice + paso + total) % total), [indice, total, onCambiar]);
+  const cerrarRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onCerrar();
+      else if (e.key === "ArrowRight" && total > 1) ir(1);
+      else if (e.key === "ArrowLeft" && total > 1) ir(-1);
+    };
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  }, [ir, onCerrar, total]);
+
+  // Al abrir: foco en "Cerrar" y la página de fondo no se mueve.
+  useEffect(() => {
+    cerrarRef.current?.focus();
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = overflow;
+    };
+  }, []);
+
+  if (!a) return null;
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${a.nombre} (${indice + 1} de ${total})`}
+      className="fixed inset-0 z-50 flex flex-col bg-black/90 text-white"
+      onClick={onCerrar}
+    >
+      <div className="flex flex-wrap items-center gap-3 p-3" onClick={(e) => e.stopPropagation()}>
+        <p className="min-w-0 flex-1 truncate text-sm">
+          {a.momento === "antes" ? "Antes" : "Después"} · {a.nombre}{" "}
+          <span className="text-white/60">
+            ({indice + 1} de {total})
+          </span>
+        </p>
+        <BotonesArchivo archivo={a} ocupado={ocupado} oscuro {...acciones} />
+        <button
+          ref={cerrarRef}
+          type="button"
+          onClick={onCerrar}
+          aria-label="Cerrar"
+          className="min-h-11 min-w-11 rounded-md bg-white/10 text-xl hover:bg-white/20"
+        >
+          ×
+        </button>
+      </div>
+      <div className="relative flex min-h-0 flex-1 items-center justify-center px-2 pb-4">
+        {a.esVideo ? (
+          <video
+            key={a.id}
+            src={a.url}
+            controls
+            autoPlay
+            className="max-h-full max-w-full"
+            onClick={(e) => e.stopPropagation()}
+          />
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element -- archivo en R2
+          <img
+            src={a.url}
+            alt={a.nombre}
+            className="max-h-full max-w-full object-contain"
+            onClick={(e) => e.stopPropagation()}
+          />
+        )}
+        {total > 1 ? (
+          <>
+            <button
+              type="button"
+              aria-label="Anterior"
+              onClick={(e) => {
+                e.stopPropagation();
+                ir(-1);
+              }}
+              className="absolute left-2 top-1/2 min-h-14 min-w-11 -translate-y-1/2 rounded-md bg-white/10 text-2xl hover:bg-white/20"
+            >
+              ‹
+            </button>
+            <button
+              type="button"
+              aria-label="Siguiente"
+              onClick={(e) => {
+                e.stopPropagation();
+                ir(1);
+              }}
+              className="absolute right-2 top-1/2 min-h-14 min-w-11 -translate-y-1/2 rounded-md bg-white/10 text-2xl hover:bg-white/20"
+            >
+              ›
+            </button>
+          </>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function Galeria({
+  archivos,
+  onAbrir,
+  ocupado,
+  ...acciones
+}: AccionesArchivo & { archivos: ArchivoDemo[]; onAbrir: (archivo: ArchivoDemo) => void; ocupado: boolean }) {
   return (
     <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
       {archivos.map((a) => (
         <li key={a.id} className="overflow-hidden rounded-lg border border-neutral-200">
-          {a.esVideo ? (
-            <video src={a.url} controls className="aspect-video w-full bg-black object-contain" />
-          ) : (
-            // eslint-disable-next-line @next/next/no-img-element -- archivo local del navegador
-            <img src={a.url} alt={a.nombre} className="aspect-video w-full object-cover" />
-          )}
-          <p className="truncate px-2 py-1 text-xs text-neutral-600">{a.nombre}</p>
+          <button
+            type="button"
+            onClick={() => onAbrir(a)}
+            aria-label={`Ver en grande: ${a.nombre}`}
+            className="relative block w-full"
+          >
+            {a.esVideo ? (
+              <>
+                <video
+                  src={a.url}
+                  muted
+                  preload="metadata"
+                  className="pointer-events-none aspect-video w-full bg-black object-contain"
+                />
+                <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center text-3xl text-white drop-shadow">
+                  ▶
+                </span>
+              </>
+            ) : (
+              // eslint-disable-next-line @next/next/no-img-element -- archivo en R2
+              <img src={a.url} alt={a.nombre} loading="lazy" className="aspect-video w-full object-cover" />
+            )}
+          </button>
+          <div className="space-y-1 px-2 py-1">
+            <p className="truncate text-xs text-neutral-600">{a.nombre}</p>
+            <BotonesArchivo archivo={a} ocupado={ocupado} {...acciones} />
+          </div>
         </li>
       ))}
     </ul>
@@ -122,6 +312,10 @@ export function FichaFachada({
   onSubirArchivos,
   onSubirDocumento,
   onBorrarIntervencion,
+  onEditarDatos,
+  onEditarEmpresas,
+  onMoverArchivo,
+  onBorrarArchivo,
 }: {
   fachada: FachadaVista;
   estado: EstadoPlano;
@@ -141,9 +335,46 @@ export function FichaFachada({
   onSubirDocumento: () => void;
   /** Solo para quien puede borrar (Gerente General y Administrador). */
   onBorrarIntervencion?: (intervencion: IntervencionDemo) => Promise<void>;
+  /** Abre el formulario de m² reales, orientación y andén (quien puede editar). */
+  onEditarDatos?: () => void;
+  /** Abre el formulario de empresa usuaria (Gerente General y Administrador, como en Recintos). */
+  onEditarEmpresas?: () => void;
+  /** Pasa una foto o video entre "antes" y "después" (quien puede editar). */
+  onMoverArchivo?: (archivo: ArchivoDemo, momento: MomentoArchivo) => Promise<void>;
+  /** Borra una foto o video. Solo Gerente General y Administrador. */
+  onBorrarArchivo?: (archivo: ArchivoDemo) => Promise<void>;
 }) {
   const [subiendo, setSubiendo] = useState<string | null>(null);
   const [errorAccion, setErrorAccion] = useState<string | null>(null);
+  /** Foto o video abierto en grande: id del archivo (sigue abierto aunque cambie de grupo). */
+  const [enGrande, setEnGrande] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+
+  async function accionArchivo(accion: () => Promise<void>) {
+    setErrorAccion(null);
+    setOcupado(true);
+    try {
+      await accion();
+    } catch (e) {
+      setErrorAccion(e instanceof Error ? e.message : "No se pudo hacer el cambio.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  const mover = onMoverArchivo
+    ? (a: ArchivoDemo, momento: MomentoArchivo) => accionArchivo(() => onMoverArchivo(a, momento))
+    : undefined;
+  const borrarArchivo = onBorrarArchivo
+    ? async (a: ArchivoDemo) => {
+        const ok = window.confirm(`¿Borrar «${a.nombre}»? Se borra la foto o video. No se puede deshacer.`);
+        if (!ok) return;
+        await accionArchivo(async () => {
+          await onBorrarArchivo(a);
+          setEnGrande((actual) => (actual === a.id ? null : actual));
+        });
+      }
+    : undefined;
 
   async function subir(momento: MomentoArchivo, files: File[]) {
     setErrorAccion(null);
@@ -175,6 +406,11 @@ export function FichaFachada({
   const ordenadas = [...intervenciones].sort((a, b) => b.fechaInicio.localeCompare(a.fechaInicio));
   const antes = archivos.filter((a) => a.momento === "antes");
   const despues = archivos.filter((a) => a.momento === "despues");
+  // En grande se recorren todas: primero las del antes, después las del después.
+  const todas = [...antes, ...despues];
+  const indiceGrande = enGrande ? todas.findIndex((a) => a.id === enGrande) : -1;
+  const empresas = fachada.empresas ?? [];
+  const orientacion = textoOrientacion(fachada);
 
   return (
     <div className="space-y-4">
@@ -208,7 +444,20 @@ export function FichaFachada({
       </header>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Seccion titulo="Datos">
+        <Seccion
+          titulo="Datos"
+          accion={
+            onEditarDatos ? (
+              <button
+                type="button"
+                onClick={onEditarDatos}
+                className="min-h-11 rounded-md border border-neutral-300 bg-white px-3 text-sm"
+              >
+                Editar m² y orientación
+              </button>
+            ) : null
+          }
+        >
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
             <div>
               <dt className="text-neutral-500">Unidad</dt>
@@ -236,6 +485,38 @@ export function FichaFachada({
             <div>
               <dt className="text-neutral-500">Sitio</dt>
               <dd className="font-medium">Sitio {fachada.sitio}</dd>
+            </div>
+            <div className="col-span-2">
+              <dt className="text-neutral-500">Orientación</dt>
+              <dd className="font-medium">{orientacion || <span className="font-normal text-neutral-500">Sin dato</span>}</dd>
+            </div>
+            <div className="col-span-2">
+              <dt className="flex flex-wrap items-center justify-between gap-2 text-neutral-500">
+                Empresa usuaria
+                {onEditarEmpresas && empresas.length ? (
+                  <button
+                    type="button"
+                    onClick={onEditarEmpresas}
+                    className="min-h-9 rounded-md px-2 text-xs font-medium text-neutral-700 underline-offset-2 hover:underline"
+                  >
+                    Editar
+                  </button>
+                ) : null}
+              </dt>
+              <dd className="font-medium">
+                {empresas.length === 0 ? (
+                  <span className="font-normal text-neutral-500">No tiene bodega o local asociado</span>
+                ) : (
+                  <ul>
+                    {empresas.map((e) => (
+                      <li key={e.recintoId}>
+                        {empresas.length > 1 ? <span className="font-normal text-neutral-500">{e.recinto}: </span> : null}
+                        {e.empresa ?? <span className="font-normal text-neutral-500">Sin dato</span>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </dd>
             </div>
             <div className="col-span-2">
               <dt className="text-neutral-500">Evaluación</dt>
@@ -284,7 +565,13 @@ export function FichaFachada({
                 ) : null}
               </div>
               {lista.length ? (
-                <Galeria archivos={lista} />
+                <Galeria
+                  archivos={lista}
+                  onAbrir={(a) => setEnGrande(a.id)}
+                  ocupado={ocupado}
+                  onMover={mover}
+                  onBorrar={borrarArchivo}
+                />
               ) : (
                 <Vacio>{momento === "antes" ? "Aún no hay fotos del antes." : "Aún no hay fotos del después."}</Vacio>
               )}
@@ -292,6 +579,18 @@ export function FichaFachada({
           ))}
         </div>
       </Seccion>
+
+      {indiceGrande >= 0 ? (
+        <VerEnGrande
+          archivos={todas}
+          indice={indiceGrande}
+          onCambiar={(i) => setEnGrande(todas[i]?.id ?? null)}
+          onCerrar={() => setEnGrande(null)}
+          ocupado={ocupado}
+          onMover={mover}
+          onBorrar={borrarArchivo}
+        />
+      ) : null}
 
       <Seccion titulo="Intervenciones">
         {ordenadas.length === 0 ? (
