@@ -1,66 +1,39 @@
-import { notFound, redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
-import { isSubtipoFachadas } from "@/lib/trabajos";
-import { leerCategoria, leerSubtipo } from "@/lib/categorias/lectura";
-import {
-  cargarCatalogosFachadas,
-  cargarFachadasSubtipo,
-} from "@/lib/fachadas/cargar";
-import { logErrorFachadas } from "@/lib/fachadas/log";
-import { ReporteDirectorio } from "@/components/fachadas/ReporteDirectorio";
+import { hoyIsoChile } from "@/lib/fachadas/ficha";
+import { reporteHref } from "@/lib/fachadas/rutas";
+import { subtipoHref } from "@/lib/trabajos";
+import { cargarParaReporte } from "@/lib/fachadas/vista/cargarReporte";
+import { leerPeriodo } from "@/lib/fachadas/vista/reportes";
+import { ReporteGeneralFachadas } from "@/components/fachadas/vista/reportes/ReporteGeneralFachadas";
 
 type PageProps = {
   params: Promise<{ categoriaId: string; subtipoId: string }>;
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 };
 
-export default async function ReporteFachadasPage({ params }: PageProps) {
+/**
+ * Reporte general de Fachadas (para Cristóbal y el directorio). Reemplaza al "Reporte al directorio" viejo:
+ * misma dirección, datos nuevos (fase 2). Período: ?temporada=2026 (jul–jun) o ?desde=…&hasta=….
+ */
+export default async function ReporteFachadasPage({ params, searchParams }: PageProps) {
   const { categoriaId, subtipoId } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-
-  const [categoria, subtipo] = await Promise.all([
-    leerCategoria(supabase, categoriaId),
-    leerSubtipo(supabase, subtipoId),
-  ]);
-
-  if (
-    !categoria ||
-    !subtipo ||
-    subtipo.categoria_id !== categoriaId ||
-    !isSubtipoFachadas(subtipo.clave)
-  ) {
-    notFound();
-  }
-
-  try {
-    const catalogos = await cargarCatalogosFachadas(supabase);
-    const loaded = await cargarFachadasSubtipo(supabase, catalogos.recintos);
+  const carga = await cargarParaReporte(categoriaId, subtipoId, "ReporteFachadasPage");
+  if (!carga.ok) {
     return (
-      <main>
-        <ReporteDirectorio
-          categoriaId={categoriaId}
-          subtipoId={subtipoId}
-          fachadas={loaded.fachadas}
-          intervenciones={loaded.intervenciones}
-          portadas={loaded.portadas}
-        />
-      </main>
-    );
-  } catch (err) {
-    logErrorFachadas("ReporteFachadasPage", err);
-    return (
-      <main>
-        <ReporteDirectorio
-          categoriaId={categoriaId}
-          subtipoId={subtipoId}
-          fachadas={[]}
-          intervenciones={[]}
-          portadas={[]}
-        />
+      <main className="mx-auto w-full max-w-5xl px-4 py-10">
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          No se pudo cargar el reporte de Fachadas: {carga.error}
+        </p>
       </main>
     );
   }
+  const hoy = hoyIsoChile();
+  return (
+    <ReporteGeneralFachadas
+      datos={carga.datos}
+      hoy={hoy}
+      periodoInicial={leerPeriodo(await searchParams, hoy)}
+      hrefVolver={subtipoHref(categoriaId, subtipoId)}
+      hrefReporte={reporteHref(categoriaId, subtipoId)}
+    />
+  );
 }

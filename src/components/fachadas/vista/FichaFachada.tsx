@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { PlanoFachadas } from "@/components/fachadas/plano/PlanoFachadas";
 import {
   DetalleIntervencion,
@@ -335,6 +336,7 @@ export function FichaFachada({
   onMoverArchivo,
   onBorrarArchivo,
   costos,
+  hrefReporte,
 }: {
   fachada: FachadaVista;
   estado: EstadoPlano;
@@ -364,6 +366,8 @@ export function FichaFachada({
   onBorrarArchivo?: (archivo: ArchivoDemo) => Promise<void>;
   /** Sin esto (demo) no se muestran proveedores, documentos por bloque ni pintura. */
   costos?: DatosCostosFicha;
+  /** Reporte de esta fachada (…/reporte/F-21). */
+  hrefReporte?: string;
 }) {
   const [subiendo, setSubiendo] = useState<string | null>(null);
   const [errorAccion, setErrorAccion] = useState<string | null>(null);
@@ -447,21 +451,31 @@ export function FichaFachada({
             <ChipEstado estado={estado} />
           </div>
         </div>
-        {puedeEditar ? (
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={onRegistrar} className="min-h-11 rounded-md bg-[#e30613] px-4 text-sm font-medium text-white">
-              Registrar intervención
-            </button>
-            <button type="button" onClick={onProgramar} className="min-h-11 rounded-md border border-neutral-300 bg-white px-4 text-sm">
-              Programar intervención
-            </button>
-            <button type="button" onClick={onEvaluar} className="min-h-11 rounded-md border border-neutral-300 bg-white px-4 text-sm">
-              {evaluacion ? "Editar evaluación" : "Marcar como evaluada"}
-            </button>
-          </div>
-        ) : (
-          <p className="rounded-md bg-neutral-100 px-3 py-2 text-sm text-neutral-600">Solo usuarios con permiso de edición pueden editar esta ficha.</p>
-        )}
+        <div className="flex flex-wrap items-start justify-end gap-2">
+          {hrefReporte ? (
+            <Link
+              href={hrefReporte}
+              className="inline-flex min-h-11 items-center rounded-md border border-neutral-300 bg-white px-4 text-sm"
+            >
+              Reporte de esta fachada
+            </Link>
+          ) : null}
+          {puedeEditar ? (
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={onRegistrar} className="min-h-11 rounded-md bg-[#e30613] px-4 text-sm font-medium text-white">
+                Registrar intervención
+              </button>
+              <button type="button" onClick={onProgramar} className="min-h-11 rounded-md border border-neutral-300 bg-white px-4 text-sm">
+                Programar intervención
+              </button>
+              <button type="button" onClick={onEvaluar} className="min-h-11 rounded-md border border-neutral-300 bg-white px-4 text-sm">
+                {evaluacion ? "Editar evaluación" : "Marcar como evaluada"}
+              </button>
+            </div>
+          ) : (
+            <p className="rounded-md bg-neutral-100 px-3 py-2 text-sm text-neutral-600">Solo usuarios con permiso de edición pueden editar esta ficha.</p>
+          )}
+        </div>
       </header>
 
       <div className="grid gap-4 lg:grid-cols-2">

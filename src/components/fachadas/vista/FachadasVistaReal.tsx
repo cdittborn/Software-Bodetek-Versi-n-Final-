@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import type { VariantePlano } from "@/components/fachadas/plano/PlanoFachadas";
@@ -74,6 +75,7 @@ export function FachadasVistaReal({
   puedeEditarEmpresas,
   orientacionDisponible,
   fase2Disponible,
+  hrefReporte,
 }: {
   datos: DatosFachadasVista;
   hoy: string;
@@ -88,6 +90,8 @@ export function FachadasVistaReal({
   orientacionDisponible: boolean;
   /** false si el SQL de la fase 2 (20261208120000) todavía no está aplicado: sin pintura ni frecuencia de hojalatería. */
   fase2Disponible: boolean;
+  /** Base de los reportes (…/reporte). Sin esto no se muestran los botones de reporte. */
+  hrefReporte?: string;
 }) {
   const router = useRouter();
   const [actualizando, startTransition] = useTransition();
@@ -182,8 +186,18 @@ export function FachadasVistaReal({
     return f ? `${f.codigo} · ${nombreFachada(f)}` : codigo;
   };
 
+  const botonReporte = hrefReporte ? (
+    <Link
+      href={hrefReporte}
+      className="inline-flex min-h-11 items-center rounded-md border border-neutral-300 bg-white px-4 text-sm"
+    >
+      Reporte general
+    </Link>
+  ) : null;
+
   const acciones = puedeEditar ? (
     <>
+      {botonReporte}
       <button
         type="button"
         onClick={() => setElegir("registrar")}
@@ -199,7 +213,9 @@ export function FachadasVistaReal({
         Programar intervención
       </button>
     </>
-  ) : null;
+  ) : (
+    botonReporte
+  );
 
   return (
     <main className="fachadas-scope min-h-dvh w-full min-w-0 bg-[#f6f7f8] text-neutral-900">
@@ -222,6 +238,7 @@ export function FachadasVistaReal({
           <FichaFachada
             key={fachada.codigo}
             fachada={fachada}
+            hrefReporte={hrefReporte ? `${hrefReporte}/${encodeURIComponent(fachada.codigo)}` : undefined}
             estado={estadosPorCodigo[fachada.codigo] ?? "sin_evaluar"}
             hoy={hoy}
             puedeEditar={puedeEditar}
