@@ -21,14 +21,20 @@ import {
   EJECUTOR_DEMO_LABEL,
   filtrarFachadas,
   formatoFecha,
+  formatoM2,
+  leerM2,
   nombreFachada,
+  ORIENTACIONES,
+  ORIENTACION_LABEL,
   TIPOS_DEMO,
   TIPO_DEMO_LABEL,
   validarIntervencion,
   type EjecutorDemo,
+  type EmpresaUsuaria,
   type EvaluacionDemo,
   type FachadaVista,
   type IntervencionDemo,
+  type Orientacion,
   type TipoDemo,
 } from "@/lib/fachadas/vista/logica";
 
@@ -658,5 +664,207 @@ export function DialogoElegirFachada({
         </ul>
       </DialogContent>
     </Dialog>
+  );
+}
+
+export type DatosFachadaEditables = {
+  m2Medido: number | null;
+  orientacion: Orientacion | null;
+  daAAnden: boolean;
+};
+
+/** m² reales, orientación y "da a un andén" de una fachada. */
+export function DialogoDatosFachada({
+  fachada,
+  orientacionDisponible,
+  onCerrar,
+  onGuardar,
+}: {
+  /** null = cerrado. */
+  fachada: FachadaVista | null;
+  /** false si el SQL de orientación todavía no está aplicado: solo se editan los m². */
+  orientacionDisponible: boolean;
+  onCerrar: () => void;
+  onGuardar: (datos: DatosFachadaEditables) => void | Promise<void>;
+}) {
+  return (
+    <Dialog open={fachada != null} onOpenChange={(abierta) => (abierta ? null : onCerrar())}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+        {fachada ? (
+          <FormDatosFachada
+            fachada={fachada}
+            orientacionDisponible={orientacionDisponible}
+            onCerrar={onCerrar}
+            onGuardar={onGuardar}
+          />
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function FormDatosFachada({
+  fachada,
+  orientacionDisponible,
+  onCerrar,
+  onGuardar,
+}: {
+  fachada: FachadaVista;
+  orientacionDisponible: boolean;
+  onCerrar: () => void;
+  onGuardar: (datos: DatosFachadaEditables) => void | Promise<void>;
+}) {
+  const [m2, setM2] = useState(
+    fachada.m2Medido != null && fachada.m2Medido > 0 ? String(fachada.m2Medido).replace(".", ",") : "",
+  );
+  const [orientacion, setOrientacion] = useState<Orientacion | "">(fachada.orientacion ?? "");
+  const [anden, setAnden] = useState(fachada.daAAnden === true);
+  const { guardando, error, setError, guardar } = useGuardado();
+
+  function enviar(evento: FormEvent) {
+    evento.preventDefault();
+    const leido = leerM2(m2);
+    if (!leido.ok) return setError(leido.mensaje);
+    void guardar(() =>
+      onGuardar({ m2Medido: leido.valor, orientacion: orientacion || null, daAAnden: anden }),
+    );
+  }
+
+  return (
+    <form onSubmit={enviar} className="space-y-4">
+      <DialogHeader>
+        <DialogTitle>Editar datos de la fachada</DialogTitle>
+        <DialogDescription>
+          {fachada.codigo} · {nombreFachada(fachada)}
+        </DialogDescription>
+      </DialogHeader>
+      <Campo
+        etiqueta="m² reales (medidos)"
+        ayuda={`Si lo dejas vacío, se usa el estimado del plano: ${formatoM2(fachada.m2Estimado)}.`}
+      >
+        <input
+          inputMode="decimal"
+          className={`${CAMPO} h-11`}
+          value={m2}
+          placeholder={`Estimado: ${formatoM2(fachada.m2Estimado)}`}
+          onChange={(e) => setM2(e.target.value)}
+        />
+      </Campo>
+      {orientacionDisponible ? (
+        <>
+          <Campo etiqueta="Orientación">
+            <select
+              className={`${CAMPO} h-11`}
+              value={orientacion}
+              onChange={(e) => setOrientacion(e.target.value as Orientacion | "")}
+            >
+              <option value="">Sin dato</option>
+              {ORIENTACIONES.map((o) => (
+                <option key={o} value={o}>
+                  {ORIENTACION_LABEL[o]}
+                </option>
+              ))}
+            </select>
+          </Campo>
+          <label className="flex min-h-11 items-center gap-3 text-sm">
+            <input type="checkbox" className="h-5 w-5" checked={anden} onChange={(e) => setAnden(e.target.checked)} />
+            Da a un andén
+          </label>
+        </>
+      ) : (
+        <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          La orientación se podrá editar cuando se aplique su SQL en la base.
+        </p>
+      )}
+      {error ? (
+        <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
+      <DialogFooter>
+        <button type="button" onClick={onCerrar} className="min-h-11 rounded-md border border-neutral-300 px-4 text-sm">
+          Cancelar
+        </button>
+        <BotonGuardar guardando={guardando} />
+      </DialogFooter>
+    </form>
+  );
+}
+
+/** Empresa usuaria de cada bodega o local de la fachada. Se guarda en Recintos. */
+export function DialogoEmpresas({
+  fachada,
+  onCerrar,
+  onGuardar,
+}: {
+  /** null = cerrado. */
+  fachada: FachadaVista | null;
+  onCerrar: () => void;
+  onGuardar: (cambios: { recintoId: string; empresa: string | null }[]) => void | Promise<void>;
+}) {
+  return (
+    <Dialog open={fachada != null} onOpenChange={(abierta) => (abierta ? null : onCerrar())}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+        {fachada ? <FormEmpresas fachada={fachada} onCerrar={onCerrar} onGuardar={onGuardar} /> : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function FormEmpresas({
+  fachada,
+  onCerrar,
+  onGuardar,
+}: {
+  fachada: FachadaVista;
+  onCerrar: () => void;
+  onGuardar: (cambios: { recintoId: string; empresa: string | null }[]) => void | Promise<void>;
+}) {
+  const recintos: EmpresaUsuaria[] = fachada.empresas ?? [];
+  const [valores, setValores] = useState<Record<string, string>>(
+    Object.fromEntries(recintos.map((r) => [r.recintoId, r.empresa ?? ""])),
+  );
+  const { guardando, error, guardar } = useGuardado();
+
+  function enviar(evento: FormEvent) {
+    evento.preventDefault();
+    const cambios = recintos
+      .filter((r) => (valores[r.recintoId] ?? "").trim() !== (r.empresa ?? ""))
+      .map((r) => ({ recintoId: r.recintoId, empresa: (valores[r.recintoId] ?? "").trim() || null }));
+    if (cambios.length === 0) return onCerrar();
+    void guardar(() => onGuardar(cambios));
+  }
+
+  return (
+    <form onSubmit={enviar} className="space-y-4">
+      <DialogHeader>
+        <DialogTitle>Empresa usuaria</DialogTitle>
+        <DialogDescription>
+          {fachada.codigo} · {nombreFachada(fachada)}. Es el mismo dato del módulo Recintos (arrendatario actual): si lo
+          cambias aquí, también cambia allá.
+        </DialogDescription>
+      </DialogHeader>
+      {recintos.map((r) => (
+        <Campo key={r.recintoId} etiqueta={r.recinto}>
+          <input
+            className={`${CAMPO} h-11`}
+            value={valores[r.recintoId] ?? ""}
+            placeholder="Sin empresa usuaria"
+            onChange={(e) => setValores((v) => ({ ...v, [r.recintoId]: e.target.value }))}
+          />
+        </Campo>
+      ))}
+      {error ? (
+        <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
+      <DialogFooter>
+        <button type="button" onClick={onCerrar} className="min-h-11 rounded-md border border-neutral-300 px-4 text-sm">
+          Cancelar
+        </button>
+        <BotonGuardar guardando={guardando} />
+      </DialogFooter>
+    </form>
   );
 }

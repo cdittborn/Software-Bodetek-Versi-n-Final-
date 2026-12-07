@@ -11,7 +11,7 @@ import { validarArchivoFachada } from "@/lib/fachadas/cola-subida";
 import { guardarArchivoDocumento, insertarDocumento, borrarDocumento } from "@/lib/fachadas/guardar";
 import { subirArchivoEstadoFachada, subirArchivoFachada } from "@/lib/fachadas/upload";
 import type { DatosDocumento, DatosIntervencion, ModoIntervencion } from "@/components/fachadas/vista/Formularios";
-import type { EvaluacionDemo, MomentoArchivo } from "@/lib/fachadas/vista/logica";
+import type { EvaluacionDemo, MomentoArchivo, Orientacion } from "@/lib/fachadas/vista/logica";
 import { diasDeTrabajo, estadoAlGuardar } from "@/lib/fachadas/vista/real";
 
 function mensaje(error: { message?: string; code?: string } | null, porDefecto: string): string {
@@ -160,4 +160,73 @@ export async function borrarIntervencion(id: string): Promise<void> {
     .eq("id", id);
   if (error) throw new Error(mensaje(error, "No se pudo borrar."));
   if (count === 0) throw new Error("No tienes permiso para borrar intervenciones.");
+}
+
+/**
+ * m² reales, orientación y andén de una fachada.
+ * Sin orientacionDisponible (SQL 20261207120000 sin aplicar) solo guarda los m².
+ */
+export async function guardarDatosFachada(input: {
+  fachadaId: string;
+  m2Medido: number | null;
+  orientacion: Orientacion | null;
+  daAAnden: boolean;
+  orientacionDisponible: boolean;
+}): Promise<void> {
+  const supabase = createClient();
+  const cambios: Record<string, unknown> = { superficie_m2: input.m2Medido };
+  if (input.orientacionDisponible) {
+    cambios.orientacion = input.orientacion;
+    cambios.da_a_anden = input.daAAnden;
+  }
+  const { data, error } = await supabase.from("fachadas").update(cambios).eq("id", input.fachadaId).select("id");
+  if (error) throw new Error(mensaje(error, "No se pudieron guardar los datos."));
+  if (!data?.length) throw new Error("No tienes permiso para editar esta fachada.");
+}
+
+/**
+ * Empresa usuaria de cada bodega o local. Se guarda en Recintos (recintos.arrendatario_actual):
+ * es el mismo dato que se ve en el módulo Recintos. Solo Gerente General y Administrador (RLS).
+ */
+export async function guardarEmpresasUsuarias(cambios: { recintoId: string; empresa: string | null }[]): Promise<void> {
+  const supabase = createClient();
+  for (const c of cambios) {
+    const { data, error } = await supabase
+      .from("recintos")
+      .update({ arrendatario_actual: c.empresa?.trim() || null })
+      .eq("id", c.recintoId)
+      .select("id");
+    if (error) throw new Error(mensaje(error, "No se pudo guardar la empresa usuaria."));
+    if (!data?.length) throw new Error("No tienes permiso para cambiar la empresa usuaria.");
+  }
+}
+
+/** Pasa una foto o video de "antes" a "después" (o al revés). Deja de ser portada al moverse. */
+export async function moverArchivo(id: string, momento: MomentoArchivo): Promise<void> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("fachada_archivos")
+    .update({ momento, es_portada: false })
+    .eq("id", id)
+    .select("id");
+  if (error) throw new Error(mensaje(error, "No se pudo mover el archivo."));
+  if (!data?.length) throw new Error("No tienes permiso para mover este archivo.");
+}
+
+/** Borra una foto o video de la ficha (fila y archivo). Solo Gerente General y Administrador. */
+export async function borrarArchivo(id: string): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch("/api/fachadas/borrar-archivo", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ archivoId: id }),
+    });
+  } catch {
+    throw new Error("No hay conexión. Intenta de nuevo.");
+  }
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(data.error ?? "No se pudo borrar el archivo.");
+  }
 }

@@ -10,13 +10,23 @@ import {
 } from "@/lib/fachadas/vista/real";
 
 export type CargaFachadasVista =
-  | { ok: true; datos: DatosFachadasVista }
+  | { ok: true; datos: DatosFachadasVista; orientacionDisponible: boolean }
   | { ok: false; faltaPaso1: boolean; error: string };
 
-const COLUMNAS_FACHADA =
+const COLUMNAS_FACHADA_BASE =
   "id, svg_id, superficie_m2, evaluada_en, ultima_limpieza_fecha, ultima_reparacion_fecha, ultima_pintura_fecha, " +
   "frecuencia_limpieza_meses, frecuencia_reparacion_meses, frecuencia_pintura_meses, " +
-  "fachadas_plano (codigo, unidad, numero_fachada, tipo, hacia, m2_estimado)";
+  "fachadas_plano (codigo, unidad, numero_fachada, tipo, hacia, m2_estimado), " +
+  "fachada_recintos (recintos (id, codigo, nombre, arrendatario_actual))";
+
+/** Columnas del SQL 20261207120000 (orientación y andén). */
+const COLUMNAS_ORIENTACION = "orientacion, da_a_anden";
+
+/** El SQL de orientación (20261207120000) todavía no está aplicado. */
+export function esFaltaOrientacion(mensaje: string | undefined): boolean {
+  const m = (mensaje ?? "").toLowerCase();
+  return m.includes("orientacion") || m.includes("da_a_anden");
+}
 
 const COLUMNAS_INTERVENCION =
   "id, fachada_id, estado, fecha_inicio, fecha_termino, ejecutado_por, notas, costo_mano_obra, costo_materiales, " +
@@ -30,8 +40,9 @@ export function esFaltaPaso1(mensaje: string | undefined): boolean {
 
 /** Todo lo que muestra Imagen › Fachadas, en una sola carga. */
 export async function cargarFachadasVista(supabase: SupabaseClient): Promise<CargaFachadasVista> {
-  const [fachadas, intervenciones, archivos, documentos] = await Promise.all([
-    supabase.from("fachadas").select(COLUMNAS_FACHADA).not("svg_id", "is", null),
+  const leerFachadas = (columnas: string) => supabase.from("fachadas").select(columnas).not("svg_id", "is", null);
+  const [conOrientacion, intervenciones, archivos, documentos] = await Promise.all([
+    leerFachadas(`${COLUMNAS_FACHADA_BASE}, ${COLUMNAS_ORIENTACION}`),
     supabase.from("fachada_intervenciones").select(COLUMNAS_INTERVENCION).order("fecha_inicio", { ascending: false }),
     supabase
       .from("fachada_archivos")
@@ -42,6 +53,10 @@ export async function cargarFachadasVista(supabase: SupabaseClient): Promise<Car
       .select("id, intervencion_id, tipo_documento, categoria, archivo_key, archivo_nombre, fecha, created_at"),
   ]);
 
+  // Si el SQL de orientación todavía no está aplicado, la pantalla sigue funcionando sin esos campos.
+  const orientacionDisponible = !(conOrientacion.error && esFaltaOrientacion(conOrientacion.error.message));
+  const fachadas = orientacionDisponible ? conOrientacion : await leerFachadas(COLUMNAS_FACHADA_BASE);
+
   const error = fachadas.error ?? intervenciones.error ?? archivos.error ?? documentos.error;
   if (error) {
     return { ok: false, faltaPaso1: esFaltaPaso1(error.message), error: error.message };
@@ -49,6 +64,7 @@ export async function cargarFachadasVista(supabase: SupabaseClient): Promise<Car
 
   return {
     ok: true,
+    orientacionDisponible,
     datos: aDatosVista(
       {
         fachadas: (fachadas.data ?? []) as unknown as FilaFachadaDb[],
