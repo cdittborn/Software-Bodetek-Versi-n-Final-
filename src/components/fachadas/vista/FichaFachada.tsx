@@ -2,11 +2,18 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { PlanoFachadas } from "@/components/fachadas/plano/PlanoFachadas";
-import { etiquetaChipVencimiento, TIPO_INTERVENCION_FACHADA_LABEL } from "@/lib/fachadas/indicadores";
+import {
+  DetalleIntervencion,
+  LineaCosto,
+  type AccionesDetalle,
+} from "@/components/fachadas/vista/DetalleIntervencion";
+import type { DocumentoCosto, PinturaUsada } from "@/lib/fachadas/vista/costos";
 import type { EstadoPlano } from "@/lib/fachadas/plano";
 import { ChipEstado, MarcaEstimado } from "@/components/fachadas/vista/VistaPrincipal";
 import {
   costoEsReal,
+  proximasFachada,
+  textoProxima,
   EJECUTOR_DEMO_LABEL,
   ESTADO_INTERVENCION_DEMO_LABEL,
   estadoIntervencionDemo,
@@ -16,7 +23,6 @@ import {
   nombreFachada,
   textoOrientacion,
   TIPO_DEMO_LABEL,
-  vencimientosDemo,
   m2EsEstimado,
   m2Fachada,
   type ArchivoDemo,
@@ -31,7 +37,19 @@ const COLOR_VENCIMIENTO = {
   vencido: "bg-red-50 text-red-700",
   vence_pronto: "bg-amber-50 text-amber-800",
   al_dia: "bg-green-50 text-green-800",
+  sin_dato: "bg-neutral-100 text-neutral-600",
 } as const;
+
+/** Proveedores, documentos con montos, pintura y frecuencias (pantalla real). */
+export type DatosCostosFicha = AccionesDetalle & {
+  /** Documentos de las intervenciones de esta fachada. */
+  documentos: DocumentoCosto[];
+  pinturas: PinturaUsada[];
+  pinturaDisponible: boolean;
+  nombreProveedor: (id: string | null) => string | null;
+  /** Abre "Cada cuántos meses" (quien puede editar). */
+  onEditarFrecuencias?: () => void;
+};
 
 function Seccion({ titulo, accion, children }: { titulo: string; accion?: ReactNode; children: ReactNode }) {
   return (
@@ -316,6 +334,7 @@ export function FichaFachada({
   onEditarEmpresas,
   onMoverArchivo,
   onBorrarArchivo,
+  costos,
 }: {
   fachada: FachadaVista;
   estado: EstadoPlano;
@@ -343,6 +362,8 @@ export function FichaFachada({
   onMoverArchivo?: (archivo: ArchivoDemo, momento: MomentoArchivo) => Promise<void>;
   /** Borra una foto o video. Solo Gerente General y Administrador. */
   onBorrarArchivo?: (archivo: ArchivoDemo) => Promise<void>;
+  /** Sin esto (demo) no se muestran proveedores, documentos por bloque ni pintura. */
+  costos?: DatosCostosFicha;
 }) {
   const [subiendo, setSubiendo] = useState<string | null>(null);
   const [errorAccion, setErrorAccion] = useState<string | null>(null);
@@ -402,7 +423,7 @@ export function FichaFachada({
     }
   }
 
-  const vencimientos = vencimientosDemo(fachada, intervenciones, evaluacion, hoy);
+  const proximas = proximasFachada(fachada, intervenciones, evaluacion, hoy);
   const ordenadas = [...intervenciones].sort((a, b) => b.fechaInicio.localeCompare(a.fechaInicio));
   const antes = archivos.filter((a) => a.momento === "antes");
   const despues = archivos.filter((a) => a.momento === "despues");
@@ -631,15 +652,33 @@ export function FichaFachada({
                   {formatoFecha(i.fechaInicio)} → {i.fechaTermino ? formatoFecha(i.fechaTermino) : "sin término"} ·{" "}
                   {EJECUTOR_DEMO_LABEL[i.ejecutor]}
                 </p>
-                <p className="mt-1 text-neutral-600">
-                  {costoEsReal(i, hoy) ? "" : "Costo estimado · "}
-                  Mano de obra {formatoPesos(i.costoManoObra)} · Materiales {formatoPesos(i.costoMateriales)} · Total{" "}
-                  <strong>{formatoPesos(i.costoManoObra + i.costoMateriales)}</strong>
-                  {costoEsReal(i, hoy) ? null : (
-                    <span className="block text-xs text-neutral-500">No suma a los indicadores hasta que termine.</span>
-                  )}
-                </p>
+                {costos ? (
+                  <LineaCosto intervencion={i} documentos={costos.documentos} terminada={costoEsReal(i, hoy)} />
+                ) : (
+                  <p className="mt-1 text-neutral-600">
+                    {costoEsReal(i, hoy) ? "" : "Costo estimado · "}
+                    Mano de obra {formatoPesos(i.costoManoObra)} · Materiales {formatoPesos(i.costoMateriales)} · Total{" "}
+                    <strong>{formatoPesos(i.costoManoObra + i.costoMateriales)}</strong>
+                    {costoEsReal(i, hoy) ? null : (
+                      <span className="block text-xs text-neutral-500">No suma a los indicadores hasta que termine.</span>
+                    )}
+                  </p>
+                )}
                 {i.nota ? <p className="mt-1 text-neutral-500">“{i.nota}”</p> : null}
+                {costos ? (
+                  <DetalleIntervencion
+                    intervencion={i}
+                    documentos={costos.documentos.filter((d) => d.intervencionId === i.id)}
+                    pinturas={costos.pinturas.filter((p) => p.intervencionId === i.id)}
+                    pinturaDisponible={costos.pinturaDisponible}
+                    nombreProveedor={costos.nombreProveedor}
+                    onSubirDocumento={costos.onSubirDocumento}
+                    onEditarDocumento={costos.onEditarDocumento}
+                    onCambiarProveedor={costos.onCambiarProveedor}
+                    onAgregarPintura={costos.onAgregarPintura}
+                    onBorrarPintura={costos.onBorrarPintura}
+                  />
+                ) : null}
               </li>
             ))}
           </ul>
@@ -647,28 +686,44 @@ export function FichaFachada({
       </Seccion>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Seccion titulo="Vencimientos">
-          {vencimientos.length === 0 ? (
-            <Vacio>Aún no hay vencimientos. Se calculan cuando la fachada se evalúa o tiene intervenciones.</Vacio>
-          ) : (
-            <ul className="space-y-2">
-              {vencimientos.map((v) => (
-                <li key={v.tipo} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                  <span>
-                    <span className="font-medium">{TIPO_INTERVENCION_FACHADA_LABEL[v.tipo]}</span>
-                    <span className="text-neutral-500">
-                      {" "}
-                      · último {formatoFecha(v.ultimaFecha)} · próximo {formatoFecha(v.proximaFecha)}
-                    </span>
+        <Seccion
+          titulo="Próximas intervenciones por tipo"
+          accion={
+            costos?.onEditarFrecuencias ? (
+              <button
+                type="button"
+                onClick={costos.onEditarFrecuencias}
+                className="min-h-11 rounded-md border border-neutral-300 bg-white px-3 text-sm"
+              >
+                Editar frecuencias
+              </button>
+            ) : null
+          }
+        >
+          <ul className="space-y-3">
+            {proximas.map((p) => (
+              <li key={p.tipo} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span>
+                  <span className="font-medium">{TIPO_DEMO_LABEL[p.tipo]}</span>
+                  <span className="text-neutral-500">
+                    {" "}
+                    · {p.frecuenciaMeses ? `cada ${p.frecuenciaMeses} meses` : "sin frecuencia"}
                   </span>
-                  <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${COLOR_VENCIMIENTO[v.estado]}`}>
-                    {etiquetaChipVencimiento(v)}
+                  <span className="block text-xs text-neutral-500">
+                    Último: {p.ultimaFecha ? formatoFecha(p.ultimaFecha) : "—"} · Próxima:{" "}
+                    {p.proximaFecha ? formatoFecha(p.proximaFecha) : "—"}
                   </span>
-                </li>
-              ))}
-              <li className="pt-1 text-xs text-neutral-500">Hojalatería no tiene vencimiento.</li>
-            </ul>
-          )}
+                </span>
+                <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${COLOR_VENCIMIENTO[p.estado]}`}>
+                  {textoProxima(p)}
+                </span>
+              </li>
+            ))}
+            <li className="text-xs text-neutral-500">
+              Se calcula con el último trabajo terminado (o la fecha anotada al evaluar) más la frecuencia. No va al
+              calendario.
+            </li>
+          </ul>
         </Seccion>
 
         <Seccion

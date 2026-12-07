@@ -14,10 +14,12 @@ import {
   type CategoriaDocumentoFachada,
   type TipoDocumentoFachada,
 } from "@/lib/fachadas/indicadores";
+import type { CategoriaDocumento, DocumentoCosto, PinturaUsada, TipoDocumento } from "@/lib/fachadas/vista/costos";
 import {
   TIPOS_DEMO,
   TIPO_DEMO_LABEL,
   formatoFecha,
+  formatoPesos,
   esOrientacion,
   type ArchivoDemo,
   type EmpresaUsuaria,
@@ -51,6 +53,8 @@ export type FilaFachadaDb = {
   frecuencia_limpieza_meses: number | null;
   frecuencia_reparacion_meses: number | null;
   frecuencia_pintura_meses: number | null;
+  /** Columna de 20261208120000. Falta (undefined) si ese SQL todavía no se aplica. */
+  frecuencia_hojalateria_meses?: number | null;
   /** PostgREST lo entrega como objeto (uno a uno); por si acaso, también se acepta lista. */
   fachadas_plano: FilaPlanoDb | FilaPlanoDb[] | null;
   /** Columnas de 20261207120000. Faltan (undefined) si ese SQL todavía no se aplica. */
@@ -77,6 +81,7 @@ export type FilaIntervencionDb = {
   notas: string | null;
   costo_mano_obra: number | null;
   costo_materiales: number | null;
+  proveedor_id?: string | null;
   created_at: string;
   fachada_intervencion_tipos: { tipo: string; dias: number | string }[] | null;
 };
@@ -99,7 +104,33 @@ export type FilaDocumentoDb = {
   archivo_nombre: string | null;
   fecha: string | null;
   created_at: string;
+  proveedor_id?: string | null;
+  numero?: string | null;
+  valor_neto?: number | null;
+  estado?: string | null;
 };
+
+/** Fila de fachada_hojalateria: guarda el proveedor del bloque Hojalatería (una por intervención). */
+export type FilaHojalateriaDb = {
+  id: string;
+  intervencion_id: string;
+  proveedor_id: string | null;
+};
+
+/** Pintura usada (fachada_materiales con tipo = pintura y las columnas de 20261208120000). */
+export type FilaPinturaDb = {
+  id: string;
+  intervencion_id: string;
+  marca: string | null;
+  color: string | null;
+  unidad: string | null;
+  cantidad: number | string | null;
+  precio_unitario: number | null;
+};
+
+export type FilaProveedorDb = { id: string; nombre_empresa: string };
+
+export type ProveedorVista = { id: string; nombre: string };
 
 export type DatosFachadasVista = {
   fachadas: FachadaVista[];
@@ -107,6 +138,10 @@ export type DatosFachadasVista = {
   evaluaciones: Record<string, EvaluacionDemo>;
   archivos: ArchivoDemo[];
   documentos: DocumentoDemo[];
+  /** Los mismos documentos, con montos y proveedor, para los bloques y los costos. */
+  documentosCosto: DocumentoCosto[];
+  pinturas: PinturaUsada[];
+  proveedores: ProveedorVista[];
 };
 
 function numero(valor: number | string | null | undefined): number | null {
@@ -159,6 +194,7 @@ export function aFachadasVista(filas: FilaFachadaDb[]): FachadaVista[] {
         limpieza: f.frecuencia_limpieza_meses ?? 0,
         reparacion: f.frecuencia_reparacion_meses ?? 0,
         pintura: f.frecuencia_pintura_meses ?? 0,
+        hojalateria: f.frecuencia_hojalateria_meses ?? null,
       },
       orientacion: esOrientacion(f.orientacion) ? f.orientacion : null,
       daAAnden: f.da_a_anden === true,
@@ -211,6 +247,7 @@ export function aIntervenciones(filas: FilaIntervencionDb[], codigoPorId: Map<st
       costoManoObra: i.costo_mano_obra ?? 0,
       costoMateriales: i.costo_materiales ?? 0,
       nota: i.notas ?? "",
+      proveedorId: i.proveedor_id ?? null,
     });
   }
   return out;
@@ -237,10 +274,59 @@ export function aArchivos(
   return out;
 }
 
+const TIPOS_DOC: TipoDocumento[] = ["cotizacion", "factura", "boleta"];
+const CATEGORIAS_DOC: CategoriaDocumento[] = ["mano_de_obra", "materiales", "hojalateria"];
+
+export function aDocumentosCosto(
+  filas: FilaDocumentoDb[],
+  intervenciones: IntervencionDemo[],
+  url: (key: string) => string | null,
+): DocumentoCosto[] {
+  const ids = new Set(intervenciones.map((i) => i.id));
+  const out: DocumentoCosto[] = [];
+  for (const d of filas) {
+    if (!ids.has(d.intervencion_id)) continue;
+    const tipo = TIPOS_DOC.find((t) => t === d.tipo_documento);
+    const categoria = CATEGORIAS_DOC.find((c) => c === d.categoria);
+    if (!tipo || !categoria) continue;
+    const etiqueta = TIPO_DOCUMENTO_FACHADA_LABEL[tipo] ?? tipo;
+    out.push({
+      id: d.id,
+      intervencionId: d.intervencion_id,
+      tipo,
+      categoria,
+      estado: d.estado ?? "pendiente",
+      valorNeto: Number(d.valor_neto ?? 0) || 0,
+      numero: d.numero?.trim() || null,
+      fecha: d.fecha ?? d.created_at.slice(0, 10),
+      proveedorId: d.proveedor_id ?? null,
+      nombre: d.archivo_nombre ?? `${etiqueta} (sin archivo)`,
+      url: d.archivo_key ? (url(d.archivo_key) ?? "") : "",
+    });
+  }
+  return out;
+}
+
+export function aPinturas(filas: FilaPinturaDb[], intervenciones: IntervencionDemo[]): PinturaUsada[] {
+  const ids = new Set(intervenciones.map((i) => i.id));
+  return filas
+    .filter((p) => ids.has(p.intervencion_id))
+    .map((p) => ({
+      id: p.id,
+      intervencionId: p.intervencion_id,
+      marca: p.marca?.trim() ?? "",
+      color: p.color?.trim() ?? "",
+      unidad: p.unidad?.trim() ?? "",
+      cantidad: numero(p.cantidad) ?? 0,
+      precioUnitario: p.precio_unitario ?? 0,
+    }));
+}
+
 export function aDocumentos(
   filas: FilaDocumentoDb[],
   intervenciones: IntervencionDemo[],
   url: (key: string) => string | null,
+  nombreProveedor: (id: string | null | undefined) => string | null = () => null,
 ): DocumentoDemo[] {
   const porId = new Map(intervenciones.map((i) => [i.id, i]));
   const out: DocumentoDemo[] = [];
@@ -256,7 +342,14 @@ export function aDocumentos(
       nombre: d.archivo_nombre ?? `${tipo} (sin archivo)`,
       url: d.archivo_key ? (url(d.archivo_key) ?? "") : "",
       fecha: d.fecha ?? d.created_at.slice(0, 10),
-      detalle: `${tipo} · ${categoria} · ${trabajo} del ${formatoFecha(i.fechaInicio)}`,
+      detalle: [
+        `${tipo}${d.numero?.trim() ? ` N° ${d.numero.trim()}` : ""} · ${categoria}`,
+        d.valor_neto ? `${formatoPesos(Number(d.valor_neto))} neto` : null,
+        nombreProveedor(d.proveedor_id),
+        `${trabajo} del ${formatoFecha(i.fechaInicio)}`,
+      ]
+        .filter(Boolean)
+        .join(" · "),
     });
   }
   return out.sort((a, b) => b.fecha.localeCompare(a.fecha));
@@ -268,18 +361,33 @@ export function aDatosVista(
     intervenciones: FilaIntervencionDb[];
     archivos: FilaArchivoDb[];
     documentos: FilaDocumentoDb[];
+    hojalateria?: FilaHojalateriaDb[];
+    pinturas?: FilaPinturaDb[];
+    proveedores?: FilaProveedorDb[];
   },
   url: (key: string) => string | null,
 ): DatosFachadasVista {
   const fachadas = aFachadasVista(filas.fachadas);
   const codigoPorId = new Map(fachadas.map((f) => [f.id as string, f.codigo]));
-  const intervenciones = aIntervenciones(filas.intervenciones, codigoPorId);
+  const hojaPorIntervencion = new Map((filas.hojalateria ?? []).map((h) => [h.intervencion_id, h.proveedor_id]));
+  const intervenciones = aIntervenciones(filas.intervenciones, codigoPorId).map((i) => ({
+    ...i,
+    proveedorHojalateriaId: hojaPorIntervencion.get(i.id) ?? null,
+  }));
+  const proveedores = (filas.proveedores ?? [])
+    .map((p) => ({ id: p.id, nombre: p.nombre_empresa?.trim() || "(sin nombre)" }))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  const nombrePorId = new Map(proveedores.map((p) => [p.id, p.nombre]));
+  const nombreProveedor = (id: string | null | undefined) => (id ? (nombrePorId.get(id) ?? null) : null);
   return {
     fachadas,
     intervenciones,
     evaluaciones: aEvaluaciones(filas.fachadas, codigoPorId),
     archivos: aArchivos(filas.archivos, codigoPorId, url),
-    documentos: aDocumentos(filas.documentos, intervenciones, url),
+    documentos: aDocumentos(filas.documentos, intervenciones, url, nombreProveedor),
+    documentosCosto: aDocumentosCosto(filas.documentos, intervenciones, url),
+    pinturas: aPinturas(filas.pinturas ?? [], intervenciones),
+    proveedores,
   };
 }
 

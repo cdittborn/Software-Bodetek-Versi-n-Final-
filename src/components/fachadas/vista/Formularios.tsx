@@ -38,10 +38,10 @@ import {
   type TipoDemo,
 } from "@/lib/fachadas/vista/logica";
 
-const CAMPO = "w-full rounded-md border border-neutral-300 bg-white px-3 text-sm";
-const ETIQUETA = "mb-1 block text-sm font-medium text-neutral-800";
+export const CAMPO = "w-full rounded-md border border-neutral-300 bg-white px-3 text-sm";
+export const ETIQUETA = "mb-1 block text-sm font-medium text-neutral-800";
 
-function Campo({ etiqueta, ayuda, children }: { etiqueta: string; ayuda?: string; children: ReactNode }) {
+export function Campo({ etiqueta, ayuda, children }: { etiqueta: string; ayuda?: string; children: ReactNode }) {
   return (
     <label className="block">
       <span className={ETIQUETA}>{etiqueta}</span>
@@ -52,7 +52,7 @@ function Campo({ etiqueta, ayuda, children }: { etiqueta: string; ayuda?: string
 }
 
 /** Espera el guardado; si falla, deja el mensaje en el formulario. */
-function useGuardado() {
+export function useGuardado() {
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function guardar(accion: () => void | Promise<void>) {
@@ -69,7 +69,7 @@ function useGuardado() {
   return { guardando, error, setError, guardar };
 }
 
-function BotonGuardar({ guardando }: { guardando: boolean }) {
+export function BotonGuardar({ guardando }: { guardando: boolean }) {
   return (
     <button
       type="submit"

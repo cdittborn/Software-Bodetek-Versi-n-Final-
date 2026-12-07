@@ -6,11 +6,14 @@ import {
   type FilaArchivoDb,
   type FilaDocumentoDb,
   type FilaFachadaDb,
+  type FilaHojalateriaDb,
   type FilaIntervencionDb,
+  type FilaPinturaDb,
+  type FilaProveedorDb,
 } from "@/lib/fachadas/vista/real";
 
 export type CargaFachadasVista =
-  | { ok: true; datos: DatosFachadasVista; orientacionDisponible: boolean }
+  | { ok: true; datos: DatosFachadasVista; orientacionDisponible: boolean; fase2Disponible: boolean }
   | { ok: false; faltaPaso1: boolean; error: string };
 
 const COLUMNAS_FACHADA_BASE =
@@ -30,7 +33,15 @@ export function esFaltaOrientacion(mensaje: string | undefined): boolean {
 
 const COLUMNAS_INTERVENCION =
   "id, fachada_id, estado, fecha_inicio, fecha_termino, ejecutado_por, notas, costo_mano_obra, costo_materiales, " +
-  "created_at, fachada_intervencion_tipos (tipo, dias)";
+  "proveedor_id, created_at, fachada_intervencion_tipos (tipo, dias)";
+
+/** El SQL de la fase 2 (20261208120000) todavía no está aplicado. */
+export function esFaltaFase2(mensaje: string | undefined): boolean {
+  const m = (mensaje ?? "").toLowerCase();
+  return ["frecuencia_hojalateria_meses", "marca", "color", "unidad", "cantidad", "precio_unitario"].some((c) =>
+    m.includes(c),
+  );
+}
 
 /** El paso 1 del SQL (fachadas_plano y columnas de costos) todavía no está aplicado. */
 export function esFaltaPaso1(mensaje: string | undefined): boolean {
@@ -41,7 +52,8 @@ export function esFaltaPaso1(mensaje: string | undefined): boolean {
 /** Todo lo que muestra Imagen › Fachadas, en una sola carga. */
 export async function cargarFachadasVista(supabase: SupabaseClient): Promise<CargaFachadasVista> {
   const leerFachadas = (columnas: string) => supabase.from("fachadas").select(columnas).not("svg_id", "is", null);
-  const [conOrientacion, intervenciones, archivos, documentos] = await Promise.all([
+  const [conOrientacion, intervenciones, archivos, documentos, proveedores, hojalateria, frecuenciasHoja, pinturas] =
+    await Promise.all([
     leerFachadas(`${COLUMNAS_FACHADA_BASE}, ${COLUMNAS_ORIENTACION}`),
     supabase.from("fachada_intervenciones").select(COLUMNAS_INTERVENCION).order("fecha_inicio", { ascending: false }),
     supabase
@@ -50,27 +62,60 @@ export async function cargarFachadasVista(supabase: SupabaseClient): Promise<Car
       .order("orden", { ascending: true }),
     supabase
       .from("fachada_documentos")
-      .select("id, intervencion_id, tipo_documento, categoria, archivo_key, archivo_nombre, fecha, created_at"),
+      .select(
+        "id, intervencion_id, tipo_documento, categoria, archivo_key, archivo_nombre, fecha, created_at, " +
+          "proveedor_id, numero, valor_neto, estado",
+      ),
+    supabase.from("proveedores").select("id, nombre_empresa"),
+    supabase.from("fachada_hojalateria").select("id, intervencion_id, proveedor_id"),
+    // Columnas de la fase 2 (20261208120000): si faltan, la pantalla sigue sin esas partes.
+    supabase.from("fachadas").select("id, frecuencia_hojalateria_meses").not("svg_id", "is", null),
+    supabase
+      .from("fachada_materiales")
+      .select("id, intervencion_id, marca, color, unidad, cantidad, precio_unitario")
+      .eq("tipo", "pintura")
+      .order("created_at", { ascending: true }),
   ]);
 
   // Si el SQL de orientación todavía no está aplicado, la pantalla sigue funcionando sin esos campos.
   const orientacionDisponible = !(conOrientacion.error && esFaltaOrientacion(conOrientacion.error.message));
   const fachadas = orientacionDisponible ? conOrientacion : await leerFachadas(COLUMNAS_FACHADA_BASE);
 
-  const error = fachadas.error ?? intervenciones.error ?? archivos.error ?? documentos.error;
+  const error =
+    fachadas.error ?? intervenciones.error ?? archivos.error ?? documentos.error ?? proveedores.error ?? hojalateria.error;
   if (error) {
     return { ok: false, faltaPaso1: esFaltaPaso1(error.message), error: error.message };
   }
 
+  const errorFase2 = frecuenciasHoja.error ?? pinturas.error;
+  if (errorFase2 && !esFaltaFase2(errorFase2.message)) {
+    return { ok: false, faltaPaso1: false, error: errorFase2.message };
+  }
+  const fase2Disponible = !errorFase2;
+  const frecuenciaPorId = new Map(
+    ((frecuenciasHoja.data ?? []) as { id: string; frecuencia_hojalateria_meses: number | null }[]).map((f) => [
+      f.id,
+      f.frecuencia_hojalateria_meses,
+    ]),
+  );
+  const filasFachadas = ((fachadas.data ?? []) as unknown as FilaFachadaDb[]).map((f) => ({
+    ...f,
+    frecuencia_hojalateria_meses: fase2Disponible ? (frecuenciaPorId.get(f.id) ?? null) : undefined,
+  }));
+
   return {
     ok: true,
     orientacionDisponible,
+    fase2Disponible,
     datos: aDatosVista(
       {
-        fachadas: (fachadas.data ?? []) as unknown as FilaFachadaDb[],
+        fachadas: filasFachadas,
         intervenciones: (intervenciones.data ?? []) as unknown as FilaIntervencionDb[],
         archivos: (archivos.data ?? []) as unknown as FilaArchivoDb[],
         documentos: (documentos.data ?? []) as unknown as FilaDocumentoDb[],
+        proveedores: (proveedores.data ?? []) as unknown as FilaProveedorDb[],
+        hojalateria: (hojalateria.data ?? []) as unknown as FilaHojalateriaDb[],
+        pinturas: fase2Disponible ? ((pinturas.data ?? []) as unknown as FilaPinturaDb[]) : [],
       },
       urlPublicaONull,
     ),

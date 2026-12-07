@@ -4,11 +4,15 @@
  * El estado de cada fachada NO se elige a mano: sale de sus intervenciones, con la regla de
  * vencimientos del módulo (`estadoCalculadoFachada`), más "Sin evaluar" y la regla de 30 días.
  *
- * Hojalatería es el cuarto tipo de trabajo. No tiene frecuencia ni vencimiento.
+ * Hojalatería es el cuarto tipo de trabajo. Su frecuencia es opcional (fase 2) y no va al calendario.
  */
 
 import {
+  addMonthsIso,
   estadoCalculadoFachada,
+  estadoVencimientoFecha,
+  etiquetaChipVencimiento,
+  frecuenciaDeTipo,
   proximasPorTipo,
   type FachadaIndicadores,
   type IntervencionIndicadores,
@@ -17,6 +21,7 @@ import {
 } from "@/lib/fachadas/indicadores";
 import type { EstadoIntervencionFachada } from "@/lib/fachadas/estado";
 import type { EstadoPlano } from "@/lib/fachadas/plano";
+import { costosIntervencion, type DocumentoCosto } from "@/lib/fachadas/vista/costos";
 
 export type TipoFachadaPlano = "Exterior" | "Interior";
 
@@ -36,7 +41,7 @@ export type FachadaVista = {
   /** m² medidos (fachadas.superficie_m2). Si existen, mandan sobre los estimados. */
   m2Medido?: number | null;
   /** Frecuencias en meses (0 o vacío = las de siempre: 6, 24 y 24). */
-  frecuencias?: { limpieza: number; reparacion: number; pintura: number };
+  frecuencias?: { limpieza: number; reparacion: number; pintura: number; hojalateria?: number | null };
   /** Norte, sur, oriente o poniente (fachadas.orientacion). Vacío = sin dato. */
   orientacion?: Orientacion | null;
   /** Da a un andén (fachadas.da_a_anden). */
@@ -150,6 +155,10 @@ export type IntervencionDemo = {
   costoManoObra: number;
   costoMateriales: number;
   nota: string;
+  /** Proveedor del bloque "Limpieza / reparación / pintura" (fachada_intervenciones.proveedor_id). */
+  proveedorId?: string | null;
+  /** Proveedor del bloque "Hojalatería" (fachada_hojalateria.proveedor_id). */
+  proveedorHojalateriaId?: string | null;
 };
 
 /** "Marcar como evaluada": fecha de la revisión y, si se saben, los últimos trabajos previos. */
@@ -328,6 +337,92 @@ export function vencimientosDemo(
   );
 }
 
+export type EstadoProxima = "vencido" | "vence_pronto" | "al_dia" | "sin_dato";
+
+/** Próxima intervención de un tipo de trabajo, para la ficha y la tabla. */
+export type ProximaVista = {
+  tipo: TipoDemo;
+  /** Meses entre trabajos. Null solo en hojalatería sin frecuencia escrita. */
+  frecuenciaMeses: number | null;
+  ultimaFecha: string | null;
+  proximaFecha: string | null;
+  estado: EstadoProxima;
+  diasHasta: number | null;
+};
+
+/**
+ * Próxima limpieza, reparación, pintura y hojalatería.
+ *   Limpieza, reparación y pintura: la regla de vencimientos del módulo (último trabajo terminado
+ *   o la fecha anotada al evaluar, más la frecuencia). Sin evaluar y sin intervenciones: sin dato.
+ *   Hojalatería: último trabajo terminado que la incluya, más su frecuencia. Sin frecuencia escrita
+ *   o sin trabajos de hojalatería: sin dato (no se inventa una fecha).
+ * No va al calendario.
+ */
+export function proximasFachada(
+  fachada: FachadaDelPlano,
+  intervenciones: IntervencionDemo[],
+  evaluacion: EvaluacionDemo | null,
+  hoy: string,
+): ProximaVista[] {
+  const indicadores = aFachadaIndicadores(fachada, evaluacion);
+  const calculadas = vencimientosDemo(fachada, intervenciones, evaluacion, hoy);
+  const tres: ProximaVista[] = (["limpieza", "reparacion", "pintura"] as const).map((tipo) => {
+    const v = calculadas.find((c) => c.tipo === tipo);
+    const frecuenciaMeses = frecuenciaDeTipo(indicadores, tipo);
+    if (!v) return { tipo, frecuenciaMeses, ultimaFecha: null, proximaFecha: null, estado: "sin_dato", diasHasta: null };
+    return { tipo, frecuenciaMeses, ultimaFecha: v.ultimaFecha, proximaFecha: v.proximaFecha, estado: v.estado, diasHasta: v.diasHasta };
+  });
+
+  const frecuenciaHoja = fachada.frecuencias?.hojalateria ?? null;
+  const ultimaHoja =
+    intervenciones
+      .filter(
+        (i) =>
+          i.codigo === fachada.codigo &&
+          i.tipos.includes("hojalateria") &&
+          estadoIntervencionDemo(i, hoy) === "terminada",
+      )
+      .map((i) => finIntervencion(i))
+      .sort()
+      .at(-1) ?? null;
+  let hojalateria: ProximaVista = {
+    tipo: "hojalateria",
+    frecuenciaMeses: frecuenciaHoja && frecuenciaHoja > 0 ? frecuenciaHoja : null,
+    ultimaFecha: ultimaHoja,
+    proximaFecha: null,
+    estado: "sin_dato",
+    diasHasta: null,
+  };
+  if (hojalateria.frecuenciaMeses && ultimaHoja) {
+    const proximaFecha = addMonthsIso(ultimaHoja, hojalateria.frecuenciaMeses);
+    const { estado, diasHasta } = estadoVencimientoFecha(proximaFecha, hoy);
+    hojalateria = { ...hojalateria, proximaFecha, estado, diasHasta };
+  }
+  return [...tres, hojalateria];
+}
+
+/** Texto del estado de una próxima intervención. */
+export function textoProxima(p: ProximaVista): string {
+  if (p.estado === "sin_dato") {
+    if (p.tipo !== "hojalateria") return "Sin evaluar";
+    return p.frecuenciaMeses ? "Sin trabajos de hojalatería" : "Sin frecuencia";
+  }
+  return etiquetaChipVencimiento({ estado: p.estado, proximaFecha: p.proximaFecha, diasHasta: p.diasHasta });
+}
+
+/**
+ * La más urgente, para la tabla: primero las vencidas (las nunca realizadas antes que las con fecha,
+ * y entre estas la más antigua); si no hay vencidas, la próxima fecha más cercana. Null si no hay dato.
+ */
+export function proximaMasCercana(lista: ProximaVista[]): ProximaVista | null {
+  const conDato = lista.filter((p) => p.estado !== "sin_dato");
+  const clave = (p: ProximaVista) => p.proximaFecha ?? "";
+  const vencidas = conDato.filter((p) => p.estado === "vencido").sort((a, b) => clave(a).localeCompare(clave(b)));
+  if (vencidas.length) return vencidas[0];
+  const futuras = conDato.filter((p) => p.proximaFecha).sort((a, b) => clave(a).localeCompare(clave(b)));
+  return futuras[0] ?? null;
+}
+
 export type IndicadoresDemo = {
   intervenidas: number;
   totalFachadas: number;
@@ -348,6 +443,8 @@ export function indicadoresDemo(
   intervenciones: IntervencionDemo[],
   evaluaciones: Record<string, EvaluacionDemo>,
   hoy: string,
+  /** Con documentos: el costo sale de facturas y boletas; sin ellas, de lo escrito a mano. */
+  documentos: DocumentoCosto[] = [],
 ): IndicadoresDemo {
   let intervenidas = 0;
   let m2Intervenidos = 0;
@@ -365,8 +462,9 @@ export function indicadoresDemo(
   const conTerminadas = new Set<string>();
   for (const intervencion of intervenciones) {
     if (!costoEsReal(intervencion, hoy)) continue;
-    costoTotal += intervencion.costoManoObra + intervencion.costoMateriales;
-    costoMateriales += intervencion.costoMateriales;
+    const costos = costosIntervencion(intervencion, documentos);
+    costoTotal += costos.total;
+    costoMateriales += costos.materiales;
     conTerminadas.add(intervencion.codigo);
   }
   // Costo por m²: lo gastado dividido por los m² de las fachadas donde se gastó.

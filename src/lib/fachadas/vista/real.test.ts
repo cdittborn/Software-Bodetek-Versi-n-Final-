@@ -77,7 +77,7 @@ test("convierte fachadas: código del plano, sitio, m² estimados y frecuencias"
   assert.equal(m2EsEstimado(f21), true);
   assert.equal(m2Fachada(f54), 40, "los m² medidos mandan");
   assert.equal(m2EsEstimado(f54), false);
-  assert.deepEqual(f21.frecuencias, { limpieza: 6, reparacion: 24, pintura: 24 });
+  assert.deepEqual(f21.frecuencias, { limpieza: 6, reparacion: 24, pintura: 24, hojalateria: null });
   assert.deepEqual(d.evaluaciones, {}, "sin evaluada_en no hay evaluación");
 });
 
