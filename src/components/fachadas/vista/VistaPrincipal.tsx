@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { PlanoFachadas, type FichaPlano, type VariantePlano } from "@/components/fachadas/plano/PlanoFachadas";
+import { PlanoFachadas, type FichaPlano, type NombrePlano, type VariantePlano } from "@/components/fachadas/plano/PlanoFachadas";
 import { ESTADOS_PLANO, estiloEstado, type EstadoPlano } from "@/lib/fachadas/plano";
 import type { EventoCalendario } from "@/lib/fachadas/vista/calendario";
 import { ProximasIntervenciones } from "@/components/fachadas/vista/ProximasIntervenciones";
@@ -12,6 +12,7 @@ import {
   formatoPesos,
   m2EsEstimado,
   m2Fachada,
+  empresaCorta,
   nombreFachada,
   ORIENTACIONES,
   ORIENTACION_LABEL,
@@ -116,16 +117,13 @@ function TarjetasPorUnidad({
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-semibold">
-                      <span className="font-mono text-xs text-neutral-500">{f.codigo}</span> · Fachada {f.numero}
+                      <span className="font-mono text-xs text-neutral-500">{f.codigo}</span> · {nombreFachada(f)}
                     </span>
+                    {empresaCorta(f) ? <span className="block truncate text-xs text-neutral-500">{empresaCorta(f)}</span> : null}
                     <span className="block truncate text-xs text-neutral-600">
                       {f.tipo} · hacia {f.hacia} · <M2Celda fachada={f} />
+                      {f.daAAnden ? " · da a un andén" : ""}
                     </span>
-                    {textoOrientacion(f) || textoEmpresas(f) ? (
-                      <span className="block truncate text-xs text-neutral-500">
-                        {[textoOrientacion(f), textoEmpresas(f)].filter(Boolean).join(" · ")}
-                      </span>
-                    ) : null}
                   </span>
                   <ChipEstado estado={estadosPorCodigo[f.codigo] ?? "sin_evaluar"} />
                 </button>
@@ -181,6 +179,16 @@ export function VistaPrincipal({
 
   const nombres = useMemo(
     () => Object.fromEntries(fachadas.map((f) => [f.codigo, nombreFachada(f)])),
+    [fachadas],
+  );
+  const nombresPlano = useMemo(
+    () =>
+      Object.fromEntries(
+        fachadas.map((f): [string, NombrePlano] => [
+          f.idPlano,
+          { nombre: `${f.codigo} · ${nombreFachada(f)}`, detalle: empresaCorta(f) || undefined },
+        ]),
+      ),
     [fachadas],
   );
 
@@ -286,6 +294,7 @@ export function VistaPrincipal({
           ampliado={ampliado}
           estados={estadosPorPlano}
           fichas={fichasPorPlano}
+          nombres={nombresPlano}
           onPick={variante === "completo" ? abrirDesdePlano : undefined}
           onAbrirFicha={abrirDesdePlano}
         />
@@ -345,12 +354,10 @@ export function VistaPrincipal({
             <thead className="border-b border-neutral-200 text-xs uppercase tracking-wide text-neutral-500">
               <tr>
                 <th className="py-2 pr-3 font-medium">Código</th>
-                <th className="py-2 pr-3 font-medium">Unidad</th>
-                <th className="py-2 pr-3 font-medium">N°</th>
+                <th className="py-2 pr-3 font-medium">Fachada · empresa usuaria</th>
                 <th className="py-2 pr-3 font-medium">Tipo</th>
                 <th className="py-2 pr-3 font-medium">Hacia</th>
                 <th className="py-2 pr-3 font-medium">Orientación</th>
-                <th className="py-2 pr-3 font-medium">Empresa usuaria</th>
                 <th className="py-2 pr-3 text-right font-medium">m²</th>
                 {proximaPorCodigo ? <th className="py-2 pr-3 font-medium">Próxima intervención</th> : null}
                 <th className="py-2 font-medium">Estado</th>
@@ -376,14 +383,13 @@ export function VistaPrincipal({
                       {f.codigo}
                     </button>
                   </td>
-                  <td className="py-2 pr-3">{f.unidad}</td>
-                  <td className="py-2 pr-3">{f.numero}</td>
+                  <td className="max-w-[16rem] py-2 pr-3" title={textoEmpresas(f) || undefined}>
+                    <span className="block font-medium">{nombreFachada(f)}</span>
+                    <span className="block truncate text-xs text-neutral-500">{empresaCorta(f) || "Sin empresa"}</span>
+                  </td>
                   <td className="py-2 pr-3">{f.tipo}</td>
                   <td className="py-2 pr-3">{f.hacia}</td>
                   <td className="py-2 pr-3">{textoOrientacion(f) || <span className="text-neutral-400">—</span>}</td>
-                  <td className="max-w-[14rem] py-2 pr-3" title={textoEmpresas(f) || undefined}>
-                    <span className="block truncate">{textoEmpresas(f) || <span className="text-neutral-400">—</span>}</span>
-                  </td>
                   <td className="py-2 pr-3 text-right tabular-nums">
                     <M2Celda fachada={f} />
                   </td>

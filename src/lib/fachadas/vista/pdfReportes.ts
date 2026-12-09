@@ -413,7 +413,12 @@ export async function crearPdfFachada(
     );
   }
 
-  let y = encabezado(doc, titulo, `Estado: ${estiloEstado(r.estado).etiqueta}`, opciones.hoy);
+  let y = encabezado(
+    doc,
+    titulo,
+    [textoEmpresas(f), `Estado: ${estiloEstado(r.estado).etiqueta}`].filter(Boolean).join(" · "),
+    opciones.hoy,
+  );
 
   // Datos y ubicación
   y = seccion(doc, "Datos", y);
