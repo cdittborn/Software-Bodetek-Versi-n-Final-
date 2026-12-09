@@ -55,7 +55,7 @@ test("empresa usuaria: sin repetir y sin vacíos", () => {
         { recintoId: "4", recinto: "S2", empresa: "IDIEM" },
       ],
     }),
-    "IDIEM · SINSEF",
+    "IDIEM, SINSEF",
   );
 });
 

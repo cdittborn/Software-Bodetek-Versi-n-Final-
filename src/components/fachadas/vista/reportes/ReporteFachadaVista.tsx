@@ -18,6 +18,7 @@ import {
   m2EsEstimado,
   m2Fachada,
   nombreFachada,
+  textoEmpresas,
   textoOrientacion,
   textoProxima,
   TIPO_DEMO_LABEL,
@@ -104,6 +105,7 @@ export function ReporteFachadaVista({
             <h1 className="text-2xl font-semibold">
               <span className="font-mono text-lg text-neutral-500">{f.codigo}</span> {nombreFachada(f)}
             </h1>
+            {textoEmpresas(f) ? <p className="text-sm text-neutral-600">{textoEmpresas(f)}</p> : null}
             <div className="mt-2">
               <ChipEstado estado={r.estado} />
             </div>

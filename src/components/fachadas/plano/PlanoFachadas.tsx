@@ -33,6 +33,9 @@ export type FichaPlano = {
   ultimaIntervencion: string | null;
 };
 
+/** Nombre que se ve al pasar el mouse (y la empresa debajo), por id del plano. Sin dato, el del plano. */
+export type NombrePlano = { nombre: string; detalle?: string };
+
 type Vista = { x: number; y: number; w: number; h: number };
 
 const VISTA_INICIAL: Vista = {
@@ -155,6 +158,7 @@ export function PlanoFachadas({
   ampliado = false,
   onPick,
   fichas,
+  nombres,
   onAbrirFicha,
 }: {
   modo: ModoPlano;
@@ -165,6 +169,7 @@ export function PlanoFachadas({
   ampliado?: boolean;
   onPick?: (svgId: string) => void;
   fichas?: Record<string, FichaPlano>;
+  nombres?: Record<string, NombrePlano>;
   onAbrirFicha?: (svgId: string) => void;
 }) {
   const raizRef = useRef<HTMLDivElement>(null);
@@ -293,7 +298,7 @@ export function PlanoFachadas({
   const hoja: HojaFachadaDatos | null = hojaGeometria
     ? {
         id: hojaGeometria.id,
-        nombre: hojaGeometria.nombre,
+        nombre: nombres?.[hojaGeometria.id]?.nombre ?? hojaGeometria.nombre,
         ubicacion: hojaGeometria.ubicacion,
         hacia: hojaGeometria.hacia,
         estado: estadoVisible(modo, estados, hojaGeometria.id),
@@ -375,11 +380,12 @@ export function PlanoFachadas({
           />
           {FACHADAS_PLANO.map((fachada) => {
             const estado = estadoVisible(modo, estados, fachada.id);
+            const nombre = nombres?.[fachada.id]?.nombre ?? fachada.nombre;
             return (
               <polyline
                 key={`${fachada.id}-hit`}
                 data-fachada-hit={fachada.id}
-                data-nombre={fachada.nombre}
+                data-nombre={nombre}
                 data-tactil-exento="seleccion por cercania de hasta 22 px"
                 points={puntosAttr(fachada.puntos)}
                 fill="none"
@@ -390,7 +396,7 @@ export function PlanoFachadas({
                 pointerEvents={interactivo ? "stroke" : "none"}
                 role={interactivo ? "button" : undefined}
                 tabIndex={interactivo ? 0 : undefined}
-                aria-label={interactivo ? `${fachada.nombre}. ${estiloEstado(estado).etiqueta}` : undefined}
+                aria-label={interactivo ? `${nombre}. ${estiloEstado(estado).etiqueta}` : undefined}
                 onPointerEnter={(evento) => {
                   if (variante !== "completo" || evento.pointerType !== "mouse") return;
                   setHoverId(fachada.id);
@@ -429,7 +435,8 @@ export function PlanoFachadas({
             color: TOOLTIP_TEXTO,
           }}
         >
-          {`${hover.nombre}. ${estiloEstado(estadoVisible(modo, estados, hover.id)).etiqueta}`}
+          {`${nombres?.[hover.id]?.nombre ?? hover.nombre}. ${estiloEstado(estadoVisible(modo, estados, hover.id)).etiqueta}`}
+          {nombres?.[hover.id]?.detalle ? <span className="block opacity-80">{nombres[hover.id].detalle}</span> : null}
         </div>
       ) : null}
       {variante === "completo" ? (

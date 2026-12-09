@@ -48,6 +48,8 @@ export type FachadaVista = {
   daAAnden?: boolean;
   /** Bodegas o locales de la fachada, con su empresa usuaria (recintos.arrendatario_actual). */
   empresas?: EmpresaUsuaria[];
+  /** Nombre que se ve ("Local 1 · Oriente"), ya distinguido de los repetidos. Lo pone `asignarTitulos`. */
+  titulo?: string;
 };
 
 export const ORIENTACIONES = ["norte", "sur", "oriente", "poniente"] as const;
@@ -86,7 +88,15 @@ export function textoEmpresas(fachada: Pick<FachadaVista, "empresas">): string {
     const nombre = e.empresa?.trim();
     if (nombre && !nombres.includes(nombre)) nombres.push(nombre);
   }
-  return nombres.join(" · ");
+  return nombres.join(", ");
+}
+
+/** Para la tabla y el plano: la primera empresa y "+N" si hay más ("" si ninguna tiene dato). */
+export function empresaCorta(fachada: Pick<FachadaVista, "empresas">): string {
+  const todas = textoEmpresas(fachada);
+  if (!todas) return "";
+  const nombres = todas.split(", ");
+  return nombres.length > 1 ? `${nombres[0]} +${nombres.length - 1}` : nombres[0];
 }
 
 /**
@@ -289,8 +299,57 @@ export function aFachadaIndicadores(
   };
 }
 
+/**
+ * Nombre que se ve: unidad y orientación ("Local 1 · Oriente"). Sin orientación, "Local 1 · Fachada 1".
+ * El código (F-01…F-69) va aparte y no cambia.
+ */
 export function nombreFachada(fachada: FachadaDelPlano): string {
-  return `${fachada.unidad} · Fachada ${fachada.numero}`;
+  return fachada.titulo ?? tituloBase(fachada);
+}
+
+function tituloBase(fachada: Pick<FachadaVista, "unidad" | "numero" | "orientacion">): string {
+  return fachada.orientacion
+    ? `${fachada.unidad} · ${ORIENTACION_LABEL[fachada.orientacion]}`
+    : `${fachada.unidad} · Fachada ${fachada.numero}`;
+}
+
+/**
+ * Pone el título a cada fachada y distingue los que se repiten:
+ *  1. Misma unidad en distinto sitio: "· Sitio 1" / "· Sitio 2".
+ *  2. Misma unidad y orientación, y solo algunas dan a un andén: esas llevan "· andén".
+ *  3. Si aún se repiten, se numeran por código: "Poniente 1", "Poniente 2".
+ */
+export function asignarTitulos<T extends FachadaVista>(fachadas: T[]): T[] {
+  const agrupar = <K>(lista: T[], clave: (f: T) => K): T[][] => {
+    const grupos = new Map<K, T[]>();
+    for (const f of lista) grupos.set(clave(f), [...(grupos.get(clave(f)) ?? []), f]);
+    return [...grupos.values()];
+  };
+  const conSitio = new Set<T>();
+  const conAnden = new Set<T>();
+  const numero = new Map<T, number>();
+
+  for (const grupo of agrupar(fachadas, tituloBase)) {
+    if (grupo.length < 2) continue;
+    if (new Set(grupo.map((f) => f.sitio)).size > 1) for (const f of grupo) conSitio.add(f);
+    for (const mismoSitio of agrupar(grupo, (f) => f.sitio)) {
+      if (mismoSitio.length < 2) continue;
+      const mezcla = mismoSitio.some((f) => f.daAAnden) && mismoSitio.some((f) => !f.daAAnden);
+      if (mezcla) for (const f of mismoSitio) if (f.daAAnden) conAnden.add(f);
+      for (const iguales of agrupar(mismoSitio, (f) => mezcla && f.daAAnden === true)) {
+        if (iguales.length < 2) continue;
+        [...iguales].sort((a, b) => a.codigo.localeCompare(b.codigo)).forEach((f, i) => numero.set(f, i + 1));
+      }
+    }
+  }
+
+  return fachadas.map((f) => {
+    let titulo = tituloBase(f);
+    if (numero.has(f)) titulo += ` ${numero.get(f)}`;
+    if (conAnden.has(f)) titulo += " · andén";
+    if (conSitio.has(f)) titulo += ` · Sitio ${f.sitio}`;
+    return { ...f, titulo };
+  });
 }
 
 /**
@@ -513,7 +572,7 @@ export function filtrarFachadas(
     if (esOrientacion(orientacion) && fachada.orientacion !== orientacion) return false;
     if (!q) return true;
     const texto = normalizar(
-      `${fachada.codigo} ${fachada.unidad} fachada ${fachada.numero} ${fachada.hacia} ${fachada.tipo} ` +
+      `${fachada.codigo} ${nombreFachada(fachada)} ${fachada.unidad} fachada ${fachada.numero} ${fachada.hacia} ${fachada.tipo} ` +
         `${textoOrientacion(fachada)} ${fachada.daAAnden ? "anden" : ""} ${textoEmpresas(fachada)}`,
     );
     return texto.includes(q);

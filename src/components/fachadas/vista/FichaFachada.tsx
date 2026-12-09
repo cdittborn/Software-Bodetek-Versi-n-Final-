@@ -22,6 +22,7 @@ import {
   formatoM2,
   formatoPesos,
   nombreFachada,
+  textoEmpresas,
   textoOrientacion,
   TIPO_DEMO_LABEL,
   m2EsEstimado,
@@ -447,6 +448,7 @@ export function FichaFachada({
         <div>
           <p className="font-mono text-sm text-neutral-500">{fachada.codigo}</p>
           <h1 className="text-xl font-semibold">{nombreFachada(fachada)}</h1>
+          {textoEmpresas(fachada) ? <p className="text-sm text-neutral-600">{textoEmpresas(fachada)}</p> : null}
           <div className="mt-2">
             <ChipEstado estado={estado} />
           </div>

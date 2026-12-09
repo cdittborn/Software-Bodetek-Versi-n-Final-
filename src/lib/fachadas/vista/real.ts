@@ -20,6 +20,7 @@ import {
   TIPO_DEMO_LABEL,
   formatoFecha,
   formatoPesos,
+  asignarTitulos,
   esOrientacion,
   type ArchivoDemo,
   type EmpresaUsuaria,
@@ -201,7 +202,7 @@ export function aFachadasVista(filas: FilaFachadaDb[]): FachadaVista[] {
       empresas: aEmpresas(f),
     });
   }
-  return out.sort((a, b) => a.codigo.localeCompare(b.codigo));
+  return asignarTitulos(out.sort((a, b) => a.codigo.localeCompare(b.codigo)));
 }
 
 /** La evaluación existe solo si la fachada se marcó como evaluada (evaluada_en). */
