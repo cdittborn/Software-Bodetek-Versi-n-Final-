@@ -13,7 +13,7 @@ import { subirArchivoEstadoFachada, subirArchivoFachada } from "@/lib/fachadas/u
 import type { DatosDocumento, DatosIntervencion, ModoIntervencion } from "@/components/fachadas/vista/Formularios";
 import type { CategoriaDocumento, TipoDocumento } from "@/lib/fachadas/vista/costos";
 import type { EvaluacionDemo, MomentoArchivo, Orientacion } from "@/lib/fachadas/vista/logica";
-import { diasDeTrabajo, estadoAlGuardar } from "@/lib/fachadas/vista/real";
+import { diasDeTrabajo, estadoAlGuardar, type EstadoGuardado } from "@/lib/fachadas/vista/real";
 
 function mensaje(error: { message?: string; code?: string } | null, porDefecto: string): string {
   if (!error) return porDefecto;
@@ -75,6 +75,62 @@ export async function registrarIntervencion(input: {
     // Sin tipos la intervención queda incompleta: se deshace.
     await supabase.from("fachada_intervenciones").delete().eq("id", creada.id);
     throw new Error(mensaje(errTipos, "No se pudieron guardar los tipos de trabajo."));
+  }
+}
+
+/**
+ * Edita una intervención ya registrada: tipos, fechas, estado, ejecutor, costos y nota.
+ * No toca sus documentos, fotos, proveedores ni pintura.
+ * Tipos: primero agrega o actualiza los nuevos y después quita los que ya no van
+ * (quitar solo lo pueden el Gerente General y el Administrador).
+ */
+export async function editarIntervencion(input: {
+  id: string;
+  datos: DatosIntervencion;
+  estado: EstadoGuardado;
+  tiposAntes: string[];
+}): Promise<void> {
+  const supabase = createClient();
+  const { datos } = input;
+  const { data, error } = await supabase
+    .from("fachada_intervenciones")
+    .update({
+      estado: input.estado,
+      fecha_inicio: datos.fechaInicio,
+      fecha_termino: datos.fechaTermino,
+      ejecutado_por: datos.ejecutor,
+      notas: datos.nota || null,
+      costo_mano_obra: datos.costoManoObra,
+      costo_materiales: datos.costoMateriales,
+      requiere_hojalateria: datos.tipos.includes("hojalateria"),
+      sin_materiales: datos.costoMateriales <= 0,
+    })
+    .eq("id", input.id)
+    .select("id");
+  if (error) throw new Error(mensaje(error, "No se pudo guardar la intervención."));
+  if (!data?.length) throw new Error("No tienes permiso para editar esta intervención.");
+
+  const dias = diasDeTrabajo(datos.fechaInicio, datos.fechaTermino);
+  const { error: errTipos } = await supabase
+    .from("fachada_intervencion_tipos")
+    .upsert(
+      datos.tipos.map((tipo) => ({ intervencion_id: input.id, tipo, dias })),
+      { onConflict: "intervencion_id,tipo" },
+    );
+  if (errTipos) throw new Error(mensaje(errTipos, "Se guardó la intervención, pero no los tipos de trabajo."));
+
+  const quitar = input.tiposAntes.filter((t) => !(datos.tipos as string[]).includes(t));
+  if (quitar.length) {
+    const { error: errQuitar, count } = await supabase
+      .from("fachada_intervencion_tipos")
+      .delete({ count: "exact" })
+      .eq("intervencion_id", input.id)
+      .in("tipo", quitar);
+    if (errQuitar || count !== quitar.length) {
+      throw new Error(
+        "Se guardó la intervención, pero no se pudo quitar un tipo de trabajo (solo el Gerente General y el Administrador pueden quitarlos).",
+      );
+    }
   }
 }
 
@@ -229,6 +285,24 @@ export async function borrarArchivo(id: string): Promise<void> {
   if (!res.ok) {
     const data = (await res.json().catch(() => ({}))) as { error?: string };
     throw new Error(data.error ?? "No se pudo borrar el archivo.");
+  }
+}
+
+/** Borra un documento (cotización, factura o boleta) y su archivo. Solo Gerente General y Administrador. */
+export async function borrarDocumentoCosto(id: string): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch("/api/fachadas/borrar-documento", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ documentoId: id }),
+    });
+  } catch {
+    throw new Error("No hay conexión. Intenta de nuevo.");
+  }
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(data.error ?? "No se pudo borrar el documento.");
   }
 }
 

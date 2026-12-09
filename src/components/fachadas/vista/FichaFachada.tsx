@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link";
 import { PlanoFachadas } from "@/components/fachadas/plano/PlanoFachadas";
 import {
+  BotonBorrarDocumento,
   DetalleIntervencion,
   LineaCosto,
   type AccionesDetalle,
@@ -332,6 +333,8 @@ export function FichaFachada({
   onSubirArchivos,
   onSubirDocumento,
   onBorrarIntervencion,
+  onEditarIntervencion,
+  onBorrarDocumento,
   onEditarDatos,
   onEditarEmpresas,
   onMoverArchivo,
@@ -357,6 +360,10 @@ export function FichaFachada({
   onSubirDocumento: () => void;
   /** Solo para quien puede borrar (Gerente General y Administrador). */
   onBorrarIntervencion?: (intervencion: IntervencionDemo) => Promise<void>;
+  /** Abre el formulario con los datos de la intervención (quien puede editar). */
+  onEditarIntervencion?: (intervencion: IntervencionDemo) => void;
+  /** Borra un documento y su archivo (Gerente General y Administrador). */
+  onBorrarDocumento?: (documentoId: string) => Promise<void>;
   /** Abre el formulario de m² reales, orientación y andén (quien puede editar). */
   onEditarDatos?: () => void;
   /** Abre el formulario de empresa usuaria (Gerente General y Administrador, como en Recintos). */
@@ -645,24 +652,35 @@ export function FichaFachada({
                   >
                     {ESTADO_INTERVENCION_DEMO_LABEL[estadoIntervencionDemo(i, hoy)]}
                   </span>
-                  {puedeEditar && i.origen === "programada" && !i.hecha ? (
-                    <button
-                      type="button"
-                      onClick={() => onMarcarHecha(i)}
-                      className="ml-auto min-h-9 rounded-md border border-neutral-300 bg-white px-3 text-xs font-medium"
-                    >
-                      Marcar como hecha
-                    </button>
-                  ) : null}
-                  {onBorrarIntervencion ? (
-                    <button
-                      type="button"
-                      onClick={() => void borrar(i)}
-                      className={`${puedeEditar && i.origen === "programada" && !i.hecha ? "" : "ml-auto "}min-h-9 rounded-md px-3 text-xs font-medium text-red-700 hover:bg-red-50`}
-                    >
-                      Borrar
-                    </button>
-                  ) : null}
+                  <span className="ml-auto flex flex-wrap gap-1">
+                    {puedeEditar && i.origen === "programada" && !i.hecha ? (
+                      <button
+                        type="button"
+                        onClick={() => onMarcarHecha(i)}
+                        className="min-h-9 rounded-md border border-neutral-300 bg-white px-3 text-xs font-medium"
+                      >
+                        Marcar como hecha
+                      </button>
+                    ) : null}
+                    {onEditarIntervencion ? (
+                      <button
+                        type="button"
+                        onClick={() => onEditarIntervencion(i)}
+                        className="min-h-9 rounded-md border border-neutral-300 bg-white px-3 text-xs font-medium"
+                      >
+                        Editar
+                      </button>
+                    ) : null}
+                    {onBorrarIntervencion ? (
+                      <button
+                        type="button"
+                        onClick={() => void borrar(i)}
+                        className="min-h-9 rounded-md px-3 text-xs font-medium text-red-700 hover:bg-red-50"
+                      >
+                        Borrar
+                      </button>
+                    ) : null}
+                  </span>
                 </div>
                 <p className="mt-1 text-neutral-600">
                   {formatoFecha(i.fechaInicio)} → {i.fechaTermino ? formatoFecha(i.fechaTermino) : "sin término"} ·{" "}
@@ -690,6 +708,7 @@ export function FichaFachada({
                     nombreProveedor={costos.nombreProveedor}
                     onSubirDocumento={costos.onSubirDocumento}
                     onEditarDocumento={costos.onEditarDocumento}
+                    onBorrarDocumento={costos.onBorrarDocumento}
                     onCambiarProveedor={costos.onCambiarProveedor}
                     onAgregarPintura={costos.onAgregarPintura}
                     onBorrarPintura={costos.onBorrarPintura}
@@ -772,7 +791,12 @@ export function FichaFachada({
                     )}
                     {d.detalle ? <span className="block truncate text-xs text-neutral-500">{d.detalle}</span> : null}
                   </span>
-                  <span className="shrink-0 text-xs text-neutral-500">{formatoFecha(d.fecha)}</span>
+                  <span className="flex shrink-0 items-center gap-2">
+                    <span className="text-xs text-neutral-500">{formatoFecha(d.fecha)}</span>
+                    {onBorrarDocumento ? (
+                      <BotonBorrarDocumento documento={d} onBorrar={(doc: DocumentoDemo) => onBorrarDocumento(doc.id)} />
+                    ) : null}
+                  </span>
                 </li>
               ))}
             </ul>

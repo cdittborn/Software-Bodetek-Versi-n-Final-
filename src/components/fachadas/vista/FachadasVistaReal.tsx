@@ -40,9 +40,11 @@ import type { DatosFachadasVista } from "@/lib/fachadas/vista/real";
 import {
   agregarPintura,
   borrarArchivo,
+  borrarDocumentoCosto,
   borrarIntervencion,
   borrarPintura,
   editarDocumentoCosto,
+  editarIntervencion,
   guardarDatosFachada,
   guardarFrecuencias,
   guardarProveedorBloque,
@@ -99,6 +101,7 @@ export function FachadasVistaReal({
   const [abierta, setAbierta] = useState<string | null>(null);
   const [elegir, setElegir] = useState<ModoIntervencion | null>(null);
   const [intervencion, setIntervencion] = useState<{ codigo: string; modo: ModoIntervencion } | null>(null);
+  const [editarIntervencionDe, setEditarIntervencionDe] = useState<IntervencionDemo | null>(null);
   const [evaluar, setEvaluar] = useState<string | null>(null);
   const [porMarcarHecha, setPorMarcarHecha] = useState<IntervencionDemo | null>(null);
   /** Documento por subir o corregir: fachada (código) + intervención, bloque o documento. */
@@ -263,6 +266,10 @@ export function FachadasVistaReal({
                 ? (i) => guardarYRefrescar(() => borrarIntervencion(i.id), "Intervención borrada")
                 : undefined
             }
+            onEditarIntervencion={puedeEditar ? setEditarIntervencionDe : undefined}
+            onBorrarDocumento={
+              puedeBorrar ? (id) => guardarYRefrescar(() => borrarDocumentoCosto(id), "Documento borrado") : undefined
+            }
             onEditarDatos={puedeEditar ? () => setEditarDatos(fachada.codigo) : undefined}
             onEditarEmpresas={puedeEditarEmpresas ? () => setEditarEmpresas(fachada.codigo) : undefined}
             onMoverArchivo={
@@ -289,6 +296,9 @@ export function FachadasVistaReal({
                     setDocumento({ codigo: fachada.codigo, intervencionId: i.id, categoria: CATEGORIAS_BLOQUE[bloque][0] })
                 : undefined,
               onEditarDocumento: puedeEditar ? (d) => setDocumento({ codigo: fachada.codigo, documento: d }) : undefined,
+              onBorrarDocumento: puedeBorrar
+                ? (d) => guardarYRefrescar(() => borrarDocumentoCosto(d.id), "Documento borrado")
+                : undefined,
               onCambiarProveedor: puedeEditar
                 ? (i, bloque, proveedorId) => setProveedorBloque({ intervencion: i, bloque, proveedorId })
                 : undefined,
@@ -325,6 +335,23 @@ export function FachadasVistaReal({
               const modo = elegir ?? "registrar";
               setElegir(null);
               setIntervencion({ codigo, modo });
+            }}
+          />
+          <DialogoIntervencion
+            abierto={editarIntervencionDe != null}
+            modo="registrar"
+            nombreFachada={editarIntervencionDe ? nombreCompleto(editarIntervencionDe.codigo) : ""}
+            hoy={hoy}
+            edicion={editarIntervencionDe ? { intervencion: editarIntervencionDe, puedeQuitarTipos: puedeBorrar } : null}
+            onCerrar={() => setEditarIntervencionDe(null)}
+            onGuardar={async (datosForm, estado) => {
+              if (!editarIntervencionDe || !estado) return;
+              const actual = editarIntervencionDe;
+              await guardarYRefrescar(
+                () => editarIntervencion({ id: actual.id, datos: datosForm, estado, tiposAntes: actual.tipos }),
+                "Intervención actualizada",
+              );
+              setEditarIntervencionDe(null);
             }}
           />
           <DialogoIntervencion

@@ -37,6 +37,12 @@ import {
   type Orientacion,
   type TipoDemo,
 } from "@/lib/fachadas/vista/logica";
+import {
+  ESTADO_GUARDADO_LABEL,
+  estadoGuardadoDe,
+  validarEstadoEditado,
+  type EstadoGuardado,
+} from "@/lib/fachadas/vista/real";
 
 export const CAMPO = "w-full rounded-md border border-neutral-300 bg-white px-3 text-sm";
 export const ETIQUETA = "mb-1 block text-sm font-medium text-neutral-800";
@@ -92,12 +98,20 @@ export type ModoIntervencion = "registrar" | "programar";
 /** Lo que llena el formulario; el origen (registrada/programada) lo pone quien guarda. */
 export type DatosIntervencion = Omit<IntervencionDemo, "id" | "codigo" | "origen" | "hecha">;
 
-/** Registrar (trabajo hecho o en curso) o Programar (trabajo futuro). Mismo formulario. */
+/** Editar una intervención ya registrada: el formulario viene con sus datos. */
+export type EdicionIntervencion = {
+  intervencion: IntervencionDemo;
+  /** Quitar un tipo de trabajo ya guardado: solo Gerente General y Administrador. */
+  puedeQuitarTipos: boolean;
+};
+
+/** Registrar (trabajo hecho o en curso), Programar (trabajo futuro) o Editar. Mismo formulario. */
 export function DialogoIntervencion({
   abierto,
   modo,
   nombreFachada,
   hoy,
+  edicion,
   onCerrar,
   onGuardar,
 }: {
@@ -105,18 +119,21 @@ export function DialogoIntervencion({
   modo: ModoIntervencion;
   nombreFachada: string;
   hoy: string;
+  edicion?: EdicionIntervencion | null;
   onCerrar: () => void;
-  onGuardar: (datos: DatosIntervencion) => void | Promise<void>;
+  /** Al editar llega también el estado elegido. */
+  onGuardar: (datos: DatosIntervencion, estado?: EstadoGuardado) => void | Promise<void>;
 }) {
   return (
     <Dialog open={abierto} onOpenChange={(abierta) => (abierta ? null : onCerrar())}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         {abierto ? (
           <FormIntervencion
-            key={modo}
+            key={edicion ? `editar-${edicion.intervencion.id}` : modo}
             modo={modo}
             nombreFachada={nombreFachada}
             hoy={hoy}
+            edicion={edicion ?? null}
             onCerrar={onCerrar}
             onGuardar={onGuardar}
           />
@@ -126,29 +143,42 @@ export function DialogoIntervencion({
   );
 }
 
+function textoMonto(valor: number): string {
+  return valor ? new Intl.NumberFormat("es-CL", { maximumFractionDigits: 0 }).format(valor) : "";
+}
+
 function FormIntervencion({
   modo,
   nombreFachada,
   hoy,
+  edicion,
   onCerrar,
   onGuardar,
 }: {
   modo: ModoIntervencion;
   nombreFachada: string;
   hoy: string;
+  edicion: EdicionIntervencion | null;
   onCerrar: () => void;
-  onGuardar: (datos: DatosIntervencion) => void | Promise<void>;
+  onGuardar: (datos: DatosIntervencion, estado?: EstadoGuardado) => void | Promise<void>;
 }) {
-  const [tipos, setTipos] = useState<TipoDemo[]>([]);
-  const [fechaInicio, setFechaInicio] = useState(modo === "registrar" ? hoy : "");
-  const [fechaTermino, setFechaTermino] = useState("");
-  const [ejecutor, setEjecutor] = useState<EjecutorDemo>("maestros_bodetek");
-  const [manoObra, setManoObra] = useState("");
-  const [materiales, setMateriales] = useState("");
-  const [nota, setNota] = useState("");
+  const inicial = edicion?.intervencion ?? null;
+  const [tipos, setTipos] = useState<TipoDemo[]>(inicial?.tipos ?? []);
+  const [fechaInicio, setFechaInicio] = useState(inicial?.fechaInicio ?? (modo === "registrar" ? hoy : ""));
+  const [fechaTermino, setFechaTermino] = useState(inicial?.fechaTermino ?? "");
+  const [estado, setEstado] = useState<EstadoGuardado>(inicial ? estadoGuardadoDe(inicial, hoy) : "programada");
+  const [ejecutor, setEjecutor] = useState<EjecutorDemo>(inicial?.ejecutor ?? "maestros_bodetek");
+  const [manoObra, setManoObra] = useState(textoMonto(inicial?.costoManoObra ?? 0));
+  const [materiales, setMateriales] = useState(textoMonto(inicial?.costoMateriales ?? 0));
+  const [nota, setNota] = useState(inicial?.nota ?? "");
   const { guardando, error, setError, guardar } = useGuardado();
+  const estimado = edicion ? estado !== "terminada" : modo === "programar";
 
   function alternarTipo(tipo: TipoDemo) {
+    if (edicion && !edicion.puedeQuitarTipos && tipos.includes(tipo) && edicion.intervencion.tipos.includes(tipo)) {
+      setError("Solo el Gerente General y el Administrador pueden quitar un tipo de trabajo ya guardado.");
+      return;
+    }
     setTipos((actual) => (actual.includes(tipo) ? actual.filter((t) => t !== tipo) : [...actual, tipo]));
   }
 
@@ -163,24 +193,30 @@ function FormIntervencion({
       costoMateriales: aNumero(materiales),
       nota: nota.trim(),
     };
-    const problema =
-      validarIntervencion(datos) ??
-      (modo === "programar" && fechaInicio <= hoy ? "Para programar, la fecha de inicio debe ser futura." : null) ??
-      (modo === "registrar" && fechaInicio > hoy
-        ? "Registrar es para trabajos ya empezados o hechos. Para una fecha futura usa «Programar intervención»."
-        : null);
+    const problema = edicion
+      ? (validarIntervencion(datos) ?? validarEstadoEditado(estado, datos, hoy))
+      : (validarIntervencion(datos) ??
+        (modo === "programar" && fechaInicio <= hoy ? "Para programar, la fecha de inicio debe ser futura." : null) ??
+        (modo === "registrar" && fechaInicio > hoy
+          ? "Registrar es para trabajos ya empezados o hechos. Para una fecha futura usa «Programar intervención»."
+          : null));
     if (problema) {
       setError(problema);
       return;
     }
-    void guardar(() => onGuardar(datos));
+    void guardar(() => (edicion ? onGuardar(datos, estado) : onGuardar(datos)));
   }
 
   return (
     <form onSubmit={enviar} className="space-y-4">
       <DialogHeader>
-        <DialogTitle>{modo === "registrar" ? "Registrar intervención" : "Programar intervención"}</DialogTitle>
-        <DialogDescription>{nombreFachada}</DialogDescription>
+        <DialogTitle>
+          {edicion ? "Editar intervención" : modo === "registrar" ? "Registrar intervención" : "Programar intervención"}
+        </DialogTitle>
+        <DialogDescription>
+          {nombreFachada}
+          {edicion ? " · Sus documentos, fotos, proveedores y pintura se mantienen." : ""}
+        </DialogDescription>
       </DialogHeader>
 
       <fieldset>
@@ -214,6 +250,26 @@ function FormIntervencion({
         </Campo>
       </div>
 
+      {edicion ? (
+        <fieldset>
+          <legend className={ETIQUETA}>Estado</legend>
+          <div className="flex flex-wrap gap-4">
+            {(Object.keys(ESTADO_GUARDADO_LABEL) as EstadoGuardado[]).map((valor) => (
+              <label key={valor} className="flex min-h-11 items-center gap-2 text-sm">
+                <input
+                  type="radio"
+                  name="estado"
+                  className="size-4"
+                  checked={estado === valor}
+                  onChange={() => setEstado(valor)}
+                />
+                {ESTADO_GUARDADO_LABEL[valor]}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      ) : null}
+
       <fieldset>
         <legend className={ETIQUETA}>Ejecutor</legend>
         <div className="flex flex-wrap gap-4">
@@ -234,12 +290,12 @@ function FormIntervencion({
 
       <div className="grid gap-3 sm:grid-cols-2">
         <Campo
-          etiqueta={modo === "programar" ? "Costo estimado mano de obra ($)" : "Costo mano de obra ($)"}
-          ayuda={modo === "programar" ? "No suma a los indicadores hasta que la intervención termine." : undefined}
+          etiqueta={estimado ? "Costo estimado mano de obra ($)" : "Costo mano de obra ($)"}
+          ayuda={estimado ? "No suma a los indicadores hasta que la intervención termine." : undefined}
         >
           <input inputMode="numeric" placeholder="0" className={`${CAMPO} h-11`} value={manoObra} onChange={(e) => setManoObra(e.target.value)} />
         </Campo>
-        <Campo etiqueta={modo === "programar" ? "Costo estimado materiales ($)" : "Costo materiales ($)"}>
+        <Campo etiqueta={estimado ? "Costo estimado materiales ($)" : "Costo materiales ($)"}>
           <input inputMode="numeric" placeholder="0" className={`${CAMPO} h-11`} value={materiales} onChange={(e) => setMateriales(e.target.value)} />
         </Campo>
       </div>
@@ -261,6 +317,48 @@ function FormIntervencion({
         <BotonGuardar guardando={guardando} />
       </DialogFooter>
     </form>
+  );
+}
+
+/**
+ * Fecha que se puede dejar vacía. Una fecha a medio escribir cuenta como vacía (el navegador no deja
+ * guardar si no), y "Quitar" la borra.
+ */
+function FechaOpcional({
+  etiqueta,
+  valor,
+  hoy,
+  onCambiar,
+}: {
+  etiqueta: string;
+  valor: string;
+  hoy: string;
+  onCambiar: (valor: string) => void;
+}) {
+  return (
+    <div>
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <span className={`${ETIQUETA} mb-0`}>{etiqueta}</span>
+        {valor ? (
+          <button
+            type="button"
+            onClick={() => onCambiar("")}
+            className="min-h-7 rounded px-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-100"
+            aria-label={`Quitar la fecha de ${etiqueta.toLowerCase()}`}
+          >
+            Quitar
+          </button>
+        ) : null}
+      </div>
+      <input
+        type="date"
+        aria-label={`Última ${etiqueta.toLowerCase()}`}
+        className={`${CAMPO} h-11`}
+        value={valor}
+        max={hoy}
+        onChange={(e) => onCambiar(e.target.validity.badInput ? "" : e.target.value)}
+      />
+    </div>
   );
 }
 
@@ -328,9 +426,9 @@ function FormEvaluar({
   }
 
   return (
-    <form onSubmit={enviar} className="space-y-4">
+    <form onSubmit={enviar} noValidate className="space-y-4">
       <DialogHeader>
-        <DialogTitle>Marcar como evaluada</DialogTitle>
+        <DialogTitle>{actual ? "Editar evaluación" : "Marcar como evaluada"}</DialogTitle>
         <DialogDescription>{nombreFachada}</DialogDescription>
       </DialogHeader>
       <Campo etiqueta="Fecha de evaluación">
@@ -339,18 +437,13 @@ function FormEvaluar({
       <div className="rounded-md bg-neutral-50 p-3">
         <p className="text-sm font-medium text-neutral-800">¿Cuándo fue el último trabajo? (si se sabe)</p>
         <p className="mb-3 text-xs text-neutral-500">
-          Con estas fechas se calculan los vencimientos. Si quedan vacías, la fachada queda en «Requiere trabajo».
+          Todas son opcionales: llena una, varias o ninguna. Con estas fechas se calculan los vencimientos; el tipo que
+          quede vacío se cuenta como «Requiere trabajo».
         </p>
         <div className="grid gap-3 sm:grid-cols-3">
-          <Campo etiqueta="Limpieza">
-            <input type="date" className={`${CAMPO} h-11`} value={limpieza} max={hoy} onChange={(e) => setLimpieza(e.target.value)} />
-          </Campo>
-          <Campo etiqueta="Reparación">
-            <input type="date" className={`${CAMPO} h-11`} value={reparacion} max={hoy} onChange={(e) => setReparacion(e.target.value)} />
-          </Campo>
-          <Campo etiqueta="Pintura">
-            <input type="date" className={`${CAMPO} h-11`} value={pintura} max={hoy} onChange={(e) => setPintura(e.target.value)} />
-          </Campo>
+          <FechaOpcional etiqueta="Limpieza" valor={limpieza} hoy={hoy} onCambiar={setLimpieza} />
+          <FechaOpcional etiqueta="Reparación" valor={reparacion} hoy={hoy} onCambiar={setReparacion} />
+          <FechaOpcional etiqueta="Pintura" valor={pintura} hoy={hoy} onCambiar={setPintura} />
         </div>
       </div>
       {error ? (
