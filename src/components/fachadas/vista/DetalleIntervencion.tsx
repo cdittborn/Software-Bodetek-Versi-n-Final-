@@ -19,6 +19,8 @@ export type AccionesDetalle = {
   /** Sin estas funciones (sin permiso de edición) solo se muestra. */
   onSubirDocumento?: (intervencion: IntervencionDemo, bloque: BloqueId) => void;
   onEditarDocumento?: (documento: DocumentoCosto) => void;
+  /** Borra el documento y su archivo. Solo Gerente General y Administrador. */
+  onBorrarDocumento?: (documento: DocumentoCosto) => Promise<void>;
   onCambiarProveedor?: (intervencion: IntervencionDemo, bloque: BloqueId, proveedorId: string | null) => void;
   onAgregarPintura?: (intervencion: IntervencionDemo) => void;
   /** Solo Gerente General y Administrador. */
@@ -139,11 +141,14 @@ function Bloque({
                     .join(" · ")}
                 </span>
               </span>
-              {acciones.onEditarDocumento ? (
-                <button type="button" className={BOTON} onClick={() => acciones.onEditarDocumento?.(d)}>
-                  Editar
-                </button>
-              ) : null}
+              <span className="flex gap-1">
+                {acciones.onEditarDocumento ? (
+                  <button type="button" className={BOTON} onClick={() => acciones.onEditarDocumento?.(d)}>
+                    Editar
+                  </button>
+                ) : null}
+                {acciones.onBorrarDocumento ? <BotonBorrarDocumento documento={d} onBorrar={acciones.onBorrarDocumento} /> : null}
+              </span>
             </li>
           ))}
         </ul>
@@ -160,6 +165,47 @@ function Bloque({
         </button>
       ) : null}
     </div>
+  );
+}
+
+/** "Borrar" de un documento: pide confirmación y muestra el error si no se pudo. */
+export function BotonBorrarDocumento<D extends { nombre: string }>({
+  documento,
+  onBorrar,
+}: {
+  documento: D;
+  onBorrar: (documento: D) => Promise<void>;
+}) {
+  const [borrando, setBorrando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function borrar() {
+    if (!window.confirm(`¿Borrar el documento «${documento.nombre}» y su archivo? No se puede deshacer.`)) return;
+    setError(null);
+    setBorrando(true);
+    try {
+      await onBorrar(documento);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo borrar.");
+    } finally {
+      setBorrando(false);
+    }
+  }
+  return (
+    <span className="flex flex-col items-end">
+      <button
+        type="button"
+        disabled={borrando}
+        onClick={() => void borrar()}
+        className="min-h-9 rounded-md px-3 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-60"
+      >
+        {borrando ? "Borrando…" : "Borrar"}
+      </button>
+      {error ? (
+        <span role="alert" className="max-w-[14rem] text-right text-xs text-red-700">
+          {error}
+        </span>
+      ) : null}
+    </span>
   );
 }
 

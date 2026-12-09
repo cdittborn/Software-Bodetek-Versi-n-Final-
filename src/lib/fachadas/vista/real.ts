@@ -392,6 +392,37 @@ export function aDatosVista(
   };
 }
 
+export type EstadoGuardado = "programada" | "en_ejecucion" | "terminada";
+
+export const ESTADO_GUARDADO_LABEL: Record<EstadoGuardado, string> = {
+  programada: "Programada",
+  en_ejecucion: "En curso",
+  terminada: "Terminada",
+};
+
+/** El estado que tiene guardado una intervención (el inverso de origenDesdeEstado). */
+export function estadoGuardadoDe(i: Pick<IntervencionDemo, "origen" | "hecha" | "fechaTermino">, hoy: string): EstadoGuardado {
+  if (i.hecha) return "terminada";
+  if (i.origen === "registrada") return i.fechaTermino && i.fechaTermino <= hoy ? "terminada" : "en_ejecucion";
+  return "programada";
+}
+
+/** Al editar: qué falta para poder guardar con ese estado (null si está bien). */
+export function validarEstadoEditado(
+  estado: EstadoGuardado,
+  datos: { fechaInicio: string; fechaTermino: string | null },
+  hoy: string,
+): string | null {
+  if (estado === "terminada") {
+    if (!datos.fechaTermino) return "Para dejarla terminada, escribe la fecha de término.";
+    if (datos.fechaTermino > hoy) return "Una intervención terminada no puede tener fecha de término futura.";
+  }
+  if (estado === "en_ejecucion" && datos.fechaInicio > hoy) {
+    return "Si está en curso, la fecha de inicio no puede ser futura.";
+  }
+  return null;
+}
+
 /** Estado a guardar al crear: programar → programada; registrar → terminada si ya terminó, si no en_ejecucion. */
 export function estadoAlGuardar(
   modo: "registrar" | "programar",
