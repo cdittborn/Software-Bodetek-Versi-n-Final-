@@ -21,6 +21,10 @@ const nextConfig: NextConfig = {
           destination: "/demo/fachadas/:path*",
         },
         {
+          source: `${FACHADAS_SRC}/reporte/:codigo`,
+          destination: `${FACHADAS_DEST}/reporte/:codigo`,
+        },
+        {
           source: `${FACHADAS_SRC}/reporte`,
           destination: `${FACHADAS_DEST}/reporte`,
         },
