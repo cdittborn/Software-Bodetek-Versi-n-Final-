@@ -12,7 +12,7 @@ type PageProps = {
 
 /**
  * Reporte general de Fachadas (para Cristóbal y el directorio). Reemplaza al "Reporte al directorio" viejo:
- * misma dirección, datos nuevos (fase 2). Período: ?temporada=2026 (jul–jun) o ?desde=…&hasta=….
+ * misma dirección, datos nuevos (fase 2). Período: ?anio=2026 (ene–dic, por defecto este año), ?periodo=12m o ?desde=…&hasta=….
  */
 export default async function ReporteFachadasPage({ params, searchParams }: PageProps) {
   const { categoriaId, subtipoId } = await params;

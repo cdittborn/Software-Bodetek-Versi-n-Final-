@@ -5,6 +5,8 @@ import {
   ejemploDemo,
   eventosCalendario,
   eventosDelDia,
+  eventosDelMes,
+  marcasDelDia,
   moverMes,
   proximosDias,
   segmentosSemana,
@@ -141,4 +143,25 @@ test("si no cabe todo, la atrasada se muestra antes que las terminadas", () => {
   const r = segmentosSemana(primeraSemana, eventosCalendario([...terminadas, atrasada], "2026-12-20"), 4);
   assert.ok(r.segmentos.some((s) => s.evento.situacion === "atrasada"));
   assert.ok(r.ocultosPorDia.some((n) => n > 0));
+});
+
+test("vista año: puntitos del día (atrasado primero, terminado al final) y trabajos del mes", () => {
+  const eventos = eventosCalendario(
+    [
+      intervencion({ id: "a", codigo: "F-01", tipos: ["pintura", "limpieza"], fechaInicio: "2026-11-28", fechaTermino: "2026-12-02", hecha: true }),
+      intervencion({ id: "b", codigo: "F-02", origen: "programada", tipos: ["reparacion"], fechaInicio: "2026-12-01", fechaTermino: "2026-12-01" }),
+      intervencion({ id: "c", codigo: "F-03", origen: "programada", tipos: ["limpieza"], fechaInicio: "2026-12-01", fechaTermino: "2026-12-05" }),
+    ],
+    HOY,
+  );
+  assert.deepEqual(marcasDelDia(eventos, "2026-12-01"), [
+    { tipo: "reparacion", situacion: "atrasada" },
+    { tipo: "limpieza", situacion: "vigente" },
+    { tipo: "limpieza", situacion: "terminada" },
+    { tipo: "pintura", situacion: "terminada" },
+  ]);
+  assert.deepEqual(marcasDelDia(eventos, "2026-12-10"), []);
+  assert.equal(eventosDelMes(eventos, 2026, 11).length, 2, "solo F-01 (pintura y limpieza) toca noviembre");
+  assert.equal(eventosDelMes(eventos, 2026, 12).length, 4);
+  assert.equal(eventosDelMes(eventos, 2027, 1).length, 0);
 });

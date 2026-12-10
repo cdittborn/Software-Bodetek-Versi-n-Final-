@@ -5,7 +5,7 @@
  *   - Una intervención cuenta en un período si TERMINÓ dentro de él.
  *   - Costos por tipo de trabajo: una fila por combinación ("Limpieza + Pintura"), sin repartir montos.
  *     Hojalatería con sus propios documentos va en su fila "Hojalatería".
- * Temporada: de julio a junio. "Temporada 2026" = 1 jul 2026 a 30 jun 2027 (diseño de Cristóbal).
+ * Período: por año calendario (enero a diciembre), últimos 12 meses o desde/hasta.
  */
 
 import type { EstadoPlano } from "@/lib/fachadas/plano";
@@ -41,19 +41,34 @@ import type { DatosFachadasVista } from "@/lib/fachadas/vista/real";
 // Período
 // ---------------------------------------------------------------------------------------------
 
-export type PeriodoReporte = { tipo: "temporada"; anio: number } | { tipo: "rango"; desde: string; hasta: string };
+/**
+ * Período del reporte. Los arreglos son puntuales durante todo el año (no hay temporadas):
+ *   - anio: 1 ene a 31 dic de ese año ("Este año" por defecto, "Año anterior").
+ *   - ultimos12: de hoy hacia atrás 12 meses (se fija al leerlo, con la fecha de hoy).
+ *   - rango: desde/hasta a elección.
+ */
+export type PeriodoReporte =
+  | { tipo: "anio"; anio: number }
+  | { tipo: "ultimos12"; desde: string; hasta: string }
+  | { tipo: "rango"; desde: string; hasta: string };
 
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 
-/** Temporada a la que pertenece una fecha: julio a diciembre = ese año; enero a junio = el anterior. */
-export function temporadaDe(fecha: string): number {
-  const anio = Number(fecha.slice(0, 4));
-  const mes = Number(fecha.slice(5, 7));
-  return mes >= 7 ? anio : anio - 1;
+export function anioDe(fecha: string): number {
+  return Number(fecha.slice(0, 4));
+}
+
+/** Los últimos 12 meses hasta hoy: del día siguiente a hoy de hace un año, hasta hoy. */
+export function ultimos12Meses(hoy: string): PeriodoReporte {
+  const [a, m, d] = hoy.split("-").map(Number);
+  // Mismo día de hace un año (29 feb → 28 feb) y desde el día siguiente.
+  const diaHaceUnAnio = Math.min(d, new Date(Date.UTC(a - 1, m, 0)).getUTCDate());
+  const desde = new Date(Date.UTC(a - 1, m - 1, diaHaceUnAnio + 1)).toISOString().slice(0, 10);
+  return { tipo: "ultimos12", desde, hasta: hoy };
 }
 
 export function rangoPeriodo(p: PeriodoReporte): { desde: string; hasta: string } {
-  if (p.tipo === "temporada") return { desde: `${p.anio}-07-01`, hasta: `${p.anio + 1}-06-30` };
+  if (p.tipo === "anio") return { desde: `${p.anio}-01-01`, hasta: `${p.anio}-12-31` };
   return p.desde <= p.hasta ? { desde: p.desde, hasta: p.hasta } : { desde: p.hasta, hasta: p.desde };
 }
 
@@ -63,39 +78,37 @@ function fechaCorta(iso: string): string {
 }
 
 export function textoPeriodo(p: PeriodoReporte): string {
-  if (p.tipo === "temporada") return `Temporada ${p.anio} (1 jul ${p.anio} – 30 jun ${p.anio + 1})`;
   const r = rangoPeriodo(p);
-  return `${fechaCorta(r.desde)} – ${fechaCorta(r.hasta)}`;
+  const fechas = `${fechaCorta(r.desde)} – ${fechaCorta(r.hasta)}`;
+  if (p.tipo === "anio") return `Año ${p.anio} (${fechas})`;
+  if (p.tipo === "ultimos12") return `Últimos 12 meses (${fechas})`;
+  return fechas;
 }
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
-/** Lee el período de la dirección (?temporada=2026 o ?desde=…&hasta=…). Sin nada: la temporada actual. */
+/**
+ * Lee el período de la dirección: ?anio=2026, ?periodo=12m o ?desde=…&hasta=….
+ * Sin nada (o con un link antiguo de "temporada"): este año.
+ */
 export function leerPeriodo(
-  params: { temporada?: string | string[]; desde?: string | string[]; hasta?: string | string[] },
+  params: { anio?: string | string[]; periodo?: string | string[]; desde?: string | string[]; hasta?: string | string[] },
   hoy: string,
 ): PeriodoReporte {
   const uno = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
   const desde = uno(params.desde);
   const hasta = uno(params.hasta);
   if (desde && hasta && ISO.test(desde) && ISO.test(hasta)) return { tipo: "rango", ...rangoPeriodo({ tipo: "rango", desde, hasta }) };
-  const t = Number(uno(params.temporada));
-  if (Number.isInteger(t) && t >= 2000 && t <= 2100) return { tipo: "temporada", anio: t };
-  return { tipo: "temporada", anio: temporadaDe(hoy) };
+  if (uno(params.periodo) === "12m") return ultimos12Meses(hoy);
+  const a = Number(uno(params.anio));
+  if (Number.isInteger(a) && a >= 2000 && a <= 2100) return { tipo: "anio", anio: a };
+  return { tipo: "anio", anio: anioDe(hoy) };
 }
 
 export function periodoAParams(p: PeriodoReporte): string {
-  if (p.tipo === "temporada") return `temporada=${p.anio}`;
+  if (p.tipo === "anio") return `anio=${p.anio}`;
+  if (p.tipo === "ultimos12") return "periodo=12m";
   return `desde=${p.desde}&hasta=${p.hasta}`;
-}
-
-/** Temporadas para elegir: desde la del trabajo más antiguo (o la actual) hasta la siguiente. */
-export function temporadasDisponibles(intervenciones: IntervencionDemo[], hoy: string): number[] {
-  const actual = temporadaDe(hoy);
-  const primera = intervenciones.reduce((min, i) => Math.min(min, temporadaDe(i.fechaInicio)), actual);
-  const out: number[] = [];
-  for (let a = actual + 1; a >= Math.max(primera, actual - 15); a -= 1) out.push(a);
-  return out;
 }
 
 /** Terminada y con su fecha de término dentro del período. */

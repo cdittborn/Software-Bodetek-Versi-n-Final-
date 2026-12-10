@@ -8,11 +8,15 @@ import {
   COLOR_TIPO,
   DIAS_LISTA,
   destacado,
+  eventosDelDia,
+  eventosDelMes,
+  marcasDelDia,
   moverMes,
   proximosDias,
   segmentosSemana,
   semanasDelMes,
   type EventoCalendario,
+  type MarcaDia,
   type SituacionEvento,
 } from "@/lib/fachadas/vista/calendario";
 import { formatoFecha, TIPOS_DEMO, TIPO_DEMO_LABEL } from "@/lib/fachadas/vista/logica";
@@ -102,18 +106,23 @@ function Leyenda() {
   );
 }
 
+type MesVisible = { anio: number; mes: number };
+
 function Calendario({
   eventos,
   hoy,
   nombres,
   onAbrir,
+  mes,
+  setMes,
 }: {
   eventos: EventoCalendario[];
   hoy: string;
   nombres: Record<string, string>;
   onAbrir: (codigo: string) => void;
+  mes: MesVisible;
+  setMes: (cambio: (m: MesVisible) => MesVisible) => void;
 }) {
-  const [mes, setMes] = useState(() => ({ anio: Number(hoy.slice(0, 4)), mes: Number(hoy.slice(5, 7)) }));
   const semanas = semanasDelMes(mes.anio, mes.mes);
 
   return (
@@ -282,7 +291,133 @@ function ListaProximos({
   );
 }
 
-type Modo = "mes" | "lista";
+const MAX_PUNTOS = 3;
+
+function colorMarca(m: MarcaDia): string {
+  if (m.situacion === "atrasada") return COLOR_ATRASADA;
+  if (m.situacion === "terminada") return COLOR_TERMINADA.borde;
+  return COLOR_TIPO[m.tipo].borde;
+}
+
+/** 12 mini calendarios; al hacer clic en un mes se abre la vista "Mes" en ese mes. */
+function VistaAnio({
+  eventos,
+  hoy,
+  nombres,
+  anio,
+  onCambiarAnio,
+  onAbrirMes,
+}: {
+  eventos: EventoCalendario[];
+  hoy: string;
+  nombres: Record<string, string>;
+  anio: number;
+  onCambiarAnio: (delta: number) => void;
+  onAbrirMes: (mes: number) => void;
+}) {
+  return (
+    <div className="min-w-0">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          aria-label="Año anterior"
+          onClick={() => onCambiarAnio(-1)}
+          className="size-11 rounded-md border border-neutral-300 bg-white text-lg"
+        >
+          ‹
+        </button>
+        <p className="text-sm font-semibold" aria-live="polite">
+          {anio}
+        </p>
+        <button
+          type="button"
+          aria-label="Año siguiente"
+          onClick={() => onCambiarAnio(1)}
+          className="size-11 rounded-md border border-neutral-300 bg-white text-lg"
+        >
+          ›
+        </button>
+      </div>
+      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
+        {MESES.map((nombreMes, i) => {
+          const mes = i + 1;
+          const delMes = eventosDelMes(eventos, anio, mes);
+          const atrasadas = delMes.filter((e) => e.situacion === "atrasada").length;
+          const esMesActual = hoy.slice(0, 7) === `${anio}-${String(mes).padStart(2, "0")}`;
+          const cuenta = `${delMes.length} ${delMes.length === 1 ? "trabajo" : "trabajos"}`;
+          const textoAtrasadas = atrasadas ? `${atrasadas} atrasado${atrasadas === 1 ? "" : "s"}` : "";
+          return (
+            <button
+              key={mes}
+              type="button"
+              data-mes={mes}
+              onClick={() => onAbrirMes(mes)}
+              aria-label={`Ver ${nombreMes} ${anio}: ${cuenta}${textoAtrasadas ? `, ${textoAtrasadas}` : ""}`}
+              className={`rounded-lg border p-2 text-left hover:border-neutral-400 hover:bg-neutral-50 ${
+                esMesActual ? "border-neutral-900" : "border-neutral-200"
+              }`}
+            >
+              <span className="mb-1 flex items-baseline justify-between gap-2">
+                <span className="text-sm font-semibold">{nombreMes}</span>
+                <span className={`text-[11px] ${atrasadas ? "font-medium text-red-700" : "text-neutral-500"}`}>
+                  {delMes.length ? cuenta : "—"}
+                  {textoAtrasadas ? ` · ${textoAtrasadas}` : ""}
+                </span>
+              </span>
+              <span className="grid grid-cols-7 text-center text-[10px] uppercase text-neutral-400" aria-hidden="true">
+                {DIAS_SEMANA.map((d) => (
+                  <span key={d}>{d[0]}</span>
+                ))}
+              </span>
+              <span className="grid grid-cols-7" aria-hidden="true">
+                {semanasDelMes(anio, mes)
+                  .flat()
+                  .map((dia, col) => {
+                    if (!dia) return <span key={`v-${col}`} className="h-7" />;
+                    const marcas = delMes.length ? marcasDelDia(delMes, dia) : [];
+                    const detalle = marcas.length
+                      ? eventosDelDia(delMes, dia)
+                          .map((e) => descripcionEvento(e, nombres[e.codigo] ?? ""))
+                          .join("\n")
+                      : undefined;
+                    return (
+                      <span
+                        key={dia}
+                        data-dia={dia}
+                        title={detalle}
+                        className={`flex h-7 flex-col items-center justify-start rounded text-[11px] leading-4 ${
+                          dia === hoy ? "font-bold text-[#e30613]" : marcas.length ? "text-neutral-900" : "text-neutral-400"
+                        }`}
+                      >
+                        {Number(dia.slice(8))}
+                        <span className="flex h-1.5 gap-px">
+                          {marcas.slice(0, MAX_PUNTOS).map((m) => (
+                            <span
+                              key={`${m.tipo}-${m.situacion}`}
+                              data-marca={m.situacion}
+                              className="size-1.5 rounded-full"
+                              style={{ background: colorMarca(m) }}
+                            />
+                          ))}
+                        </span>
+                      </span>
+                    );
+                  })}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="mt-2 text-xs text-neutral-500">
+        Pasa el mouse sobre un día para ver sus trabajos. Haz clic en un mes para abrirlo.
+      </p>
+    </div>
+  );
+}
+
+type Modo = "mes" | "lista" | "anio";
+
+const NOMBRE_MODO: Record<Modo, string> = { mes: "Mes", lista: "Lista", anio: "Año" };
 
 export function ProximasIntervenciones({
   eventos,
@@ -300,13 +435,15 @@ export function ProximasIntervenciones({
   // Sin elección de la persona: en celular parte en lista; en pantalla grande, en mes.
   const [elegido, setElegido] = useState<Modo | null>(null);
   const modo: Modo = elegido ?? (variante === "movil" ? "lista" : "mes");
+  // Mes que muestra la vista "Mes"; la vista "Año" muestra su año y al hacer clic en un mes vuelve a "Mes".
+  const [mes, setMes] = useState<MesVisible>(() => ({ anio: Number(hoy.slice(0, 4)), mes: Number(hoy.slice(5, 7)) }));
 
   return (
     <section aria-label="Próximas intervenciones" className="rounded-xl border border-[#e6e3de] bg-white p-3 sm:p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-semibold">Próximas intervenciones</h2>
         <div role="group" aria-label="Vista del calendario" className="flex rounded-md border border-neutral-300 p-0.5">
-          {(["mes", "lista"] as const).map((m) => (
+          {(["mes", "lista", "anio"] as const).map((m) => (
             <button
               key={m}
               type="button"
@@ -314,7 +451,7 @@ export function ProximasIntervenciones({
               onClick={() => setElegido(m)}
               className={`min-h-10 rounded px-4 text-sm ${modo === m ? "bg-neutral-900 text-white" : ""}`}
             >
-              {m === "mes" ? "Mes" : "Lista"}
+              {NOMBRE_MODO[m]}
             </button>
           ))}
         </div>
@@ -331,9 +468,28 @@ export function ProximasIntervenciones({
           </div>
           {modo === "mes" ? (
             <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-              <Calendario eventos={eventos} hoy={hoy} nombres={nombres} onAbrir={onAbrirFicha} />
+              <Calendario
+                eventos={eventos}
+                hoy={hoy}
+                nombres={nombres}
+                onAbrir={onAbrirFicha}
+                mes={mes}
+                setMes={setMes}
+              />
               <ListaProximos eventos={eventos} hoy={hoy} nombres={nombres} onAbrir={onAbrirFicha} />
             </div>
+          ) : modo === "anio" ? (
+            <VistaAnio
+              eventos={eventos}
+              hoy={hoy}
+              nombres={nombres}
+              anio={mes.anio}
+              onCambiarAnio={(delta) => setMes((m) => ({ anio: m.anio + delta, mes: m.mes }))}
+              onAbrirMes={(n) => {
+                setMes((m) => ({ anio: m.anio, mes: n }));
+                setElegido("mes");
+              }}
+            />
           ) : (
             <ListaProximos eventos={eventos} hoy={hoy} nombres={nombres} onAbrir={onAbrirFicha} />
           )}

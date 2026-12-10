@@ -10,6 +10,7 @@
 import {
   estadoIntervencionDemo,
   sumarDias,
+  TIPOS_DEMO,
   type EvaluacionDemo,
   type IntervencionDemo,
   type TipoDemo,
@@ -219,4 +220,34 @@ export function ejemploDemo(hoy: string): {
     ],
     evaluaciones: {},
   };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Vista "Año": 12 mini calendarios con puntitos de color por día.
+// ---------------------------------------------------------------------------------------------
+
+/** Un puntito del día: el color del tipo; atrasada en rojo; terminada en gris. */
+export type MarcaDia = { tipo: TipoDemo; situacion: "atrasada" | "vigente" | "terminada" };
+
+const ORDEN_MARCA: Record<MarcaDia["situacion"], number> = { atrasada: 0, vigente: 1, terminada: 2 };
+
+/** Puntitos de un día (sin repetir tipo + situación): primero lo atrasado, luego lo vigente y al final lo terminado. */
+export function marcasDelDia(eventos: EventoCalendario[], dia: string): MarcaDia[] {
+  const vistas = new Map<string, MarcaDia>();
+  for (const e of eventosDelDia(eventos, dia)) {
+    const situacion: MarcaDia["situacion"] =
+      e.situacion === "atrasada" ? "atrasada" : e.situacion === "terminada" ? "terminada" : "vigente";
+    vistas.set(`${e.tipo}-${situacion}`, { tipo: e.tipo, situacion });
+  }
+  return [...vistas.values()].sort(
+    (a, b) => ORDEN_MARCA[a.situacion] - ORDEN_MARCA[b.situacion] || TIPOS_DEMO.indexOf(a.tipo) - TIPOS_DEMO.indexOf(b.tipo),
+  );
+}
+
+/** Trabajos (barras) que tocan algún día del mes. */
+export function eventosDelMes(eventos: EventoCalendario[], anio: number, mes: number): EventoCalendario[] {
+  const m = String(mes).padStart(2, "0");
+  const desde = `${anio}-${m}-01`;
+  const hasta = `${anio}-${m}-${String(new Date(Date.UTC(anio, mes, 0)).getUTCDate()).padStart(2, "0")}`;
+  return eventos.filter((e) => e.desde <= hasta && e.hasta >= desde);
 }
