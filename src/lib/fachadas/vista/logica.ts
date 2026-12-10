@@ -169,6 +169,11 @@ export type IntervencionDemo = {
   proveedorId?: string | null;
   /** Proveedor del bloque "Hojalatería" (fachada_hojalateria.proveedor_id). */
   proveedorHojalateriaId?: string | null;
+  /**
+   * m² trabajados (opcional, fachada_intervenciones.m2_trabajados). Si el trabajo no cubrió la fachada
+   * entera o sumó varias superficies. Vacío = los m² de la fachada.
+   */
+  m2Trabajados?: number | null;
 };
 
 /** "Marcar como evaluada": fecha de la revisión y, si se saben, los últimos trabajos previos. */
