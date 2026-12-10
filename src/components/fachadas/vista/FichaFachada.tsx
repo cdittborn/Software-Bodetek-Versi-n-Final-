@@ -790,6 +790,9 @@ export function FichaFachada({
                       <span className="block truncate">{d.nombre}</span>
                     )}
                     {d.detalle ? <span className="block truncate text-xs text-neutral-500">{d.detalle}</span> : null}
+                    {d.nota ? (
+                      <span className="mt-0.5 block whitespace-pre-line text-xs text-neutral-700">Nota: {d.nota}</span>
+                    ) : null}
                   </span>
                   <span className="flex shrink-0 items-center gap-2">
                     <span className="text-xs text-neutral-500">{formatoFecha(d.fecha)}</span>

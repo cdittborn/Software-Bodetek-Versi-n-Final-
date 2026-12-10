@@ -30,7 +30,14 @@ export type DocumentoCosto = {
   proveedorId: string | null;
   nombre: string;
   url: string;
+  /** Nota libre (fachada_documentos.nota). Ej.: cómo se reparte una factura entre varias fachadas. */
+  nota?: string | null;
 };
+
+/** Tipo con que parte un documento nuevo: cotización solo para mano de obra (materiales casi nunca tienen). */
+export function tipoSugerido(categoria: CategoriaDocumento): TipoDocumento {
+  return categoria === "mano_de_obra" ? "cotizacion" : "factura";
+}
 
 export type BloqueId = "principal" | "hojalateria";
 

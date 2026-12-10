@@ -198,6 +198,8 @@ export type DocumentoDemo = {
   fecha: string;
   /** Por ejemplo "Factura · Mano de obra · Pintura del 3 dic 2026". */
   detalle?: string;
+  /** Nota libre del documento. */
+  nota?: string | null;
 };
 
 export type EstadoIntervencionDemo = "programada" | "en_ejecucion" | "terminada" | "atrasada";

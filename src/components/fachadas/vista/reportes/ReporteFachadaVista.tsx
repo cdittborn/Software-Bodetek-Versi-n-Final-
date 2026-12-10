@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { Fragment, useMemo, useRef } from "react";
 import Link from "next/link";
 import { PlanoFachadas } from "@/components/fachadas/plano/PlanoFachadas";
 import { ChipEstado } from "@/components/fachadas/vista/VistaPrincipal";
@@ -254,7 +254,8 @@ export function ReporteFachadaVista({
                               </thead>
                               <tbody>
                                 {b.documentos.map((d) => (
-                                  <tr key={d.id}>
+                                  <Fragment key={d.id}>
+                                  <tr>
                                     <td className={TD}>
                                       {d.url ? (
                                         <a href={d.url} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">
@@ -273,6 +274,14 @@ export function ReporteFachadaVista({
                                     <td className={TD}>{etiquetaEstadoDocumento(d.tipo, d.estado)}</td>
                                     <td className={`${TD} text-right tabular-nums`}>{d.valorNeto ? formatoPesos(d.valorNeto) : "—"}</td>
                                   </tr>
+                                  {d.nota ? (
+                                    <tr>
+                                      <td colSpan={5} className={`${TD} whitespace-pre-line pt-0 text-xs text-neutral-600`}>
+                                        Nota: {d.nota}
+                                      </td>
+                                    </tr>
+                                  ) : null}
+                                  </Fragment>
                                 ))}
                               </tbody>
                             </table>

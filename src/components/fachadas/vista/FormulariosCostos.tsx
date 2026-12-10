@@ -15,6 +15,7 @@ import {
   BLOQUE_LABEL,
   leerCantidad,
   leerPesos,
+  tipoSugerido,
   totalPintura,
   UNIDADES_PINTURA,
   type BloqueId,
@@ -140,6 +141,7 @@ export function DialogoDocumentoCosto({
   intervenciones,
   proveedores,
   hoy,
+  conNota = false,
   onCerrar,
   onGuardar,
 }: {
@@ -148,6 +150,8 @@ export function DialogoDocumentoCosto({
   intervenciones: IntervencionDemo[];
   proveedores: ProveedorVista[];
   hoy: string;
+  /** false si el SQL de la nota (20261210120000) no está aplicado: no se muestra el campo. */
+  conNota?: boolean;
   onCerrar: () => void;
   onGuardar: (datos: DatosDocumentoCosto) => void | Promise<void>;
 }) {
@@ -161,6 +165,7 @@ export function DialogoDocumentoCosto({
             intervenciones={intervenciones}
             proveedores={proveedores}
             hoy={hoy}
+            conNota={conNota}
             onCerrar={onCerrar}
             onGuardar={onGuardar}
           />
@@ -176,6 +181,7 @@ function FormDocumentoCosto({
   intervenciones,
   proveedores,
   hoy,
+  conNota,
   onCerrar,
   onGuardar,
 }: {
@@ -184,6 +190,7 @@ function FormDocumentoCosto({
   intervenciones: IntervencionDemo[];
   proveedores: ProveedorVista[];
   hoy: string;
+  conNota: boolean;
   onCerrar: () => void;
   onGuardar: (datos: DatosDocumentoCosto) => void | Promise<void>;
 }) {
@@ -191,10 +198,12 @@ function FormDocumentoCosto({
   const ordenadas = [...intervenciones].sort((a, b) => b.fechaInicio.localeCompare(a.fechaInicio));
   const fija = doc?.intervencionId ?? contexto.intervencionId;
   const [intervencionId, setIntervencionId] = useState(fija ?? ordenadas[0]?.id ?? "");
-  const [tipo, setTipo] = useState<TipoDocumento>(doc?.tipo ?? "cotizacion");
-  const [categoria, setCategoria] = useState<CategoriaDocumento>(
-    doc?.categoria ?? contexto.categoria ?? "mano_de_obra",
-  );
+  const categoriaInicial = doc?.categoria ?? contexto.categoria ?? "mano_de_obra";
+  // Materiales y hojalatería casi nunca tienen cotización: parten como factura.
+  const [tipo, setTipo] = useState<TipoDocumento>(doc?.tipo ?? tipoSugerido(categoriaInicial));
+  const [tipoElegido, setTipoElegido] = useState(Boolean(doc));
+  const [categoria, setCategoria] = useState<CategoriaDocumento>(categoriaInicial);
+  const [nota, setNota] = useState(doc?.nota ?? "");
   const [numero, setNumero] = useState(doc?.numero ?? "");
   const [fecha, setFecha] = useState(doc?.fecha ?? hoy);
   const [monto, setMonto] = useState(doc?.valorNeto ? doc.valorNeto.toLocaleString("es-CL") : "");
@@ -208,6 +217,15 @@ function FormDocumentoCosto({
   const intervencion = ordenadas.find((i) => i.id === intervencionId);
 
   function cambiarTipo(t: TipoDocumento) {
+    setTipo(t);
+    setTipoElegido(true);
+    if (!ESTADOS_DOCUMENTO[t].some((e) => e.valor === estado)) setEstado("pendiente");
+  }
+
+  function cambiarCategoria(c: CategoriaDocumento) {
+    setCategoria(c);
+    if (tipoElegido) return;
+    const t = tipoSugerido(c);
     setTipo(t);
     if (!ESTADOS_DOCUMENTO[t].some((e) => e.valor === estado)) setEstado("pendiente");
   }
@@ -232,6 +250,7 @@ function FormDocumentoCosto({
         estado,
         proveedor,
         archivo,
+        ...(conNota ? { nota: nota.trim() || null } : {}),
       }),
     );
   }
@@ -285,7 +304,7 @@ function FormDocumentoCosto({
               <select
                 className={`${CAMPO} h-11`}
                 value={categoria}
-                onChange={(e) => setCategoria(e.target.value as CategoriaDocumento)}
+                onChange={(e) => cambiarCategoria(e.target.value as CategoriaDocumento)}
               >
                 {CATEGORIAS.map((c) => (
                   <option key={c} value={c}>
@@ -336,8 +355,23 @@ function FormDocumentoCosto({
               onChange={(e) => setArchivo(e.target.files?.[0] ?? null)}
             />
           </Campo>
+          {conNota ? (
+            <Campo
+              etiqueta="Nota (opcional)"
+              ayuda="Ej.: «Esta factura incluye materiales de F-18 y F-19: $300.000 para F-18 y $200.000 para F-19»."
+            >
+              <textarea
+                rows={3}
+                maxLength={2000}
+                className={`${CAMPO} py-2`}
+                value={nota}
+                onChange={(e) => setNota(e.target.value)}
+              />
+            </Campo>
+          ) : null}
           <p className="text-xs text-neutral-500">
-            El costo de la intervención se calcula con las facturas y boletas. Las cotizaciones no suman.
+            El costo de la intervención se calcula con las facturas y boletas. Las cotizaciones no suman y no son
+            obligatorias (los materiales casi nunca tienen).
           </p>
         </>
       )}

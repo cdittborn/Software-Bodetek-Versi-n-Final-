@@ -109,6 +109,8 @@ export type FilaDocumentoDb = {
   numero?: string | null;
   valor_neto?: number | null;
   estado?: string | null;
+  /** SQL 20261210120000. Sin aplicar: no viene. */
+  nota?: string | null;
 };
 
 /** Fila de fachada_hojalateria: guarda el proveedor del bloque Hojalatería (una por intervención). */
@@ -143,6 +145,8 @@ export type DatosFachadasVista = {
   documentosCosto: DocumentoCosto[];
   pinturas: PinturaUsada[];
   proveedores: ProveedorVista[];
+  /** true si existe fachada_documentos.nota (SQL 20261210120000 aplicado). */
+  notaDocumentos?: boolean;
 };
 
 function numero(valor: number | string | null | undefined): number | null {
@@ -303,6 +307,7 @@ export function aDocumentosCosto(
       proveedorId: d.proveedor_id ?? null,
       nombre: d.archivo_nombre ?? `${etiqueta} (sin archivo)`,
       url: d.archivo_key ? (url(d.archivo_key) ?? "") : "",
+      nota: d.nota?.trim() || null,
     });
   }
   return out;
@@ -351,6 +356,7 @@ export function aDocumentos(
       ]
         .filter(Boolean)
         .join(" · "),
+      nota: d.nota?.trim() || null,
     });
   }
   return out.sort((a, b) => b.fecha.localeCompare(a.fecha));
