@@ -61,7 +61,7 @@ export function FachadasSubtipoVista({
           </p>
           <h1 className="fd-title mt-1">{titulo}</h1>
           <p className="mt-1 text-[15px] text-muted-foreground">
-            {fachadas.length} fachadas · Temporada {anio}
+            {fachadas.length} fachadas · Año {anio}
           </p>
         </div>
         <div className="flex flex-wrap gap-2 max-md:w-full">

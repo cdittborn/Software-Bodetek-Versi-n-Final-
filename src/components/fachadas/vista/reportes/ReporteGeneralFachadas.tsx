@@ -23,9 +23,10 @@ import {
   nombreArchivoPdf,
   nombreCombinacion,
   periodoAParams,
+  anioDe,
   reporteGeneral,
-  temporadasDisponibles,
   textoPeriodo,
+  ultimos12Meses,
   type FilaCosto,
   type PeriodoReporte,
 } from "@/lib/fachadas/vista/reportes";
@@ -131,7 +132,19 @@ export function ReporteGeneralFachadas({
     return (id: string | null) => (id ? (porId.get(id) ?? null) : null);
   }, [datos.proveedores]);
   const rep = useMemo(() => reporteGeneral(datos, periodo, hoy, nombreProveedor), [datos, periodo, hoy, nombreProveedor]);
-  const temporadas = useMemo(() => temporadasDisponibles(datos.intervenciones, hoy), [datos.intervenciones, hoy]);
+  const anioActual = anioDe(hoy);
+  // Opción elegida en el selector. Un año distinto de este y el anterior (link guardado) se muestra como "Año 2023".
+  const opcion = modoRango
+    ? "rango"
+    : periodo.tipo === "ultimos12"
+      ? "12m"
+      : periodo.tipo === "anio"
+        ? periodo.anio === anioActual
+          ? "este"
+          : periodo.anio === anioActual - 1
+            ? "anterior"
+            : `anio-${periodo.anio}`
+        : "rango";
   const estadosPlano = useMemo(() => {
     const out: Record<string, EstadoPlano> = {};
     for (const f of datos.fachadas) out[f.idPlano] = rep.estadosPorCodigo[f.codigo] ?? "sin_evaluar";
@@ -167,7 +180,7 @@ export function ReporteGeneralFachadas({
               const doc = crearPdfGeneral(rep, { periodo: textoDelPeriodo, hoy, plano });
               return {
                 blob: doc.output("blob"),
-                nombre: nombreArchivoPdf(`Reporte Fachadas ${periodo.tipo === "temporada" ? `temporada ${periodo.anio}` : `${rep.desde} a ${rep.hasta}`}`),
+                nombre: nombreArchivoPdf(`Reporte Fachadas ${periodo.tipo === "anio" ? `${periodo.anio}` : `${rep.desde} a ${rep.hasta}`}`),
                 paginas: doc.getNumberOfPages(),
               };
             }}
@@ -179,22 +192,25 @@ export function ReporteGeneralFachadas({
             <span className="mb-1 block text-sm font-medium text-neutral-800">Período</span>
             <select
               className="h-11 rounded-md border border-neutral-300 bg-white px-3 text-sm"
-              value={modoRango ? "rango" : periodo.tipo === "temporada" ? String(periodo.anio) : "rango"}
+              value={opcion}
               onChange={(e) => {
-                if (e.target.value === "rango") {
+                const v = e.target.value;
+                if (v === "rango") {
                   setModoRango(true);
                   return;
                 }
                 setModoRango(false);
-                cambiar({ tipo: "temporada", anio: Number(e.target.value) });
+                if (v === "12m") cambiar(ultimos12Meses(hoy));
+                else if (v === "anterior") cambiar({ tipo: "anio", anio: anioActual - 1 });
+                else if (v.startsWith("anio-")) cambiar({ tipo: "anio", anio: Number(v.slice(5)) });
+                else cambiar({ tipo: "anio", anio: anioActual });
               }}
             >
-              {temporadas.map((a) => (
-                <option key={a} value={a}>
-                  Temporada {a} (jul {a} – jun {a + 1})
-                </option>
-              ))}
-              <option value="rango">Rango de fechas…</option>
+              <option value="este">Este año ({anioActual})</option>
+              <option value="anterior">Año anterior ({anioActual - 1})</option>
+              {opcion.startsWith("anio-") ? <option value={opcion}>Año {opcion.slice(5)}</option> : null}
+              <option value="12m">Últimos 12 meses</option>
+              <option value="rango">Desde / hasta…</option>
             </select>
           </label>
           {modoRango ? (

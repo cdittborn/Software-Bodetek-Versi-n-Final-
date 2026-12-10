@@ -14,8 +14,7 @@ import {
   reporteFachada,
   reporteGeneral,
   SIN_PROVEEDOR,
-  temporadaDe,
-  temporadasDisponibles,
+  ultimos12Meses,
   terminadaEnPeriodo,
   textoPeriodo,
 } from "@/lib/fachadas/vista/reportes";
@@ -59,29 +58,31 @@ function doc(extra: Partial<DocumentoCosto>): DocumentoCosto {
 const proveedores: Record<string, string> = { p1: "Pinturas del Norte", p2: "Hojalatería Antofagasta" };
 const nombreProveedor = (id: string | null) => (id ? (proveedores[id] ?? null) : null);
 
-test("temporada: de julio a junio", () => {
-  assert.equal(temporadaDe("2026-07-01"), 2026);
-  assert.equal(temporadaDe("2026-12-07"), 2026);
-  assert.equal(temporadaDe("2027-06-30"), 2026);
-  assert.equal(temporadaDe("2026-06-30"), 2025);
-  assert.deepEqual(rangoPeriodo({ tipo: "temporada", anio: 2026 }), { desde: "2026-07-01", hasta: "2027-06-30" });
-  assert.equal(textoPeriodo({ tipo: "temporada", anio: 2026 }), "Temporada 2026 (1 jul 2026 – 30 jun 2027)");
+test("período: año calendario, últimos 12 meses o desde/hasta", () => {
+  assert.deepEqual(rangoPeriodo({ tipo: "anio", anio: 2026 }), { desde: "2026-01-01", hasta: "2026-12-31" });
+  assert.equal(textoPeriodo({ tipo: "anio", anio: 2026 }), "Año 2026 (1 ene 2026 – 31 dic 2026)");
+  assert.deepEqual(ultimos12Meses(HOY), { tipo: "ultimos12", desde: "2025-12-08", hasta: "2026-12-07" });
+  assert.deepEqual(ultimos12Meses("2026-12-31"), { tipo: "ultimos12", desde: "2026-01-01", hasta: "2026-12-31" });
+  assert.deepEqual(ultimos12Meses("2028-02-29"), { tipo: "ultimos12", desde: "2027-03-01", hasta: "2028-02-29" });
+  assert.equal(textoPeriodo(ultimos12Meses(HOY)), "Últimos 12 meses (8 dic 2025 – 7 dic 2026)");
   assert.equal(textoPeriodo({ tipo: "rango", desde: "2026-01-01", hasta: "2026-03-31" }), "1 ene 2026 – 31 mar 2026");
 });
 
-test("período desde la dirección: temporada, rango (aunque venga al revés) o la temporada actual", () => {
-  assert.deepEqual(leerPeriodo({}, HOY), { tipo: "temporada", anio: 2026 });
-  assert.deepEqual(leerPeriodo({ temporada: "2024" }, HOY), { tipo: "temporada", anio: 2024 });
-  assert.deepEqual(leerPeriodo({ temporada: "abc" }, HOY), { tipo: "temporada", anio: 2026 });
+test("período desde la dirección: año, últimos 12 meses, rango (aunque venga al revés) o este año", () => {
+  assert.deepEqual(leerPeriodo({}, HOY), { tipo: "anio", anio: 2026 });
+  assert.deepEqual(leerPeriodo({ anio: "2025" }, HOY), { tipo: "anio", anio: 2025 });
+  assert.deepEqual(leerPeriodo({ anio: "abc" }, HOY), { tipo: "anio", anio: 2026 });
+  assert.deepEqual(leerPeriodo({ temporada: "2024" } as never, HOY), { tipo: "anio", anio: 2026 }, "link antiguo: este año");
+  assert.deepEqual(leerPeriodo({ periodo: "12m" }, HOY), ultimos12Meses(HOY));
   assert.deepEqual(leerPeriodo({ desde: "2026-05-01", hasta: "2026-01-01" }, HOY), {
     tipo: "rango",
     desde: "2026-01-01",
     hasta: "2026-05-01",
   });
-  assert.deepEqual(leerPeriodo({ desde: "mayo", hasta: "2026-01-01" }, HOY), { tipo: "temporada", anio: 2026 });
-  assert.equal(periodoAParams({ tipo: "temporada", anio: 2026 }), "temporada=2026");
+  assert.deepEqual(leerPeriodo({ desde: "mayo", hasta: "2026-01-01" }, HOY), { tipo: "anio", anio: 2026 });
+  assert.equal(periodoAParams({ tipo: "anio", anio: 2026 }), "anio=2026");
+  assert.equal(periodoAParams(ultimos12Meses(HOY)), "periodo=12m");
   assert.equal(periodoAParams({ tipo: "rango", desde: "2026-01-01", hasta: "2026-02-01" }), "desde=2026-01-01&hasta=2026-02-01");
-  assert.deepEqual(temporadasDisponibles([int({ fechaInicio: "2024-09-01" })], HOY), [2027, 2026, 2025, 2024]);
 });
 
 test("cuentan las intervenciones que terminaron dentro del período", () => {
@@ -153,7 +154,7 @@ test("reporte general: indicadores del período, próximas y resumen de las 69",
   const docs = [doc({ intervencionId: "b", valorNeto: 400_000 })];
   const r = reporteGeneral(
     { fachadas, intervenciones: ints, evaluaciones: {}, documentosCosto: docs },
-    { tipo: "temporada", anio: 2026 },
+    { tipo: "rango", desde: "2026-07-01", hasta: "2027-06-30" },
     HOY,
     nombreProveedor,
   );
@@ -169,7 +170,7 @@ test("reporte general: indicadores del período, próximas y resumen de las 69",
   assert.equal(fila01.costoEstimado, true);
   assert.deepEqual(fila01.ultima, { fecha: "2026-09-02", tipos: ["pintura"] });
   const fila02 = r.resumen.find((f) => f.fachada.codigo === f02.codigo)!;
-  assert.equal(fila02.costoPeriodo, null, "lo terminado en otra temporada no suma");
+  assert.equal(fila02.costoPeriodo, null, "lo terminado fuera del período no suma");
   assert.equal(r.resumen[0].fachada.codigo, "F-01");
   assert.equal(r.resumen[68].fachada.codigo, "F-69");
   // Próximas: solo vencidas y por vencer, primero las vencidas.
