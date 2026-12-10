@@ -49,10 +49,15 @@ export function esFaltaPaso1(mensaje: string | undefined): boolean {
   return m.includes("fachadas_plano") || m.includes("costo_mano_obra") || m.includes("costo_materiales");
 }
 
+/** El SQL de la nota de documentos (20261210120000) todavía no está aplicado. */
+export function esFaltaNotaDocumentos(mensaje: string | undefined): boolean {
+  return (mensaje ?? "").toLowerCase().includes("nota");
+}
+
 /** Todo lo que muestra Imagen › Fachadas, en una sola carga. */
 export async function cargarFachadasVista(supabase: SupabaseClient): Promise<CargaFachadasVista> {
   const leerFachadas = (columnas: string) => supabase.from("fachadas").select(columnas).not("svg_id", "is", null);
-  const [conOrientacion, intervenciones, archivos, documentos, proveedores, hojalateria, frecuenciasHoja, pinturas] =
+  const [conOrientacion, intervenciones, archivos, documentos, proveedores, hojalateria, frecuenciasHoja, pinturas, notas] =
     await Promise.all([
     leerFachadas(`${COLUMNAS_FACHADA_BASE}, ${COLUMNAS_ORIENTACION}`),
     supabase.from("fachada_intervenciones").select(COLUMNAS_INTERVENCION).order("fecha_inicio", { ascending: false }),
@@ -75,6 +80,8 @@ export async function cargarFachadasVista(supabase: SupabaseClient): Promise<Car
       .select("id, intervencion_id, marca, color, unidad, cantidad, precio_unitario")
       .eq("tipo", "pintura")
       .order("created_at", { ascending: true }),
+    // Nota de documentos (20261210120000): aparte, para que sin el SQL todo lo demás siga igual.
+    supabase.from("fachada_documentos").select("id, nota"),
   ]);
 
   // Si el SQL de orientación todavía no está aplicado, la pantalla sigue funcionando sin esos campos.
@@ -98,6 +105,17 @@ export async function cargarFachadasVista(supabase: SupabaseClient): Promise<Car
       f.frecuencia_hojalateria_meses,
     ]),
   );
+  if (notas.error && !esFaltaNotaDocumentos(notas.error.message)) {
+    return { ok: false, faltaPaso1: false, error: notas.error.message };
+  }
+  const notaDocumentos = !notas.error;
+  const notaPorId = new Map(
+    ((notas.data ?? []) as { id: string; nota: string | null }[]).map((n) => [n.id, n.nota]),
+  );
+  const filasDocumentos = ((documentos.data ?? []) as unknown as FilaDocumentoDb[]).map((d) => ({
+    ...d,
+    nota: notaPorId.get(d.id) ?? null,
+  }));
   const filasFachadas = ((fachadas.data ?? []) as unknown as FilaFachadaDb[]).map((f) => ({
     ...f,
     frecuencia_hojalateria_meses: fase2Disponible ? (frecuenciaPorId.get(f.id) ?? null) : undefined,
@@ -107,17 +125,20 @@ export async function cargarFachadasVista(supabase: SupabaseClient): Promise<Car
     ok: true,
     orientacionDisponible,
     fase2Disponible,
-    datos: aDatosVista(
-      {
-        fachadas: filasFachadas,
-        intervenciones: (intervenciones.data ?? []) as unknown as FilaIntervencionDb[],
-        archivos: (archivos.data ?? []) as unknown as FilaArchivoDb[],
-        documentos: (documentos.data ?? []) as unknown as FilaDocumentoDb[],
-        proveedores: (proveedores.data ?? []) as unknown as FilaProveedorDb[],
-        hojalateria: (hojalateria.data ?? []) as unknown as FilaHojalateriaDb[],
-        pinturas: fase2Disponible ? ((pinturas.data ?? []) as unknown as FilaPinturaDb[]) : [],
-      },
-      urlPublicaONull,
-    ),
+    datos: {
+      ...aDatosVista(
+        {
+          fachadas: filasFachadas,
+          intervenciones: (intervenciones.data ?? []) as unknown as FilaIntervencionDb[],
+          archivos: (archivos.data ?? []) as unknown as FilaArchivoDb[],
+          documentos: filasDocumentos,
+          proveedores: (proveedores.data ?? []) as unknown as FilaProveedorDb[],
+          hojalateria: (hojalateria.data ?? []) as unknown as FilaHojalateriaDb[],
+          pinturas: fase2Disponible ? ((pinturas.data ?? []) as unknown as FilaPinturaDb[]) : [],
+        },
+        urlPublicaONull,
+      ),
+      notaDocumentos,
+    },
   };
 }

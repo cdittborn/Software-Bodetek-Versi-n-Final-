@@ -547,6 +547,11 @@ export async function crearPdfFachada(
           textoPdf(d.estado === "pagada" ? "Pagada" : d.estado === "aprobada" ? "Aprobada" : d.estado === "rechazada" ? "Rechazada" : "Pendiente"),
           d.valorNeto ? formatoPesos(d.valorNeto) : "-",
         ]);
+        if (d.nota) {
+          filas.push([
+            { content: textoPdf(`Nota: ${d.nota}`), colSpan: 5, styles: { textColor: GRIS, fontStyle: "italic" } },
+          ]);
+        }
       }
     }
     tabla(doc, {

@@ -424,6 +424,7 @@ export function FachadasVistaReal({
             intervenciones={documento ? intervenciones.filter((i) => i.codigo === documento.codigo) : []}
             proveedores={proveedores}
             hoy={hoy}
+            conNota={datos.notaDocumentos === true}
             onCerrar={() => setDocumento(null)}
             onGuardar={async (datosForm) => {
               if (!fachadaDocumento?.id || !documento) return;

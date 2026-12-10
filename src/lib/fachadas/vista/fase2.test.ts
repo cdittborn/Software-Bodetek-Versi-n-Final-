@@ -376,6 +376,7 @@ test("desde la base: proveedores de los dos bloques, documentos con montos y pin
       proveedorId: "p2",
       nombre: "x.pdf",
       url: "https://r2.example/fachadas/id-01/x.pdf",
+      nota: null,
     },
   );
   assert.match(

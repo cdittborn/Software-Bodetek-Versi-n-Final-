@@ -140,6 +140,9 @@ function Bloque({
                     .filter(Boolean)
                     .join(" · ")}
                 </span>
+                {d.nota ? (
+                  <span className="mt-0.5 block whitespace-pre-line text-xs text-neutral-700">Nota: {d.nota}</span>
+                ) : null}
               </span>
               <span className="flex gap-1">
                 {acciones.onEditarDocumento ? (

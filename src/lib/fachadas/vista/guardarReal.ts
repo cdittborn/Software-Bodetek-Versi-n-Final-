@@ -425,6 +425,8 @@ export type DatosDocumentoCosto = {
   proveedor: EleccionProveedor;
   /** Obligatorio al subir uno nuevo; al editar, solo si se cambia el archivo. */
   archivo: File | null;
+  /** Nota libre. undefined = no se guarda (SQL 20261210120000 sin aplicar). */
+  nota?: string | null;
 };
 
 function rubrosDeCategoria(categoria: CategoriaDocumento, tipos: string[]): string[] {
@@ -457,6 +459,7 @@ export async function subirDocumentoCosto(input: {
       estado: datos.estado,
       proveedor_id: proveedorId,
       created_by: usuario.user?.id ?? null,
+      ...(datos.nota !== undefined ? { nota: datos.nota } : {}),
     })
     .select("id")
     .single();
@@ -492,6 +495,7 @@ export async function editarDocumentoCosto(input: {
     estado: datos.estado,
     proveedor_id: proveedorId,
   };
+  if (datos.nota !== undefined) cambios.nota = datos.nota;
   if (datos.archivo) {
     const subido = await subirArchivoFachada({
       file: datos.archivo,
