@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { PlanoFachadas } from "@/components/fachadas/plano/PlanoFachadas";
 import { ChipEstado } from "@/components/fachadas/vista/VistaPrincipal";
 import { BotonPdf } from "@/components/fachadas/vista/reportes/BotonPdf";
+import { ReporteGerencialVista } from "@/components/fachadas/vista/reportes/ReporteGerencialVista";
+import { reporteGerencial } from "@/lib/fachadas/vista/gerencial";
 import { IndicadoresCostosVista } from "@/components/fachadas/vista/costos/TablasCostos";
 import { indicadoresCostos } from "@/lib/fachadas/vista/planillaCostos";
 import { rangoPeriodo } from "@/lib/fachadas/vista/reportes";
@@ -32,6 +34,7 @@ import {
   ultimos12Meses,
   type FilaCosto,
   type PeriodoReporte,
+  type VistaReporte,
 } from "@/lib/fachadas/vista/reportes";
 
 export function SeccionReporte({ titulo, nota, children }: { titulo: string; nota?: string; children: ReactNode }) {
@@ -113,9 +116,12 @@ export function ReporteGeneralFachadas({
   hrefVolver,
   hrefReporte,
   verRemuneracion = false,
+  vistaInicial = "general",
 }: {
   /** Remuneración del personal: solo Gerente General y Administrador. */
   verRemuneracion?: boolean;
+  /** Pestaña abierta al entrar (?vista=gerencial). */
+  vistaInicial?: VistaReporte;
   datos: DatosFachadasVista;
   hoy: string;
   periodoInicial: PeriodoReporte;
@@ -171,10 +177,24 @@ export function ReporteGeneralFachadas({
     return out;
   }, [datos.fachadas, rep.estadosPorCodigo]);
   const textoDelPeriodo = textoPeriodo(periodo);
+  const [vista, setVista] = useState<VistaReporte>(vistaInicial);
+  const gerencial = useMemo(
+    () => (vista === "gerencial" ? reporteGerencial(datos, { periodo, hoy, verRemuneracion, nombreProveedor }) : null),
+    [vista, datos, periodo, hoy, verRemuneracion, nombreProveedor],
+  );
+
+  function direccion(p: PeriodoReporte, v: VistaReporte): string {
+    return `?${periodoAParams(p)}${v === "gerencial" ? "&vista=gerencial" : ""}`;
+  }
 
   function cambiar(p: PeriodoReporte) {
     setPeriodo(p);
-    router.replace(`?${periodoAParams(p)}`, { scroll: false });
+    router.replace(direccion(p, vista), { scroll: false });
+  }
+
+  function cambiarVista(v: VistaReporte) {
+    setVista(v);
+    router.replace(direccion(periodo, v), { scroll: false });
   }
 
   const ind = rep.indicadores;
@@ -191,21 +211,63 @@ export function ReporteGeneralFachadas({
             <h1 className="text-2xl font-semibold">Reporte de Fachadas</h1>
             <p className="mt-1 text-sm text-neutral-600">{textoDelPeriodo}</p>
           </div>
-          <BotonPdf
-            generar={async (avance) => {
-              avance("Preparando el plano…");
-              const { crearPdfGeneral, planoAImagen } = await import("@/lib/fachadas/vista/pdfReportes");
-              const plano = await planoAImagen(planoRef.current?.querySelector("svg[data-plano]") ?? null);
-              avance("Armando el PDF…");
-              const doc = crearPdfGeneral(rep, { periodo: textoDelPeriodo, hoy, plano, costos });
-              return {
-                blob: doc.output("blob"),
-                nombre: nombreArchivoPdf(`Reporte Fachadas ${periodo.tipo === "anio" ? `${periodo.anio}` : `${rep.desde} a ${rep.hasta}`}`),
-                paginas: doc.getNumberOfPages(),
-              };
-            }}
-          />
+          {vista === "general" ? (
+            <BotonPdf
+              key="pdf-general"
+              generar={async (avance) => {
+                avance("Preparando el plano…");
+                const { crearPdfGeneral, planoAImagen } = await import("@/lib/fachadas/vista/pdfReportes");
+                const plano = await planoAImagen(planoRef.current?.querySelector("svg[data-plano]") ?? null);
+                avance("Armando el PDF…");
+                const doc = crearPdfGeneral(rep, { periodo: textoDelPeriodo, hoy, plano, costos });
+                return {
+                  blob: doc.output("blob"),
+                  nombre: nombreArchivoPdf(`Reporte Fachadas ${periodo.tipo === "anio" ? `${periodo.anio}` : `${rep.desde} a ${rep.hasta}`}`),
+                  paginas: doc.getNumberOfPages(),
+                };
+              }}
+            />
+          ) : (
+            <BotonPdf
+              key="pdf-gerencial"
+              generar={async (avance) => {
+                avance("Armando el PDF…");
+                const { crearPdfGerencial } = await import("@/lib/fachadas/vista/pdfReportes");
+                const g = gerencial ?? reporteGerencial(datos, { periodo, hoy, verRemuneracion, nombreProveedor });
+                const doc = crearPdfGerencial(g, { periodo: textoDelPeriodo, hoy });
+                return {
+                  blob: doc.output("blob"),
+                  nombre: nombreArchivoPdf(
+                    `Reporte gerencial Fachadas ${periodo.tipo === "anio" ? `${periodo.anio}` : `${g.desde} a ${g.hasta}`}`,
+                  ),
+                  paginas: doc.getNumberOfPages(),
+                };
+              }}
+            />
+          )}
         </header>
+
+        <div role="tablist" aria-label="Tipo de reporte" className="flex gap-1 border-b border-neutral-200">
+          {(
+            [
+              ["general", "Reporte general"],
+              ["gerencial", "Reporte gerencial"],
+            ] as const
+          ).map(([v, texto]) => (
+            <button
+              key={v}
+              type="button"
+              role="tab"
+              aria-selected={vista === v}
+              onClick={() => cambiarVista(v)}
+              className={`-mb-px min-h-11 border-b-2 px-4 text-sm font-medium ${
+                vista === v ? "border-neutral-900 text-neutral-900" : "border-transparent text-neutral-500 hover:text-neutral-800"
+              }`}
+            >
+              {texto}
+            </button>
+          ))}
+        </div>
 
         <section aria-label="Período" className="flex flex-wrap items-end gap-3 rounded-xl border border-[#e6e3de] bg-white p-4">
           <label className="block">
@@ -270,13 +332,21 @@ export function ReporteGeneralFachadas({
           </p>
         </section>
 
+        {vista === "gerencial" && gerencial ? (
+          <ReporteGerencialVista r={gerencial} hrefReporte={hrefReporte} />
+        ) : (
+        <>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Tarjeta
-            titulo="Fachadas intervenidas"
+            titulo="Fachadas trabajadas en el período"
             valor={`${ind.fachadasIntervenidas} de ${ind.totalFachadas}`}
-            nota={`${ind.intervenciones} intervenciones terminadas`}
+            nota={`Con al menos un trabajo terminado entre ${formatoFecha(rep.desde)} y ${formatoFecha(rep.hasta)}`}
           />
-          <Tarjeta titulo="m² intervenidos" valor={formatoM2(ind.m2Intervenidos)} />
+          <Tarjeta
+            titulo="m² trabajados en el período"
+            valor={formatoM2(ind.m2Intervenidos)}
+            nota={`m² de esas ${ind.fachadasIntervenidas} fachadas`}
+          />
           <Tarjeta
             titulo="Costo por m²"
             valor={costos.costoPorM2 != null ? formatoPesos(costos.costoPorM2) : "Sin dato"}
@@ -425,6 +495,8 @@ export function ReporteGeneralFachadas({
             </table>
           </div>
         </SeccionReporte>
+        </>
+        )}
       </div>
     </main>
   );

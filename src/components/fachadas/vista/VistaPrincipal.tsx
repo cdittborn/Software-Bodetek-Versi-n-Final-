@@ -226,12 +226,12 @@ export function VistaPrincipal({
       {acciones ? <div className="flex flex-wrap justify-end gap-2">{acciones}</div> : null}
       <section aria-label="Indicadores" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Indicador
-          titulo="Fachadas intervenidas"
+          titulo="Fachadas al día hoy"
           valor={`${indicadores.intervenidas} de ${indicadores.totalFachadas}`}
           detalle="Al día o en ejecución"
         />
         <Indicador
-          titulo="m² intervenidos"
+          titulo="m² al día hoy"
           valor={
             <>
               {formatoM2(indicadores.m2Intervenidos)}

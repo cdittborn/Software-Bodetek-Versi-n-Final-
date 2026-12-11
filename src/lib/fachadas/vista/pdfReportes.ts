@@ -25,6 +25,7 @@ import {
 } from "@/lib/fachadas/vista/logica";
 import { CATEGORIA_DOCUMENTO_FACHADA_LABEL, TIPO_DOCUMENTO_FACHADA_LABEL } from "@/lib/fachadas/indicadores";
 import { nombreCombinacion, type ReporteFachada, type ReporteGeneral } from "@/lib/fachadas/vista/reportes";
+import { textoAvisoSinCostos, textoPct, type ReporteGerencial } from "@/lib/fachadas/vista/gerencial";
 
 // ---------------------------------------------------------------------------------------------
 // Imágenes
@@ -273,8 +274,8 @@ export function crearPdfGeneral(
   y = tarjetas(
     doc,
     [
-      { titulo: "Fachadas intervenidas", valor: `${ind.fachadasIntervenidas} de ${ind.totalFachadas}`, nota: `${ind.intervenciones} intervenciones terminadas` },
-      { titulo: "m² intervenidos", valor: formatoM2(ind.m2Intervenidos) },
+      { titulo: "Fachadas trabajadas en el período", valor: `${ind.fachadasIntervenidas} de ${ind.totalFachadas}`, nota: "Con al menos un trabajo terminado" },
+      { titulo: "m² trabajados en el período", valor: formatoM2(ind.m2Intervenidos), nota: `m² de esas ${ind.fachadasIntervenidas} fachadas` },
       {
         titulo: "Costo total (neto)",
         valor: formatoPesos(opciones.costos?.costoTotal ?? ind.costoTotal),
@@ -395,6 +396,364 @@ export function crearPdfGeneral(
   });
 
   pies(doc, `Bodetek · Reporte de Fachadas · ${opciones.periodo}`);
+  return doc;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reporte gerencial (gráficos dibujados en el PDF: nítidos y sin depender de la pantalla)
+// ---------------------------------------------------------------------------------------------
+
+type Rgb = [number, number, number];
+const AZUL: Rgb = [37, 125, 224];
+const AZUL_CLARO: Rgb = [169, 203, 242];
+const NARANJO: Rgb = [244, 114, 48];
+const VERDE_AGUA: Rgb = [0, 184, 148];
+
+function rgb(hex: string): Rgb {
+  const h = hex.replace("#", "");
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+}
+
+function pesosCortosPdf(n: number): string {
+  if (Math.abs(n) >= 1_000_000) return `$${(n / 1_000_000).toLocaleString("es-CL", { maximumFractionDigits: 1 })} M`;
+  if (Math.abs(n) >= 1_000) return `$${Math.round(n / 1_000).toLocaleString("es-CL")} mil`;
+  return `$${Math.round(n).toLocaleString("es-CL")}`;
+}
+
+function recortar(doc: jsPDF, texto: string, max: number): string {
+  let t = textoPdf(texto);
+  if (doc.getTextWidth(t) <= max) return t;
+  while (t.length > 1 && doc.getTextWidth(`${t}...`) > max) t = t.slice(0, -1);
+  return `${t}...`;
+}
+
+/** Barras horizontales: nombre a la izquierda, barra y etiqueta a la derecha. */
+function barrasHorizontales(
+  doc: jsPDF,
+  filas: { nombre: string; valor: number; etiqueta: string; claro?: boolean }[],
+  y: number,
+): number {
+  const colNombre = 78;
+  const colEtiqueta = 46;
+  const x0 = MARGEN + colNombre;
+  const largo = ancho(doc) - MARGEN * 2 - colNombre - colEtiqueta;
+  const max = Math.max(1, ...filas.map((f) => f.valor));
+  const paso = 6;
+  doc.setFontSize(8);
+  for (const f of filas) {
+    y = asegurar(doc, y, paso + 2);
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(...NEGRO);
+    doc.text(recortar(doc, f.nombre, colNombre - 3), MARGEN, y + 3.4);
+    const w = Math.max(0.6, (f.valor / max) * largo);
+    if (f.claro) {
+      doc.setFillColor(...AZUL_CLARO);
+      doc.setDrawColor(...AZUL);
+      doc.setLineDashPattern([1, 0.6], 0);
+      doc.rect(x0, y, w, 4.2, "FD");
+      doc.setLineDashPattern([], 0);
+    } else {
+      doc.setFillColor(...AZUL);
+      doc.rect(x0, y, w, 4.2, "F");
+    }
+    doc.setTextColor(...NEGRO);
+    doc.text(textoPdf(f.etiqueta), x0 + w + 2, y + 3.4);
+    y += paso;
+  }
+  return y + 2;
+}
+
+/** Dona hecha con polígonos (jsPDF no rellena arcos). */
+function dona(doc: jsPDF, cx: number, cy: number, r: number, trozos: { monto: number; color: Rgb }[]) {
+  const total = trozos.reduce((s, t) => s + t.monto, 0);
+  if (total <= 0) return;
+  let angulo = -Math.PI / 2;
+  for (const t of trozos) {
+    if (t.monto <= 0) continue;
+    const barrido = (t.monto / total) * Math.PI * 2;
+    const pasos = Math.max(2, Math.ceil(barrido / 0.05));
+    const puntos: [number, number][] = [[cx, cy]];
+    for (let k = 0; k <= pasos; k++) {
+      const a = angulo + (barrido * k) / pasos;
+      puntos.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]);
+    }
+    const deltas = puntos.slice(1).map((p, k) => [p[0] - puntos[k][0], p[1] - puntos[k][1]]);
+    doc.setFillColor(...t.color);
+    doc.setDrawColor(...t.color);
+    doc.lines(deltas, cx, cy, [1, 1], "FD", true);
+    angulo += barrido;
+  }
+  doc.setFillColor(255, 255, 255);
+  doc.circle(cx, cy, r * 0.58, "F");
+}
+
+function aviso(doc: jsPDF, texto: string, detalle: string, y: number): number {
+  const w = ancho(doc) - MARGEN * 2;
+  doc.setFontSize(8);
+  const lineas = doc.splitTextToSize(textoPdf(detalle), w - 8) as string[];
+  const h = 9 + lineas.length * 3.6;
+  y = asegurar(doc, y, h + 2);
+  doc.setFillColor(255, 251, 235);
+  doc.setDrawColor(252, 211, 77);
+  doc.roundedRect(MARGEN, y, w, h, 2, 2, "FD");
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10);
+  doc.setTextColor(146, 64, 14);
+  doc.text(textoPdf(`! ${texto}`), MARGEN + 4, y + 5.5);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8);
+  doc.text(lineas, MARGEN + 4, y + 9.8);
+  return y + h + 4;
+}
+
+function subtitulo(doc: jsPDF, texto: string, y: number): number {
+  y = asegurar(doc, y, 14);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(9.5);
+  doc.setTextColor(...NEGRO);
+  doc.text(textoPdf(texto), MARGEN, y);
+  return y + 3;
+}
+
+export function crearPdfGerencial(g: ReporteGerencial, opciones: { periodo: string; hoy: string }): jsPDF {
+  const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "landscape" });
+  doc.setProperties({ title: `Reporte gerencial de Fachadas · ${opciones.periodo}`, creator: "Bodetek" });
+  let y = encabezado(doc, "Reporte gerencial de Fachadas", opciones.periodo, opciones.hoy);
+  const W = ancho(doc) - MARGEN * 2;
+  const s = g.situacion;
+  const c = g.costos;
+  const pct = (a: number, b: number) => (b > 0 ? (a / b) * 100 : 0);
+
+  const textoAviso = textoAvisoSinCostos(g.sinCostos.length);
+  if (textoAviso) {
+    y = aviso(
+      doc,
+      textoAviso,
+      `No suman en los costos de este reporte: ${g.sinCostos.map((t) => `${t.codigo} (${t.trabajo}, ${formatoFecha(t.fecha)})`).join(", ")}.`,
+      y,
+    );
+  }
+
+  if (g.conclusiones.length) {
+    y = seccion(doc, "Conclusiones", y + 2);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(...NEGRO);
+    for (const t of g.conclusiones) {
+      const lineas = doc.splitTextToSize(textoPdf(t), W - 6) as string[];
+      y = asegurar(doc, y, lineas.length * 4.2 + 1);
+      doc.text("-", MARGEN, y + 3);
+      doc.text(lineas, MARGEN + 4, y + 3);
+      y += lineas.length * 4.2 + 0.8;
+    }
+    y += 3;
+  }
+
+  y = tarjetas(
+    doc,
+    [
+      { titulo: "Fachadas trabajadas en el período", valor: `${s.trabajadas.fachadas} de ${s.totalFachadas}`, nota: `${textoPct(pct(s.trabajadas.fachadas, s.totalFachadas))} · con al menos un trabajo terminado` },
+      { titulo: "m² trabajados en el período", valor: formatoM2(s.trabajadas.m2), nota: `${textoPct(pct(s.trabajadas.m2, s.m2Total))} de ${formatoM2(s.m2Total)}` },
+      { titulo: "Fachadas al día hoy", valor: `${s.alDiaHoy.fachadas} de ${s.totalFachadas}`, nota: "Al día o en ejecución; no depende del período" },
+      { titulo: "Costo total (neto)", valor: formatoPesos(c.total), nota: c.estimado ? `Incluye ${formatoPesos(c.estimado)} estimado` : "Según facturas y boletas" },
+    ],
+    y,
+  );
+
+  // 1. Situación general
+  y = seccion(doc, "1. Situación general", y + 2, `Estado de las ${s.totalFachadas} fachadas al ${formatoFecha(opciones.hoy)}.`);
+  y = asegurar(doc, y, 20);
+  let x = MARGEN;
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8);
+  for (const e of s.estados) {
+    if (e.fachadas <= 0) continue;
+    const w = (e.fachadas / Math.max(1, s.totalFachadas)) * W;
+    doc.setFillColor(...rgb(e.color));
+    doc.rect(x, y, w, 7, "F");
+    doc.setFillColor(255, 255, 255);
+    if (w > 6) {
+      doc.setTextColor(255, 255, 255);
+      doc.text(String(e.fachadas), x + w / 2, y + 4.8, { align: "center" });
+    }
+    x += w;
+  }
+  y += 12;
+  x = MARGEN;
+  doc.setFont("helvetica", "normal");
+  for (const e of s.estados) {
+    doc.setFillColor(...rgb(e.color));
+    doc.rect(x, y - 2.6, 3, 3, "F");
+    doc.setTextColor(...NEGRO);
+    const t = textoPdf(`${e.etiqueta}: ${e.fachadas} (${textoPct(pct(e.fachadas, s.totalFachadas))})`);
+    doc.text(t, x + 4.5, y);
+    x += 4.5 + doc.getTextWidth(t) + 8;
+  }
+  y += 6;
+
+  // 2. Costos
+  y = seccion(
+    doc,
+    "2. Costos",
+    y + 2,
+    `${c.intervenciones} trabajos terminados en el período. Montos netos.${c.estimado ? ` Incluye ${formatoPesos(c.estimado)} estimado (sin facturas).` : ""}`,
+  );
+  const trozos = [
+    { nombre: "Mano de obra", monto: c.manoObra, color: AZUL },
+    { nombre: "Materiales", monto: c.materiales, color: NARANJO },
+    ...(c.remuneracion != null ? [{ nombre: "Remuneración personal Bodetek", monto: c.remuneracion, color: VERDE_AGUA }] : []),
+  ];
+  if (c.total > 0) {
+    y = asegurar(doc, y, 40);
+    dona(doc, MARGEN + 17, y + 17, 16, trozos);
+    let ly = y + 8;
+    doc.setFontSize(9);
+    for (const t of trozos) {
+      doc.setFillColor(...t.color);
+      doc.rect(MARGEN + 40, ly - 2.8, 3.2, 3.2, "F");
+      doc.setFont("helvetica", "bold");
+      doc.setTextColor(...NEGRO);
+      doc.text(textoPdf(t.nombre), MARGEN + 45, ly);
+      doc.setFont("helvetica", "normal");
+      doc.setTextColor(...GRIS);
+      doc.text(textoPdf(`${formatoPesos(t.monto)} · ${textoPct(pct(t.monto, c.total))}`), MARGEN + 45, ly + 4);
+      ly += 10;
+    }
+    y += 38;
+  } else {
+    doc.setFontSize(9);
+    doc.setTextColor(...GRIS);
+    doc.text("Sin costos en el período.", MARGEN, y + 3);
+    y += 8;
+  }
+  if (c.porProveedor.length) {
+    y = subtitulo(doc, "Costo por proveedor (mano de obra y materiales, % del total pagado a proveedores)", y + 2);
+    y = barrasHorizontales(
+      doc,
+      c.porProveedor.map((p) => ({ nombre: p.nombre, valor: p.monto, etiqueta: `${pesosCortosPdf(p.monto)} · ${textoPct(p.porcentaje)}` })),
+      y,
+    );
+  }
+  if (c.porFachada.length) {
+    y = subtitulo(doc, "Costo por fachada (de mayor a menor)", y + 2);
+    y = barrasHorizontales(
+      doc,
+      c.porFachada.map((f) => ({ nombre: f.nombre, valor: f.monto, etiqueta: pesosCortosPdf(f.monto) })),
+      y,
+    );
+  }
+
+  // 3. Valor por m²
+  y = seccion(
+    doc,
+    "3. Valor por m²",
+    y + 4,
+    "Cotización de servicio ÷ m², por trabajo y proveedor. * Según factura de mano de obra (el trabajo no tiene cotización).",
+  );
+  if (!g.valorM2.length) {
+    doc.setFontSize(9);
+    doc.setTextColor(...GRIS);
+    doc.text("Sin trabajos con cotización o factura de mano de obra y m² en el período.", MARGEN, y + 3);
+    y += 8;
+  }
+  for (const grupo of g.valorM2) {
+    y = subtitulo(doc, grupo.trabajo, y + 2);
+    y = barrasHorizontales(
+      doc,
+      grupo.barras.map((b) => ({
+        nombre: b.proveedor,
+        valor: b.valorM2,
+        etiqueta: `${formatoPesos(b.valorM2)}/m²${b.fuente !== "cotizacion" ? " *" : ""}`,
+        claro: b.fuente !== "cotizacion",
+      })),
+      y,
+    );
+  }
+
+  // 4. Gasto por mes
+  y = seccion(doc, "4. Gasto por mes", y + 4, "Según la fecha de término de cada trabajo.");
+  const conRem = c.remuneracion != null;
+  const maxMes = Math.max(0, ...g.porMes.map((m) => m.total));
+  if (maxMes <= 0) {
+    doc.setFontSize(9);
+    doc.setTextColor(...GRIS);
+    doc.text("Sin gastos en el período.", MARGEN, y + 3);
+    y += 8;
+  } else {
+    const altoG = 48;
+    y = asegurar(doc, y, altoG + 18);
+    const x0 = MARGEN + 20;
+    const wG = W - 20;
+    const base = y + altoG;
+    doc.setDrawColor(228, 228, 231);
+    doc.setFontSize(7);
+    doc.setTextColor(...GRIS);
+    for (let k = 0; k <= 4; k++) {
+      const yy = base - (altoG * k) / 4;
+      doc.line(x0, yy, x0 + wG, yy);
+      doc.text(pesosCortosPdf((maxMes * k) / 4), x0 - 2, yy + 1, { align: "right" });
+    }
+    const n = g.porMes.length;
+    const hueco = wG / n;
+    const wb = Math.min(14, hueco * 0.62);
+    const varios = new Set(g.porMes.map((m) => m.mes.slice(0, 4))).size > 1;
+    g.porMes.forEach((m, k) => {
+      const bx = x0 + hueco * k + (hueco - wb) / 2;
+      let top = base;
+      const partes: [number, Rgb][] = [
+        [m.manoObra, AZUL],
+        [m.materiales, NARANJO],
+        ...(conRem ? ([[m.remuneracion, VERDE_AGUA]] as [number, Rgb][]) : []),
+      ];
+      for (const [v, color] of partes) {
+        if (v <= 0) continue;
+        const h = (v / maxMes) * altoG;
+        doc.setFillColor(...color);
+        doc.rect(bx, top - h, wb, h, "F");
+        top -= h;
+      }
+      doc.setTextColor(...GRIS);
+      doc.text(textoPdf(varios ? m.etiqueta : m.etiqueta.split(" ")[0]), bx + wb / 2, base + 4, { align: "center" });
+      if (m.total > 0) {
+        doc.setTextColor(...NEGRO);
+        doc.text(pesosCortosPdf(m.total), bx + wb / 2, top - 1.2, { align: "center" });
+      }
+    });
+    y = base + 9;
+    let lx = x0;
+    doc.setFontSize(8);
+    for (const [t, color] of [["Mano de obra", AZUL], ["Materiales", NARANJO], ...(conRem ? [["Remuneración", VERDE_AGUA]] : [])] as [string, Rgb][]) {
+      doc.setFillColor(...color);
+      doc.rect(lx, y - 2.6, 3, 3, "F");
+      doc.setTextColor(...NEGRO);
+      doc.text(textoPdf(t), lx + 4.5, y);
+      lx += 4.5 + doc.getTextWidth(textoPdf(t)) + 8;
+    }
+    y += 6;
+  }
+
+  // 5. Lo que viene
+  y = seccion(doc, "5. Lo que viene", y + 4, "Mantenciones vencidas y por vencer (próximos 60 días) y trabajos agendados atrasados.");
+  const filasViene: RowInput[] = [
+    ...g.proximas.vencidas.map((p) => ["Mantención vencida", p.codigo, textoPdf(p.nombre), TIPO_DEMO_LABEL[p.proxima.tipo], textoPdf(textoProxima(p.proxima))]),
+    ...g.proximas.atrasados.map((a) => ["Agendado atrasado", a.codigo, textoPdf(a.nombre), textoPdf(a.trabajo), `Debía terminar el ${formatoFecha(a.desde)}`]),
+    ...g.proximas.porVencer.map((p) => ["Próxima mantención", p.codigo, textoPdf(p.nombre), TIPO_DEMO_LABEL[p.proxima.tipo], textoPdf(textoProxima(p.proxima))]),
+  ];
+  tabla(doc, {
+    ...estiloTabla,
+    startY: y,
+    head: [["", "Código", "Fachada", "Trabajo", "Estado"]],
+    body: filasViene.length ? filasViene : [["", "", "No hay mantenciones vencidas, por vencer ni trabajos atrasados.", "", ""]],
+    didParseCell: (data: CellHookData) => {
+      if (data.section === "body" && (data.column.index === 0 || data.column.index === 4)) {
+        const tipo = String((data.row.raw as unknown[])[0] ?? "");
+        if (tipo !== "Próxima mantención" && tipo) data.cell.styles.textColor = [185, 28, 28];
+        else if (tipo) data.cell.styles.textColor = [146, 64, 14];
+      }
+    },
+  });
+
+  pies(doc, `Bodetek · Reporte gerencial de Fachadas · ${opciones.periodo}`);
   return doc;
 }
 
