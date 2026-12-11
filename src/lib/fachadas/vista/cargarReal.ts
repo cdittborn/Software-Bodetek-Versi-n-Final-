@@ -57,6 +57,11 @@ export function esFaltaPaso1(mensaje: string | undefined): boolean {
   return m.includes("fachadas_plano") || m.includes("costo_mano_obra") || m.includes("costo_materiales");
 }
 
+/** El SQL de hojalatería servicio/materiales (20261212120000) todavía no está aplicado. */
+export function esFaltaHojalateriaTipo(mensaje: string | undefined): boolean {
+  return (mensaje ?? "").toLowerCase().includes("hojalateria_tipo");
+}
+
 /** El SQL de la nota de documentos (20261210120000) todavía no está aplicado. */
 export function esFaltaNotaDocumentos(mensaje: string | undefined): boolean {
   return (mensaje ?? "").toLowerCase().includes("nota");
@@ -79,6 +84,7 @@ export async function cargarFachadasVista(supabase: SupabaseClient): Promise<Car
     repartos,
     remuneraciones,
     horas,
+    hojaTipos,
   ] = await Promise.all([
     leerFachadas(`${COLUMNAS_FACHADA_BASE}, ${COLUMNAS_ORIENTACION}`),
     supabase.from("fachada_intervenciones").select(COLUMNAS_INTERVENCION).order("fecha_inicio", { ascending: false }),
@@ -109,6 +115,8 @@ export async function cargarFachadasVista(supabase: SupabaseClient): Promise<Car
     supabase.from("fachada_documento_repartos").select("id, documento_id, intervencion_id, detalle_fuera, monto_neto"),
     supabase.from("fachada_remuneraciones").select("id, mes, monto_total, horas_totales, nota").order("mes"),
     supabase.from("fachada_remuneracion_horas").select("id, remuneracion_id, intervencion_id, horas"),
+    // Hojalatería servicio/materiales (20261212120000): aparte, por lo mismo.
+    supabase.from("fachada_documentos").select("id, hojalateria_tipo").eq("categoria", "hojalateria"),
   ]);
 
   // Si el SQL de orientación todavía no está aplicado, la pantalla sigue funcionando sin esos campos.
@@ -139,9 +147,17 @@ export async function cargarFachadasVista(supabase: SupabaseClient): Promise<Car
   const notaPorId = new Map(
     ((notas.data ?? []) as { id: string; nota: string | null }[]).map((n) => [n.id, n.nota]),
   );
+  if (hojaTipos.error && !esFaltaHojalateriaTipo(hojaTipos.error.message)) {
+    return { ok: false, faltaPaso1: false, error: hojaTipos.error.message };
+  }
+  const hojalateriaTipoDisponible = !hojaTipos.error;
+  const hojaTipoPorId = new Map(
+    ((hojaTipos.data ?? []) as { id: string; hojalateria_tipo: string | null }[]).map((h) => [h.id, h.hojalateria_tipo]),
+  );
   const filasDocumentos = ((documentos.data ?? []) as unknown as FilaDocumentoDb[]).map((d) => ({
     ...d,
     nota: notaPorId.get(d.id) ?? null,
+    hojalateria_tipo: hojaTipoPorId.get(d.id) ?? null,
   }));
   const filasFachadas = ((fachadas.data ?? []) as unknown as FilaFachadaDb[]).map((f) => ({
     ...f,
@@ -177,6 +193,7 @@ export async function cargarFachadasVista(supabase: SupabaseClient): Promise<Car
         ? conM2Trabajados(base.intervenciones, (m2Trabajados.data ?? []) as { id: string; m2_trabajados: number | string | null }[])
         : base.intervenciones,
       notaDocumentos,
+      hojalateriaTipoDisponible,
       costosDisponible,
       repartos: costosDisponible ? aRepartos((repartos.data ?? []) as unknown as FilaRepartoDb[]) : [],
       remuneraciones: costosDisponible ? aRemuneraciones((remuneraciones.data ?? []) as unknown as FilaRemuneracionDb[]) : [],

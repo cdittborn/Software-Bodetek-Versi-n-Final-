@@ -377,6 +377,8 @@ test("desde la base: proveedores de los dos bloques, documentos con montos y pin
       nombre: "x.pdf",
       url: "https://r2.example/fachadas/id-01/x.pdf",
       nota: null,
+      // Sin indicar (o sin el SQL 20261212120000): cuenta como servicio.
+      hojalateriaTipo: null,
     },
   );
   assert.match(

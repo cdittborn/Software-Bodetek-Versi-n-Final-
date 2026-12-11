@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { datosDemoCostos, DOCUMENTOS_DEMO, HOY_DEMO, PROVEEDORES_DEMO, REPARTOS_DEMO } from "@/app/dev/fachadas-costos/datos";
 import type { DocumentoCosto } from "@/lib/fachadas/vista/costos";
 import { reporteGeneral } from "@/lib/fachadas/vista/reportes";
-import { aHoras, aRemuneraciones, aRepartos, conM2Trabajados, esFaltaCostos } from "@/lib/fachadas/vista/real";
+import { aDocumentosCosto, aHoras, aRemuneraciones, aRepartos, conM2Trabajados, esFaltaCostos } from "@/lib/fachadas/vista/real";
 import {
   avisoBorrarIntervencion,
   documentosEfectivos,
@@ -391,4 +391,48 @@ test("fase 2: filas de la base → datos de costos", () => {
   assert.equal(sin.m2Trabajados, null);
   assert.ok(esFaltaCostos('relation "public.fachada_documento_repartos" does not exist'));
   assert.ok(!esFaltaCostos("JWT expired"));
+});
+
+test("hojalatería de materiales: suma a Materiales y va en Suministro; servicio o sin indicar, a Proveedores", () => {
+  const f501 = porNumero("501");
+  const i3 = datos.intervenciones.find((i) => i.id === f501.intervencionId)!;
+  const antes = indicadoresCostos(datos, ANIO);
+  const conMateriales = {
+    ...datos,
+    documentosCosto: datos.documentosCosto.map((d) => (d.id === f501.id ? { ...d, hojalateriaTipo: "materiales" as const } : d)),
+  };
+  const despues = indicadoresCostos(conMateriales, ANIO);
+  assert.equal(despues.proveedores, antes.proveedores - 320_000);
+  assert.equal(despues.materiales, antes.materiales + 320_000);
+  assert.equal(despues.costoTotal, antes.costoTotal, "el total no cambia, solo de grupo");
+
+  const l = listadosCostos(conMateriales, ANIO);
+  assert.ok(l.suministro.some((f) => f.intervencionId === i3.id && f.facturaNumero === "501"));
+  assert.ok(!l.servicio.some((f) => f.facturaNumero === "501"));
+  const l0 = listadosCostos(datos, ANIO);
+  assert.ok(l0.servicio.some((f) => f.facturaNumero === "501"), "sin indicar = servicio, como antes");
+
+  // Marcada explícitamente como servicio: igual que sin indicar.
+  const conServicio = {
+    ...datos,
+    documentosCosto: datos.documentosCosto.map((d) => (d.id === f501.id ? { ...d, hojalateriaTipo: "servicio" as const } : d)),
+  };
+  assert.deepEqual(indicadoresCostos(conServicio, ANIO), antes);
+});
+
+test("hojalatería desde la base: se lee servicio/materiales solo en documentos de hojalatería", () => {
+  const base = {
+    intervencion_id: datos.intervenciones[0].id, tipo_documento: "factura", archivo_key: null, archivo_nombre: "a.pdf",
+    fecha: "2026-11-01", created_at: "2026-11-01T00:00:00Z", estado: "pagada", valor_neto: 1000, numero: "1", proveedor_id: null,
+  };
+  const docs = aDocumentosCosto(
+    [
+      { ...base, id: "h1", categoria: "hojalateria", hojalateria_tipo: "materiales" },
+      { ...base, id: "h2", categoria: "hojalateria", hojalateria_tipo: null },
+      { ...base, id: "m1", categoria: "materiales", hojalateria_tipo: "materiales" },
+    ] as unknown as Parameters<typeof aDocumentosCosto>[0],
+    datos.intervenciones,
+    () => null,
+  );
+  assert.deepEqual(docs.map((d) => [d.id, d.hojalateriaTipo]), [["h1", "materiales"], ["h2", null], ["m1", null]]);
 });

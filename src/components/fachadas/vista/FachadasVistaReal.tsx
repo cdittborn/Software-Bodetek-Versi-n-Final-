@@ -467,6 +467,7 @@ export function FachadasVistaReal({
             proveedores={proveedores}
             hoy={hoy}
             conNota={datos.notaDocumentos === true}
+            conHojalateriaTipo={datos.hojalateriaTipoDisponible === true}
             onCerrar={() => setDocumento(null)}
             onGuardar={async (datosForm) => {
               if (!fachadaDocumento?.id || !documento) return;

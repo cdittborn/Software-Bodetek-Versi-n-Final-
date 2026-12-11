@@ -21,7 +21,7 @@
  * Fase 1: solo cálculos (demo en /dev/fachadas-costos). No cambia los costos que hoy usa la app.
  */
 
-import { esFacturaOBoleta, type CategoriaDocumento, type DocumentoCosto } from "@/lib/fachadas/vista/costos";
+import { esDeMateriales, esFacturaOBoleta, type CategoriaDocumento, type DocumentoCosto } from "@/lib/fachadas/vista/costos";
 import {
   estadoIntervencionDemo,
   formatoPesos,
@@ -44,6 +44,14 @@ export type GrupoCosto = "proveedores" | "materiales";
 
 export function grupoDeCategoria(categoria: CategoriaDocumento): GrupoCosto {
   return categoria === "materiales" ? "materiales" : "proveedores";
+}
+
+/**
+ * Grupo de un documento: materiales (y hojalatería marcada como materiales: planchas, zincalum, PV4…)
+ * van a Materiales / SUMINISTRO; el resto (servicio y hojalatería de servicio o sin indicar) a Proveedores / SERVICIO.
+ */
+export function grupoDocumento(d: Pick<DocumentoCosto, "categoria" | "hojalateriaTipo">): GrupoCosto {
+  return esDeMateriales(d) ? "materiales" : "proveedores";
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -369,7 +377,7 @@ export function cotizacionServicio(
       d.intervencionId === intervencionId &&
       d.tipo === "cotizacion" &&
       d.estado !== "rechazada" &&
-      grupoDeCategoria(d.categoria) === "proveedores",
+      grupoDocumento(d) === "proveedores",
   );
   return {
     neto: docs.reduce((s, d) => s + montoValido(d.valorNeto), 0),
@@ -541,8 +549,8 @@ export function costoPlanilla(
   let fuente: CostoPlanilla["fuente"];
   if (mias.length) {
     fuente = "facturas";
-    proveedores = mias.filter((p) => grupoDeCategoria(p.documento.categoria) === "proveedores").reduce((s, p) => s + p.monto, 0);
-    materiales = mias.filter((p) => p.documento.categoria === "materiales").reduce((s, p) => s + p.monto, 0);
+    proveedores = mias.filter((p) => grupoDocumento(p.documento) === "proveedores").reduce((s, p) => s + p.monto, 0);
+    materiales = mias.filter((p) => grupoDocumento(p.documento) === "materiales").reduce((s, p) => s + p.monto, 0);
   } else {
     fuente = "estimado";
     proveedores = intervencion.costoManoObra || 0;
@@ -768,7 +776,7 @@ export function listadosCostos(datos: DatosCostos, op: OpcionesCostos): Listados
     // SERVICIO
     const { m2, origen } = m2Intervencion(i, fachada);
     const cot = cotizacionServicio(i.id, datos.documentosCosto);
-    const facturasServicio = mias.filter((p) => grupoDeCategoria(p.documento.categoria) === "proveedores");
+    const facturasServicio = mias.filter((p) => grupoDocumento(p.documento) === "proveedores");
     const proveedorIntervencion =
       op.nombreProveedor(i.proveedorId ?? null) ??
       op.nombreProveedor(cot.documentos[0]?.proveedorId ?? null) ??
@@ -807,7 +815,7 @@ export function listadosCostos(datos: DatosCostos, op: OpcionesCostos): Listados
     }
 
     // SUMINISTRO
-    const facturasMateriales = mias.filter((p) => p.documento.categoria === "materiales");
+    const facturasMateriales = mias.filter((p) => grupoDocumento(p.documento) === "materiales");
     const totalSuministros = facturasMateriales.reduce((s, p) => s + p.monto, 0);
     if (facturasMateriales.length) {
       facturasMateriales.forEach((p, n) => {

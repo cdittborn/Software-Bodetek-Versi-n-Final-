@@ -112,6 +112,7 @@ export type FilaDocumentoDb = {
   estado?: string | null;
   /** SQL 20261210120000. Sin aplicar: no viene. */
   nota?: string | null;
+  hojalateria_tipo?: string | null;
 };
 
 /** Fila de fachada_hojalateria: guarda el proveedor del bloque Hojalatería (una por intervención). */
@@ -148,6 +149,8 @@ export type DatosFachadasVista = {
   proveedores: ProveedorVista[];
   /** true si existe fachada_documentos.nota (SQL 20261210120000 aplicado). */
   notaDocumentos?: boolean;
+  /** true si existe fachada_documentos.hojalateria_tipo (SQL 20261212120000 aplicado). */
+  hojalateriaTipoDisponible?: boolean;
   /** true si están las tablas de costos (SQL 20261211120000 aplicado): repartos, m² trabajados y remuneración. */
   costosDisponible?: boolean;
   /** Partes de facturas y boletas repartidas (fachada_documento_repartos). */
@@ -316,6 +319,10 @@ export function aDocumentosCosto(
       nombre: d.archivo_nombre ?? `${etiqueta} (sin archivo)`,
       url: d.archivo_key ? (url(d.archivo_key) ?? "") : "",
       nota: d.nota?.trim() || null,
+      hojalateriaTipo:
+        categoria === "hojalateria" && (d.hojalateria_tipo === "servicio" || d.hojalateria_tipo === "materiales")
+          ? d.hojalateria_tipo
+          : null,
     });
   }
   return out;

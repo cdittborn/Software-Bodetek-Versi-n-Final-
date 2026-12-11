@@ -7,6 +7,7 @@ import {
   BLOQUE_LABEL,
   bloqueCosto,
   costosIntervencion,
+  textoHojalateriaTipo,
   tieneBloqueHojalateria,
   totalPintura,
   type BloqueId,
@@ -135,6 +136,7 @@ function Bloque({
                 <span className="block text-xs text-neutral-500">
                   {[
                     CATEGORIA_DOCUMENTO_FACHADA_LABEL[d.categoria],
+                    textoHojalateriaTipo(d),
                     d.valorNeto ? `${formatoPesos(d.valorNeto)} neto` : "sin monto",
                     etiquetaEstadoDocumento(d.tipo, d.estado),
                     d.proveedorId ? nombreProveedor(d.proveedorId) : null,

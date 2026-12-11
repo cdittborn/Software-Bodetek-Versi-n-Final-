@@ -449,7 +449,15 @@ export type DatosDocumentoCosto = {
   archivo: File | null;
   /** Nota libre. undefined = no se guarda (SQL 20261210120000 sin aplicar). */
   nota?: string | null;
+  /** Hojalatería: servicio o materiales. undefined = no se guarda (SQL 20261212120000 sin aplicar). */
+  hojalateriaTipo?: "servicio" | "materiales" | null;
 };
+
+/** Columna hojalateria_tipo: solo en hojalatería (en otra categoría queda vacía, lo exige la base). */
+function columnaHojalateriaTipo(datos: DatosDocumentoCosto): Record<string, unknown> {
+  if (datos.hojalateriaTipo === undefined) return {};
+  return { hojalateria_tipo: datos.categoria === "hojalateria" ? datos.hojalateriaTipo : null };
+}
 
 function rubrosDeCategoria(categoria: CategoriaDocumento, tipos: string[]): string[] {
   if (categoria === "hojalateria") return ["hojalateria"];
@@ -482,6 +490,7 @@ export async function subirDocumentoCosto(input: {
       proveedor_id: proveedorId,
       created_by: usuario.user?.id ?? null,
       ...(datos.nota !== undefined ? { nota: datos.nota } : {}),
+      ...columnaHojalateriaTipo(datos),
     })
     .select("id")
     .single();
@@ -518,6 +527,7 @@ export async function editarDocumentoCosto(input: {
     proveedor_id: proveedorId,
   };
   if (datos.nota !== undefined) cambios.nota = datos.nota;
+  Object.assign(cambios, columnaHojalateriaTipo(datos));
   if (datos.archivo) {
     const subido = await subirArchivoFachada({
       file: datos.archivo,
