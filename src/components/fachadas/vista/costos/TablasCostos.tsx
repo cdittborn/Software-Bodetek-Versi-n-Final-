@@ -2,7 +2,8 @@
 
 /**
  * Costos de Fachadas con la metodología de la planilla de Pablo: indicadores y las hojas
- * SERVICIO, SUMINISTRO y RESUMEN en pantalla (mismas columnas; listas para el Excel).
+ * SERVICIO (Proveedores - Mano de obra), SUMINISTRO (Materiales), HOJALATERÍA y RESUMEN en pantalla
+ * (mismas columnas; listas para el Excel).
  * Solo presentación: los cálculos están en lib/fachadas/vista/planillaCostos.ts.
  */
 
@@ -10,6 +11,9 @@ import type { ReactNode } from "react";
 import { formatoFecha, formatoM2, formatoPesos } from "@/lib/fachadas/vista/logica";
 import {
   ORIGEN_M2_LABEL,
+  GRUPO_COSTO_LABEL,
+  REMUNERACION_LABEL,
+  type FilaHojalateria,
   type FilaResumen,
   type FilaServicio,
   type FilaSuministro,
@@ -33,34 +37,48 @@ function Tarjeta({ titulo, valor, detalle, destacada }: { titulo: string; valor:
   );
 }
 
-/** Costo total, Proveedores, Materiales y Remuneración (esta última solo para Gerente General y Administrador). */
+/** Detalle de cada tarjeta de categoría (mismo texto en la página Costos y en los reportes). */
+export const DETALLE_CATEGORIA = {
+  mano_obra: "Contratistas, sin hojalatería",
+  materiales: "Materiales, sin hojalatería",
+  hojalateria: "Servicio y materiales de hojalatería",
+  remuneracion: "Horas en fachadas × valor hora",
+} as const;
+
+/**
+ * Costo total y sus 4 categorías: Proveedores - Mano de obra, Materiales, Hojalatería y Remuneración Bodetek
+ * (esta última solo para Gerente General y Administrador). Costo total = suma de las 4.
+ */
 export function IndicadoresCostosVista({ ind, mostrarCostoM2 = false }: { ind: IndicadoresCostos; mostrarCostoM2?: boolean }) {
   const verRem = ind.remuneracion != null;
-  const columnas = (verRem ? 4 : 3) + (mostrarCostoM2 ? 1 : 0);
+  const columnas = (verRem ? 5 : 4) + (mostrarCostoM2 ? 1 : 0);
   return (
-    <div className={`grid grid-cols-2 gap-3 ${columnas === 5 ? "lg:grid-cols-5" : columnas === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
+    <div
+      className={`grid grid-cols-2 gap-3 ${columnas === 6 ? "lg:grid-cols-6" : columnas === 5 ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}
+    >
       <Tarjeta
         destacada
         titulo="Costo total"
         valor={formatoPesos(ind.costoTotal)}
-        detalle={
-          verRem
-            ? "Proveedores + materiales + remuneración"
-            : "Proveedores + materiales (sin remuneración del personal)"
-        }
+        detalle={verRem ? "Suma de las 4 categorías" : "Suma de las categorías (sin remuneración Bodetek)"}
       />
-      <Tarjeta titulo="Costo proveedores" valor={formatoPesos(ind.proveedores)} detalle="Servicios y hojalatería" />
       <Tarjeta
-        titulo="Costo materiales"
+        titulo={GRUPO_COSTO_LABEL.mano_obra}
+        valor={formatoPesos(ind.manoObra)}
+        detalle={DETALLE_CATEGORIA.mano_obra}
+      />
+      <Tarjeta
+        titulo={GRUPO_COSTO_LABEL.materiales}
         valor={formatoPesos(ind.materiales)}
-        detalle={ind.estimado ? `Incluye ${formatoPesos(ind.estimado)} estimado (sin facturas)` : "Según facturas y repartos"}
+        detalle={DETALLE_CATEGORIA.materiales}
+      />
+      <Tarjeta
+        titulo={GRUPO_COSTO_LABEL.hojalateria}
+        valor={formatoPesos(ind.hojalateria)}
+        detalle={DETALLE_CATEGORIA.hojalateria}
       />
       {verRem ? (
-        <Tarjeta
-          titulo="Remuneración personal Bodetek"
-          valor={formatoPesos(ind.remuneracion ?? 0)}
-          detalle="Horas en fachadas × valor hora"
-        />
+        <Tarjeta titulo={REMUNERACION_LABEL} valor={formatoPesos(ind.remuneracion ?? 0)} detalle={DETALLE_CATEGORIA.remuneracion} />
       ) : null}
       {mostrarCostoM2 ? (
         <Tarjeta
@@ -240,7 +258,76 @@ export function TablaSuministro({ filas }: { filas: FilaSuministro[] }) {
   );
 }
 
-/** Hoja RESUMEN: costo de cada trabajo = proveedores + materiales (+ remuneración). */
+/**
+ * Hoja HOJALATERÍA: una fila por factura o boleta de hojalatería (o por su parte, si está repartida),
+ * sea servicio o materiales. Solo las intervenciones que tienen hojalatería.
+ */
+export function TablaHojalateria({ filas }: { filas: FilaHojalateria[] }) {
+  const total = filas.reduce((s, f) => s + f.valorNeto, 0);
+  return (
+    <Contenedor vacio={!filas.length}>
+      <table className={TABLA}>
+        <thead>
+          <tr>
+            <th className={TH}>Ítem</th>
+            <th className={TH}>ID fachada</th>
+            <th className={TH}>Término</th>
+            <th className={`${TH} text-right`}>Total hojalatería</th>
+            <th className={TH}>Proveedor</th>
+            <th className={TH}>Detalle</th>
+            <th className={TH}>Factura N°</th>
+            <th className={`${TH} text-right`}>Valor neto</th>
+            <th className={TH}>Servicio o materiales</th>
+          </tr>
+        </thead>
+        <tbody>
+          {filas.map((f, i) => (
+            <tr key={`${f.intervencionId}-${i}`} className={f.primera ? "" : "bg-neutral-50/60"}>
+              {f.primera ? (
+                <>
+                  <td className={`${TD} ${NUM}`}>{f.item}</td>
+                  <td className={TD}>
+                    <Fachada f={f} />
+                  </td>
+                  <td className={TD}>
+                    <Termino texto={f.terminoTexto} fecha={f.fechaTermino} />
+                  </td>
+                  <td className={`${TD} ${NUM} font-semibold`}>{formatoPesos(f.totalHojalateria)}</td>
+                </>
+              ) : (
+                <td className={TD} colSpan={4} aria-label={`Otro documento de ${f.codigo}`} />
+              )}
+              <td className={TD}>{f.proveedor || "—"}</td>
+              <td className={`${TD} max-w-80 text-xs text-neutral-700`}>
+                {f.detalle || "—"}
+                {f.parte ? <span className="block font-medium text-violet-800">{f.parte}</span> : null}
+              </td>
+              <td className={TD}>
+                {f.documento === "Boleta" ? "Boleta " : ""}
+                {f.facturaNumero ?? "—"}
+              </td>
+              <td className={`${TD} ${NUM}`}>{formatoPesos(f.valorNeto)}</td>
+              <td className={TD}>
+                {f.tipo === "Sin indicar" ? <span className="text-neutral-500">Sin indicar</span> : f.tipo}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr className="bg-neutral-900 font-semibold text-white [&>td]:border-neutral-700">
+            <td className={TD} colSpan={7}>
+              Total hojalatería <span className="font-normal text-neutral-300">· incluye lo en proceso o programado del listado</span>
+            </td>
+            <td className={`${TD} ${NUM}`}>{formatoPesos(total)}</td>
+            <td className={TD} />
+          </tr>
+        </tfoot>
+      </table>
+    </Contenedor>
+  );
+}
+
+/** Hoja RESUMEN: costo de cada trabajo = suma de las 4 categorías (la remuneración solo si se puede ver). */
 export function TablaResumen({ filas, verRemuneracion }: { filas: FilaResumen[]; verRemuneracion: boolean }) {
   const { terminados, enProceso } = totalesResumen(filas);
   const filaTotal = (titulo: string, nota: string, t: TotalesResumen, clase: string) => (
@@ -248,8 +335,9 @@ export function TablaResumen({ filas, verRemuneracion }: { filas: FilaResumen[];
       <td className={TD} colSpan={5}>
         {titulo} <span className="font-normal text-neutral-500">· {nota}</span>
       </td>
-      <td className={`${TD} ${NUM}`}>{formatoPesos(t.proveedores)}</td>
+      <td className={`${TD} ${NUM}`}>{formatoPesos(t.manoObra)}</td>
       <td className={`${TD} ${NUM}`}>{formatoPesos(t.materiales)}</td>
+      <td className={`${TD} ${NUM}`}>{formatoPesos(t.hojalateria)}</td>
       {verRemuneracion ? <td className={`${TD} ${NUM}`}>{formatoPesos(t.remuneracion)}</td> : null}
       <td className={`${TD} ${NUM}`}>{formatoPesos(t.total)}</td>
     </tr>
@@ -264,9 +352,10 @@ export function TablaResumen({ filas, verRemuneracion }: { filas: FilaResumen[];
             <th className={TH}>Orientación</th>
             <th className={TH}>Inicio</th>
             <th className={TH}>Término</th>
-            <th className={`${TH} text-right`}>Proveedores</th>
-            <th className={`${TH} text-right`}>Materiales</th>
-            {verRemuneracion ? <th className={`${TH} text-right`}>Remuneración</th> : null}
+            <th className={`${TH} text-right`}>{GRUPO_COSTO_LABEL.mano_obra}</th>
+            <th className={`${TH} text-right`}>{GRUPO_COSTO_LABEL.materiales}</th>
+            <th className={`${TH} text-right`}>{GRUPO_COSTO_LABEL.hojalateria}</th>
+            {verRemuneracion ? <th className={`${TH} text-right`}>{REMUNERACION_LABEL}</th> : null}
             <th className={`${TH} text-right`}>Resumen costos</th>
           </tr>
         </thead>
@@ -282,8 +371,9 @@ export function TablaResumen({ filas, verRemuneracion }: { filas: FilaResumen[];
               <td className={TD}>
                 <Termino texto={f.terminoTexto} fecha={f.fechaTermino} />
               </td>
-              <td className={`${TD} ${NUM}`}>{formatoPesos(f.proveedores)}</td>
+              <td className={`${TD} ${NUM}`}>{formatoPesos(f.manoObra)}</td>
               <td className={`${TD} ${NUM}`}>{formatoPesos(f.materiales)}</td>
+              <td className={`${TD} ${NUM}`}>{formatoPesos(f.hojalateria)}</td>
               {verRemuneracion ? <td className={`${TD} ${NUM}`}>{formatoPesos(f.remuneracion ?? 0)}</td> : null}
               <td className={`${TD} ${NUM} font-semibold`}>
                 {formatoPesos(f.total)}

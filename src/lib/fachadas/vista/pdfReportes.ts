@@ -296,10 +296,11 @@ export function crearPdfGeneral(
     y = tarjetas(
       doc,
       [
-        { titulo: "Proveedores", valor: formatoPesos(c.proveedores), nota: "Servicio y hojalatería" },
-        { titulo: "Materiales", valor: formatoPesos(c.materiales), nota: "Facturas de suministro" },
+        { titulo: "Proveedores - Mano de obra", valor: formatoPesos(c.manoObra), nota: "Contratistas, sin hojalatería" },
+        { titulo: "Materiales", valor: formatoPesos(c.materiales), nota: "Materiales, sin hojalatería" },
+        { titulo: "Hojalatería", valor: formatoPesos(c.hojalateria), nota: "Servicio y materiales" },
         ...(c.remuneracion != null
-          ? [{ titulo: "Remuneración personal Bodetek", valor: formatoPesos(c.remuneracion), nota: "Horas en fachadas x valor hora" }]
+          ? [{ titulo: "Remuneración Bodetek", valor: formatoPesos(c.remuneracion), nota: "Horas en fachadas x valor hora" }]
           : []),
       ],
       y,
@@ -307,10 +308,11 @@ export function crearPdfGeneral(
   }
 
   if (opciones.plano) {
-    y = seccion(doc, "Plano con el estado de cada fachada", y, `Estado al ${formatoFecha(opciones.hoy)}`);
     const w = ancho(doc) - MARGEN * 2;
     const h = Math.min(105, (w * opciones.plano.alto) / opciones.plano.ancho);
-    y = asegurar(doc, y, h + 10);
+    // Título y plano juntos: si no cabe el plano, ambos pasan a la página siguiente.
+    y = asegurar(doc, y, h + 22);
+    y = seccion(doc, "Plano con el estado de cada fachada", y, `Estado al ${formatoFecha(opciones.hoy)}`);
     imagenEnCaja(doc, opciones.plano, MARGEN, y, w, h);
     y = leyendaEstados(doc, y + h + 5);
   }
@@ -407,6 +409,7 @@ type Rgb = [number, number, number];
 const AZUL: Rgb = [37, 125, 224];
 const AZUL_CLARO: Rgb = [169, 203, 242];
 const NARANJO: Rgb = [244, 114, 48];
+const VIOLETA: Rgb = [106, 76, 226];
 const VERDE_AGUA: Rgb = [0, 184, 148];
 
 function rgb(hex: string): Rgb {
@@ -599,9 +602,10 @@ export function crearPdfGerencial(g: ReporteGerencial, opciones: { periodo: stri
     `${c.intervenciones} trabajos terminados en el período. Montos netos.${c.estimado ? ` Incluye ${formatoPesos(c.estimado)} estimado (sin facturas).` : ""}`,
   );
   const trozos = [
-    { nombre: "Mano de obra", monto: c.manoObra, color: AZUL },
+    { nombre: "Proveedores - Mano de obra", monto: c.manoObra, color: AZUL },
     { nombre: "Materiales", monto: c.materiales, color: NARANJO },
-    ...(c.remuneracion != null ? [{ nombre: "Remuneración personal Bodetek", monto: c.remuneracion, color: VERDE_AGUA }] : []),
+    { nombre: "Hojalatería", monto: c.hojalateria, color: VIOLETA },
+    ...(c.remuneracion != null ? [{ nombre: "Remuneración Bodetek", monto: c.remuneracion, color: VERDE_AGUA }] : []),
   ];
   if (c.total > 0) {
     y = asegurar(doc, y, 40);
@@ -619,7 +623,7 @@ export function crearPdfGerencial(g: ReporteGerencial, opciones: { periodo: stri
       doc.text(textoPdf(`${formatoPesos(t.monto)} · ${textoPct(pct(t.monto, c.total))}`), MARGEN + 45, ly + 4);
       ly += 10;
     }
-    y += 38;
+    y += c.remuneracion != null ? 44 : 38;
   } else {
     doc.setFontSize(9);
     doc.setTextColor(...GRIS);
@@ -627,7 +631,7 @@ export function crearPdfGerencial(g: ReporteGerencial, opciones: { periodo: stri
     y += 8;
   }
   if (c.porProveedor.length) {
-    y = subtitulo(doc, "Costo por proveedor (mano de obra y materiales, % del total pagado a proveedores)", y + 2);
+    y = subtitulo(doc, "Costo por proveedor (mano de obra, materiales y hojalatería; % del total pagado a proveedores)", y + 2);
     y = barrasHorizontales(
       doc,
       c.porProveedor.map((p) => ({ nombre: p.nombre, valor: p.monto, etiqueta: `${pesosCortosPdf(p.monto)} · ${textoPct(p.porcentaje)}` })),
@@ -648,7 +652,7 @@ export function crearPdfGerencial(g: ReporteGerencial, opciones: { periodo: stri
     doc,
     "3. Valor por m²",
     y + 4,
-    "Cotización de servicio ÷ m², por trabajo y proveedor. * Según factura de mano de obra (el trabajo no tiene cotización).",
+    "Cotización de mano de obra ÷ m², por trabajo y proveedor. * Según factura de mano de obra (el trabajo no tiene cotización).",
   );
   if (!g.valorM2.length) {
     doc.setFontSize(9);
@@ -703,6 +707,7 @@ export function crearPdfGerencial(g: ReporteGerencial, opciones: { periodo: stri
       const partes: [number, Rgb][] = [
         [m.manoObra, AZUL],
         [m.materiales, NARANJO],
+        [m.hojalateria, VIOLETA],
         ...(conRem ? ([[m.remuneracion, VERDE_AGUA]] as [number, Rgb][]) : []),
       ];
       for (const [v, color] of partes) {
@@ -722,7 +727,7 @@ export function crearPdfGerencial(g: ReporteGerencial, opciones: { periodo: stri
     y = base + 9;
     let lx = x0;
     doc.setFontSize(8);
-    for (const [t, color] of [["Mano de obra", AZUL], ["Materiales", NARANJO], ...(conRem ? [["Remuneración", VERDE_AGUA]] : [])] as [string, Rgb][]) {
+    for (const [t, color] of [["Proveedores - Mano de obra", AZUL], ["Materiales", NARANJO], ["Hojalatería", VIOLETA], ...(conRem ? [["Remuneración Bodetek", VERDE_AGUA]] : [])] as [string, Rgb][]) {
       doc.setFillColor(...color);
       doc.rect(lx, y - 2.6, 3, 3, "F");
       doc.setTextColor(...NEGRO);

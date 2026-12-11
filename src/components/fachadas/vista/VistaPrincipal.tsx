@@ -159,6 +159,7 @@ export function VistaPrincipal({
   hoy,
   onAbrirFicha,
   proximaPorCodigo,
+  costos,
 }: {
   fachadas: FachadaVista[];
   /** Botones arriba (por ejemplo, Registrar y Programar intervención). */
@@ -171,6 +172,11 @@ export function VistaPrincipal({
   onAbrirFicha: (codigo: string) => void;
   /** Sin esto (demo) no se muestra la columna "Próxima intervención". */
   proximaPorCodigo?: Record<string, ProximaVista | null>;
+  /**
+   * Fila compacta "Costos [año]" (junto a los indicadores). Sin ella (demo) se muestran los costos de siempre
+   * en la fila de indicadores.
+   */
+  costos?: ReactNode;
 }) {
   const [busqueda, setBusqueda] = useState("");
   const [filtro, setFiltro] = useState<FiltroTipo>("todas");
@@ -224,7 +230,7 @@ export function VistaPrincipal({
   return (
     <div className="space-y-6">
       {acciones ? <div className="flex flex-wrap justify-end gap-2">{acciones}</div> : null}
-      <section aria-label="Indicadores" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <section aria-label="Indicadores" className={`grid grid-cols-2 gap-3 ${costos ? "" : "lg:grid-cols-5"}`}>
         <Indicador
           titulo="Fachadas al día hoy"
           valor={`${indicadores.intervenidas} de ${indicadores.totalFachadas}`}
@@ -240,14 +246,19 @@ export function VistaPrincipal({
           }
           detalle={`de ${formatoM2(indicadores.m2Total)}${hayEstimados ? " (estimados)" : ""}`}
         />
-        <Indicador titulo="Costo total" valor={formatoPesos(indicadores.costoTotal)} detalle="Solo intervenciones terminadas" />
-        <Indicador titulo="Materiales" valor={formatoPesos(indicadores.costoMateriales)} detalle="Solo intervenciones terminadas" />
-        <Indicador
-          titulo="Costo por m²"
-          valor={indicadores.costoPorM2 == null ? "$0" : formatoPesos(indicadores.costoPorM2)}
-          detalle="Sobre los m² de lo terminado"
-        />
+        {costos ? null : (
+          <>
+            <Indicador titulo="Costo total" valor={formatoPesos(indicadores.costoTotal)} detalle="Solo intervenciones terminadas" />
+            <Indicador titulo="Materiales" valor={formatoPesos(indicadores.costoMateriales)} detalle="Solo intervenciones terminadas" />
+            <Indicador
+              titulo="Costo por m²"
+              valor={indicadores.costoPorM2 == null ? "$0" : formatoPesos(indicadores.costoPorM2)}
+              detalle="Sobre los m² de lo terminado"
+            />
+          </>
+        )}
       </section>
+      {costos}
 
       <section aria-label="Plano" className="rounded-xl border border-[#e6e3de] bg-white p-3 sm:p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

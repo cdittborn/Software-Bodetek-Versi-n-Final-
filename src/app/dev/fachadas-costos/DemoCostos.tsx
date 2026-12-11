@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { FilaCostosPrincipal } from "@/components/fachadas/vista/costos/FilaCostosPrincipal";
 import { SeccionCostos, type AccionesCostos } from "@/components/fachadas/vista/costos/SeccionCostos";
 import { datosDemoCostos, HOY_DEMO, PROVEEDORES_DEMO } from "@/app/dev/fachadas-costos/datos";
 import { etiquetaRol } from "@/lib/menu";
@@ -84,6 +85,10 @@ export function DemoCostos() {
             </div>
           </div>
         </header>
+        <div className="space-y-1">
+          <p className="text-xs font-medium uppercase tracking-wide text-neutral-500">Así se ve en la vista principal de Fachadas</p>
+          <FilaCostosPrincipal datos={datosVisibles} hoy={HOY_DEMO} verRemuneracion={verRemuneracion} nombreProveedor={nombreProveedor} hrefCostos="#costos" />
+        </div>
         <SeccionCostos
           key={rol}
           datos={datosVisibles}

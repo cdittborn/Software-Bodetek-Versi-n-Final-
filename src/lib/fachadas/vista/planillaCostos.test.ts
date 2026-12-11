@@ -23,6 +23,10 @@ import {
   filaServicioExcel,
   filaSuministroExcel,
   grupoDeCategoria,
+  GRUPO_COSTO_LABEL,
+  REMUNERACION_LABEL,
+  COLUMNAS_HOJALATERIA,
+  filaHojalateriaExcel,
   indicadoresCostos,
   leerM2,
   listadosCostos,
@@ -66,10 +70,12 @@ function doc(p: Partial<DocumentoCosto>): DocumentoCosto {
 
 const porNumero = (numero: string) => DOCUMENTOS_DEMO.find((d) => d.numero === numero)!;
 
-test("hojalatería cuenta como Proveedores; materiales aparte", () => {
-  assert.equal(grupoDeCategoria("mano_de_obra"), "proveedores");
-  assert.equal(grupoDeCategoria("hojalateria"), "proveedores");
+test("4 categorías: mano de obra, materiales y hojalatería aparte (la remuneración no es documento)", () => {
+  assert.equal(grupoDeCategoria("mano_de_obra"), "mano_obra");
+  assert.equal(grupoDeCategoria("hojalateria"), "hojalateria");
   assert.equal(grupoDeCategoria("materiales"), "materiales");
+  assert.deepEqual(Object.values(GRUPO_COSTO_LABEL), ["Proveedores - Mano de obra", "Materiales", "Hojalatería"]);
+  assert.equal(REMUNERACION_LABEL, "Remuneración Bodetek");
 });
 
 test("reparto: sin reparto el documento va 100% a su intervención", () => {
@@ -203,13 +209,14 @@ test("solo Gerente General y Administrador ven la remuneración", () => {
   for (const rol of ["asistente", "socio", "cliente", null, undefined]) assert.equal(puedeVerRemuneracion(rol), false);
 });
 
-test("costo de una intervención = proveedores + materiales (con repartos) + remuneración", () => {
+test("costo de una intervención = mano de obra + materiales (con repartos) + hojalatería + remuneración", () => {
   const partes = todasLasPartes(datos.documentosCosto, datos.repartos);
   const i5 = datos.intervenciones.find((i) => i.id === "i5")!;
   assert.deepEqual(costoPlanilla(i5, partes, 88_889), {
     fuente: "facturas",
-    proveedores: 1_476_000,
+    manoObra: 1_476_000,
     materiales: 50_645 + 30_535 + 149_662,
+    hojalateria: 0,
     remuneracion: 88_889,
     total: 1_476_000 + 230_842 + 88_889,
   });
@@ -221,16 +228,30 @@ test("costo de una intervención = proveedores + materiales (con repartos) + rem
   assert.equal(costoPlanilla(i1, partes, 0).materiales, 357_738 + 228_000);
   // Sin facturas: lo escrito a mano, como estimado.
   const i11 = datos.intervenciones.find((i) => i.id === "i11")!;
-  assert.deepEqual(costoPlanilla(i11, partes, 0), { fuente: "estimado", proveedores: 0, materiales: 45_000, remuneracion: 0, total: 45_000 });
+  assert.deepEqual(costoPlanilla(i11, partes, 0), {
+    fuente: "estimado",
+    manoObra: 0,
+    materiales: 45_000,
+    hojalateria: 0,
+    remuneracion: 0,
+    total: 45_000,
+  });
+  // F-05: la hojalatería (320.000) va en su propia categoría, no en mano de obra.
+  const i3 = datos.intervenciones.find((i) => i.id === "i3")!;
+  const c3 = costoPlanilla(i3, partes, 0);
+  assert.deepEqual([c3.manoObra, c3.hojalateria], [2_385_000, 320_000]);
 });
 
-test("indicadores del año (terminadas en el período): total = proveedores + materiales + remuneración", () => {
+test("indicadores del año (terminadas en el período): total = suma de las 4 categorías", () => {
   const ind = indicadoresCostos(datos, ANIO);
   assert.equal(ind.intervenciones, 10, "F-22 sigue en proceso y F-25 está programada");
-  assert.equal(ind.proveedores, 13_505_780);
+  assert.equal(ind.manoObra, 13_505_780 - 320_000);
   assert.equal(ind.materiales, 3_041_898);
+  assert.equal(ind.hojalateria, 320_000);
   assert.equal(ind.remuneracion, 132_955 + 333_333 + 88_889 + 44_444);
+  // El total es el mismo de antes de separar la hojalatería.
   assert.equal(ind.costoTotal, 13_505_780 + 3_041_898 + 599_621);
+  assert.equal(ind.costoTotal, ind.manoObra + ind.materiales + ind.hojalateria + (ind.remuneracion ?? 0));
   assert.equal(ind.estimado, 45_000);
   // Sin permiso: no se ve la remuneración y el total no la incluye.
   const sin = indicadoresCostos(datos, { ...ANIO, verRemuneracion: false });
@@ -263,8 +284,12 @@ test("listados SERVICIO, SUMINISTRO y RESUMEN con las columnas de Pablo", () => 
   const f22 = l.servicio.find((f) => f.codigo === "F-22")!;
   assert.deepEqual([f22.facturaNumero, f22.terminoTexto], [null, "EN PROCESO"]);
   assert.equal(l.servicio.find((f) => f.codigo === "F-25")!.terminoTexto, "PROGRAMADA");
-  // Hojalatería sale en SERVICIO con su proveedor.
-  assert.ok(l.servicio.some((f) => f.codigo === "F-05" && f.proveedor === "Hojalatería Andina (demo)" && f.facturaNeto === 320_000));
+  // La hojalatería ya NO sale en SERVICIO: tiene su hoja.
+  assert.ok(!l.servicio.some((f) => f.facturaNumero === "501"));
+  assert.deepEqual(
+    l.hojalateria.map((f) => [f.codigo, f.proveedor, f.facturaNumero, f.valorNeto, f.tipo, f.totalHojalateria]),
+    [["F-05", "Hojalatería Andina (demo)", "501", 320_000, "Sin indicar", 320_000]],
+  );
 
   // SUMINISTRO: F-12 con tres facturas; la repartida dice qué parte es.
   const f12 = l.suministro.filter((f) => f.codigo === "F-12");
@@ -288,6 +313,7 @@ test("filas para Excel: tantas celdas como columnas", () => {
   const l = listadosCostos(datos, ANIO);
   for (const f of l.servicio) assert.equal(filaServicioExcel(f).length, COLUMNAS_SERVICIO.length);
   for (const f of l.suministro) assert.equal(filaSuministroExcel(f).length, COLUMNAS_SUMINISTRO.length);
+  for (const f of l.hojalateria) assert.equal(filaHojalateriaExcel(f).length, COLUMNAS_HOJALATERIA.length);
   for (const f of l.resumen) assert.equal(filaResumenExcel(f).length, columnasResumen(true).length);
   const sin = listadosCostos(datos, { ...ANIO, verRemuneracion: false });
   for (const f of sin.resumen) assert.equal(filaResumenExcel(f).length, columnasResumen(false).length);
@@ -345,8 +371,9 @@ test("fase 2: en el Resumen, «Terminados» es exactamente lo de las tarjetas", 
     const ind = indicadoresCostos(datos, op);
     const { terminados, enProceso } = totalesResumen(listadosCostos(datos, op).resumen);
     assert.equal(terminados.filas, ind.intervenciones);
-    assert.equal(terminados.proveedores, ind.proveedores);
+    assert.equal(terminados.manoObra, ind.manoObra);
     assert.equal(terminados.materiales, ind.materiales);
+    assert.equal(terminados.hojalateria, ind.hojalateria);
     assert.equal(terminados.remuneracion, ind.remuneracion ?? 0);
     assert.equal(terminados.total, ind.costoTotal);
     if (op === ANIO) {
@@ -393,7 +420,7 @@ test("fase 2: filas de la base → datos de costos", () => {
   assert.ok(!esFaltaCostos("JWT expired"));
 });
 
-test("hojalatería de materiales: suma a Materiales y va en Suministro; servicio o sin indicar, a Proveedores", () => {
+test("hojalatería (servicio, materiales o sin indicar): siempre en Hojalatería; el tipo es solo un dato", () => {
   const f501 = porNumero("501");
   const i3 = datos.intervenciones.find((i) => i.id === f501.intervencionId)!;
   const antes = indicadoresCostos(datos, ANIO);
@@ -401,16 +428,15 @@ test("hojalatería de materiales: suma a Materiales y va en Suministro; servicio
     ...datos,
     documentosCosto: datos.documentosCosto.map((d) => (d.id === f501.id ? { ...d, hojalateriaTipo: "materiales" as const } : d)),
   };
-  const despues = indicadoresCostos(conMateriales, ANIO);
-  assert.equal(despues.proveedores, antes.proveedores - 320_000);
-  assert.equal(despues.materiales, antes.materiales + 320_000);
-  assert.equal(despues.costoTotal, antes.costoTotal, "el total no cambia, solo de grupo");
+  assert.deepEqual(indicadoresCostos(conMateriales, ANIO), antes, "marcarla como materiales no la cambia de categoría");
 
   const l = listadosCostos(conMateriales, ANIO);
-  assert.ok(l.suministro.some((f) => f.intervencionId === i3.id && f.facturaNumero === "501"));
+  assert.ok(!l.suministro.some((f) => f.facturaNumero === "501"));
   assert.ok(!l.servicio.some((f) => f.facturaNumero === "501"));
-  const l0 = listadosCostos(datos, ANIO);
-  assert.ok(l0.servicio.some((f) => f.facturaNumero === "501"), "sin indicar = servicio, como antes");
+  assert.deepEqual(
+    l.hojalateria.filter((f) => f.intervencionId === i3.id).map((f) => [f.facturaNumero, f.tipo]),
+    [["501", "Materiales"]],
+  );
 
   // Marcada explícitamente como servicio: igual que sin indicar.
   const conServicio = {
