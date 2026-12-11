@@ -75,6 +75,7 @@ import type {
   MaterialDetalle,
 } from "@/lib/fachadas/tipos";
 import type { ProveedorOption } from "@/lib/proveedores";
+import { textoError } from "@/lib/fachadas/errorConexion";
 
 export function FormularioIntervencion({
   categoriaId,
@@ -213,7 +214,7 @@ export function FormularioIntervencion({
       });
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo guardar");
+      setError(textoError(err, "No se pudo guardar"));
     } finally {
       setBusy(false);
     }

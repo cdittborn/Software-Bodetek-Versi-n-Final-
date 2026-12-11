@@ -11,6 +11,7 @@ import {
   type EstadoItemCola,
 } from "@/lib/fachadas/cola-subida";
 import { cn } from "@/lib/utils";
+import { textoError } from "@/lib/fachadas/errorConexion";
 
 export type ItemColaUi = {
   id: string;
@@ -53,7 +54,7 @@ export function useColaSubida(
         .catch((err: unknown) => {
           patch(job.id, {
             estado: "error",
-            error: err instanceof Error ? err.message : "Error al subir",
+            error: textoError(err, "Error al subir"),
           });
         })
         .finally(() => {

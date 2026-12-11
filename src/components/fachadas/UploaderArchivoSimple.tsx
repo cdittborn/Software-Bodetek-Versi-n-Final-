@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { subirArchivoFachada } from "@/lib/fachadas/upload";
 import { esImagen, esPdf } from "@/lib/fachadas/url";
+import { textoError } from "@/lib/fachadas/errorConexion";
 
 export function UploaderArchivoSimple({
   etiqueta,
@@ -45,7 +46,7 @@ export function UploaderArchivoSimple({
       const { key, nombre } = await subirArchivoFachada({ file, carpeta });
       await onUploaded(key, nombre);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Error al subir");
+      setError(textoError(err, "Error al subir"));
     } finally {
       setBusy(false);
       if (ref.current) ref.current.value = "";

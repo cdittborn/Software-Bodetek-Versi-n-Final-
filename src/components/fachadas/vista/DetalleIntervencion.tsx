@@ -16,6 +16,7 @@ import {
 } from "@/lib/fachadas/vista/costos";
 import { formatoFecha, formatoPesos, type IntervencionDemo } from "@/lib/fachadas/vista/logica";
 import type { ParteDocumento } from "@/lib/fachadas/vista/planillaCostos";
+import { textoError } from "@/lib/fachadas/errorConexion";
 
 export type AccionesDetalle = {
   /** Sin estas funciones (sin permiso de edición) solo se muestra. */
@@ -210,7 +211,7 @@ export function BotonBorrarDocumento<D extends { nombre: string }>({
     try {
       await onBorrar(documento);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo borrar.");
+      setError(textoError(e, "No se pudo borrar."));
     } finally {
       setBorrando(false);
     }
@@ -270,7 +271,7 @@ export function DetalleIntervencion({
     try {
       await acciones.onBorrarPintura(p);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo borrar.");
+      setError(textoError(e, "No se pudo borrar."));
     } finally {
       setBorrando(null);
     }

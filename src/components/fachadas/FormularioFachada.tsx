@@ -59,6 +59,7 @@ import {
 } from "@/lib/fachadas/upload";
 import type { FachadaDetalle } from "@/lib/fachadas/tipos";
 import { cn } from "@/lib/utils";
+import { textoError } from "@/lib/fachadas/errorConexion";
 
 function asFrecuenciaSelect(
   n: number | null | undefined,
@@ -229,7 +230,7 @@ function CamposFachada({
       }
       onOpenChange(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo guardar");
+      setError(textoError(err, "No se pudo guardar"));
     } finally {
       setBusy(false);
     }

@@ -43,6 +43,7 @@ import {
   validarEstadoEditado,
   type EstadoGuardado,
 } from "@/lib/fachadas/vista/real";
+import { textoError } from "@/lib/fachadas/errorConexion";
 
 export const CAMPO = "w-full rounded-md border border-neutral-300 bg-white px-3 text-sm";
 export const ETIQUETA = "mb-1 block text-sm font-medium text-neutral-800";
@@ -67,7 +68,7 @@ export function useGuardado() {
     try {
       await accion();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo guardar. Intenta de nuevo.");
+      setError(textoError(e, "No se pudo guardar. Intenta de nuevo."));
     } finally {
       setGuardando(false);
     }

@@ -14,9 +14,12 @@ import type { DatosDocumento, DatosIntervencion, ModoIntervencion } from "@/comp
 import type { CategoriaDocumento, TipoDocumento } from "@/lib/fachadas/vista/costos";
 import type { EvaluacionDemo, MomentoArchivo, Orientacion } from "@/lib/fachadas/vista/logica";
 import { diasDeTrabajo, estadoAlGuardar, type EstadoGuardado } from "@/lib/fachadas/vista/real";
+import { conReintento, esErrorDeConexion, MENSAJE_SIN_CONEXION } from "@/lib/fachadas/errorConexion";
 
 function mensaje(error: { message?: string; code?: string } | null, porDefecto: string): string {
   if (!error) return porDefecto;
+  // "TypeError: Failed to fetch": no llegó respuesta del servidor (no es un error de datos ni de permisos).
+  if (esErrorDeConexion(error)) return MENSAJE_SIN_CONEXION;
   if (error.code === "42501" || /row-level security/i.test(error.message ?? "")) {
     return "No tienes permiso para guardar esto.";
   }
@@ -606,7 +609,10 @@ export async function guardarFrecuencias(input: {
     frecuencia_pintura_meses: input.pintura,
   };
   if (input.fase2Disponible) cambios.frecuencia_hojalateria_meses = input.hojalateria;
-  const { data, error } = await supabase.from("fachadas").update(cambios).eq("id", input.fachadaId).select("id");
+  // Guardar los mismos valores dos veces deja todo igual: si se corta la conexión, se reintenta.
+  const { data, error } = await conReintento(() =>
+    supabase.from("fachadas").update(cambios).eq("id", input.fachadaId).select("id"),
+  );
   if (error) throw new Error(mensaje(error, "No se pudieron guardar las frecuencias."));
   if (!data?.length) throw new Error("No tienes permiso para editar esta fachada.");
 }
