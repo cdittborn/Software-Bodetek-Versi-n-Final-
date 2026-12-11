@@ -42,3 +42,22 @@ test("SQL hojalatería servicio/materiales: lista y verificar son solo lectura; 
   }
   assert.match(leer(DOWN), /hojalateria_tipo is not null[\s\S]*raise exception/);
 });
+
+test("SQL marcar 4 hojalaterías como materiales: solo esas 4, solo esa columna; contar y verificar son de lectura", () => {
+  const aplicar = sinComentarios(leer("scripts/marcar-hojalateria-materiales-editor-supabase.sql")).toLowerCase();
+  // Única escritura de datos: poner hojalateria_tipo = 'materiales' en los documentos encontrados.
+  assert.deepEqual(aplicar.match(/update public\.\w+/g), ["update public.fachada_documentos"]);
+  assert.match(aplicar, /set hojalateria_tipo = 'materiales'\s+from hm_ids/);
+  assert.doesNotMatch(aplicar, /delete from public|insert into public|truncate|drop table public|drop column/);
+  for (const [n, c, v] of [["2151", "f-18", "680000"], ["2083", "f-21", "228000"], ["2112", "f-34", "560000"], ["93742", "f-34", "143550"]]) {
+    assert.match(aplicar, new RegExp(`\('${n}', '${c}', ${v}\)`));
+  }
+  // La regla de remuneraciones solo se recrea si era permisiva, y siempre como restrictiva.
+  assert.match(aplicar, /where antes = 'permissive'/);
+  assert.match(aplicar, /as restrictive for select to authenticated using \(public\.ve_fachadas\(\)\)/);
+  for (const ruta of ["scripts/marcar-hojalateria-materiales-0-contar.sql", "scripts/verificar-marcar-hojalateria-materiales.sql"]) {
+    assert.doesNotMatch(sinComentarios(leer(ruta)).toLowerCase(), /\b(delete|update|insert|alter|drop|truncate|create)\b/, ruta);
+  }
+  const deshacer = sinComentarios(leer("scripts/deshacer-marcar-hojalateria-materiales-editor-supabase.sql")).toLowerCase();
+  assert.doesNotMatch(deshacer, /permissive|create policy|drop policy/, "el deshacer nunca vuelve a abrir las remuneraciones");
+});
