@@ -29,7 +29,7 @@ import {
   type DatosCostos,
   type TotalesResumen,
 } from "@/lib/fachadas/vista/planillaCostos";
-import { rangoPeriodo, textoPeriodo, type PeriodoReporte } from "@/lib/fachadas/vista/reportes";
+import { fachadasTrabajadasEnPeriodo, rangoPeriodo, textoPeriodo, type PeriodoReporte } from "@/lib/fachadas/vista/reportes";
 
 export const TIPO_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
@@ -269,6 +269,7 @@ export async function crearExcelCostos(e: EntradaExcelCostos): Promise<ArrayBuff
 
   // ---------- 5. Indicadores ----------
   const generales = indicadoresDemo(datos.fachadas, datos.intervenciones, e.evaluaciones, hoy);
+  const trabajadas = fachadasTrabajadasEnPeriodo(datos.fachadas, datos.intervenciones, desde, hasta, hoy);
   const hoja = libro.addWorksheet("Indicadores", { views: [{ state: "frozen", ySplit: 4 }] });
   hoja.columns = [{ width: 34 }, { width: 18 }, { width: 16 }, { width: 11 }, { width: 70 }];
   hoja.getCell("A1").value = "Costos de Fachadas · Bodetek";
@@ -296,14 +297,28 @@ export async function crearExcelCostos(e: EntradaExcelCostos): Promise<ArrayBuff
     { indicador: "Costo por m²", valor: ind.costoPorM2, formato: PESOS, nota: "Costo total ÷ m² de las fachadas con intervenciones terminadas en el período." },
     { indicador: "Intervenciones terminadas", valor: ind.intervenciones, formato: ENTERO, nota: "Terminadas en el período." },
     {
-      indicador: "Fachadas intervenidas",
+      indicador: "Fachadas trabajadas en el período",
+      valor: trabajadas.fachadas,
+      formato: ENTERO,
+      total: datos.fachadas.length,
+      nota: "Fachadas distintas con al menos un trabajo terminado en el período (una fachada con dos trabajos cuenta una vez).",
+    },
+    {
+      indicador: "m² trabajados en el período",
+      valor: trabajadas.m2,
+      formato: M2,
+      total: trabajadas.m2Total,
+      nota: "m² de las fachadas trabajadas en el período.",
+    },
+    {
+      indicador: "Fachadas al día hoy",
       valor: generales.intervenidas,
       formato: ENTERO,
       total: generales.totalFachadas,
       nota: "Fachadas «al día» o «en ejecución», a la fecha de hoy; no depende del período.",
     },
     {
-      indicador: "m² intervenidos",
+      indicador: "m² al día hoy",
       valor: generales.m2Intervenidos,
       formato: M2,
       total: generales.m2Total,

@@ -68,16 +68,26 @@ test("Excel de costos: «Terminados» del Resumen = indicadores; sin permiso no 
   }
 });
 
-test("Excel de costos: Indicadores con fachadas y m² intervenidos en % y su nota", async () => {
+test("Excel de costos: Indicadores con los mismos nombres que la pantalla (al día hoy / trabajadas en el período)", async () => {
   const libro = await abrir(false);
   const h = libro.getWorksheet("Indicadores")!;
-  const fi = buscarFila(h, "Fachadas intervenidas")!;
+  const fi = buscarFila(h, "Fachadas al día hoy")!;
   assert.equal(fi.getCell(3).value, datos.fachadas.length);
   assert.equal(fi.getCell(4).numFmt, "0.0%");
   assert.match(String(fi.getCell(5).value), /al día.*en ejecución.*a la fecha de hoy; no depende del período/);
-  const m2 = buscarFila(h, "m² intervenidos")!;
+  const m2 = buscarFila(h, "m² al día hoy")!;
   assert.match(String(m2.getCell(5).value), /no depende del período/);
   assert.equal(typeof m2.getCell(4).value, "number");
+  const trab = buscarFila(h, "Fachadas trabajadas en el período")!;
+  const codigos = new Set(
+    datos.intervenciones
+      .filter((i) => i.fechaTermino && i.fechaTermino >= "2026-01-01" && i.fechaTermino <= HOY_DEMO)
+      .map((i) => i.codigo),
+  );
+  assert.ok((trab.getCell(2).value as number) <= codigos.size, "cuenta fachadas distintas, no intervenciones");
+  assert.match(String(trab.getCell(5).value), /una fachada con dos trabajos cuenta una vez/);
+  assert.ok(buscarFila(h, "m² trabajados en el período"));
+  assert.equal(buscarFila(h, "Fachadas intervenidas"), null);
 });
 
 test("Excel de costos: respeta el período elegido", async () => {

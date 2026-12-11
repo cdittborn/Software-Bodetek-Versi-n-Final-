@@ -112,11 +112,42 @@ export function periodoAParams(p: PeriodoReporte): string {
   return `desde=${p.desde}&hasta=${p.hasta}`;
 }
 
+/** Pestaña del Reporte de Fachadas: general (el de siempre) o gerencial. */
+export type VistaReporte = "general" | "gerencial";
+
+/** ?vista=gerencial abre la pestaña gerencial; cualquier otra cosa, la general. */
+export function leerVista(params: { vista?: string | string[] }): VistaReporte {
+  const v = Array.isArray(params.vista) ? params.vista[0] : params.vista;
+  return v === "gerencial" ? "gerencial" : "general";
+}
+
 /** Terminada y con su fecha de término dentro del período. */
 export function terminadaEnPeriodo(i: IntervencionDemo, desde: string, hasta: string, hoy: string): boolean {
   if (estadoIntervencionDemo(i, hoy) !== "terminada") return false;
   const fin = finIntervencion(i);
   return fin >= desde && fin <= hasta;
+}
+
+/**
+ * "Fachadas trabajadas en el período": fachadas DISTINTAS con al menos una intervención terminada en el
+ * período (una fachada con dos trabajos cuenta una vez), y la suma de sus m².
+ * No confundir con "Fachadas al día hoy" (estado de hoy: al día o en ejecución, no depende del período).
+ */
+export function fachadasTrabajadasEnPeriodo(
+  fachadas: FachadaVista[],
+  intervenciones: IntervencionDemo[],
+  desde: string,
+  hasta: string,
+  hoy: string,
+): { fachadas: number; m2: number; m2Total: number; codigos: Set<string> } {
+  const codigos = new Set(intervenciones.filter((i) => terminadaEnPeriodo(i, desde, hasta, hoy)).map((i) => i.codigo));
+  const trabajadas = fachadas.filter((f) => codigos.has(f.codigo));
+  return {
+    fachadas: trabajadas.length,
+    m2: trabajadas.reduce((s, f) => s + m2Fachada(f), 0),
+    m2Total: fachadas.reduce((s, f) => s + m2Fachada(f), 0),
+    codigos,
+  };
 }
 
 // ---------------------------------------------------------------------------------------------
