@@ -27,13 +27,11 @@ import {
 } from "@/components/fachadas/vista/FormulariosCostos";
 import { CATEGORIAS_BLOQUE } from "@/lib/fachadas/vista/costos";
 import { VistaPrincipal } from "@/components/fachadas/vista/VistaPrincipal";
-import { SeccionCostos, type AccionesCostos } from "@/components/fachadas/vista/costos/SeccionCostos";
 import {
   avisoBorrarIntervencion,
   documentosEfectivos,
   partesRecibidas,
   textoRepartoDocumento,
-  type DatosCostos,
 } from "@/lib/fachadas/vista/planillaCostos";
 import {
   estadoFachadaDemo,
@@ -51,11 +49,6 @@ import {
   borrarDocumentoCosto,
   borrarIntervencion,
   borrarPintura,
-  guardarHorasMes,
-  guardarM2Trabajados,
-  guardarRemuneracionMes,
-  guardarReparto,
-  quitarReparto,
   editarDocumentoCosto,
   editarIntervencion,
   guardarDatosFachada,
@@ -87,11 +80,11 @@ export function FachadasVistaReal({
   subtitulo,
   puedeEditar,
   puedeBorrar,
-  verRemuneracion = false,
   puedeEditarEmpresas,
   orientacionDisponible,
   fase2Disponible,
   hrefReporte,
+  hrefCostos,
 }: {
   datos: DatosFachadasVista;
   hoy: string;
@@ -100,8 +93,6 @@ export function FachadasVistaReal({
   puedeEditar: boolean;
   /** Borrar intervenciones, fotos y videos: Gerente General y Administrador. */
   puedeBorrar: boolean;
-  /** Remuneración del personal: solo Gerente General y Administrador. */
-  verRemuneracion?: boolean;
   /** Empresa usuaria (se guarda en Recintos): Gerente General y Administrador, como en Recintos. */
   puedeEditarEmpresas: boolean;
   /** false si el SQL de orientación (20261207120000) todavía no está aplicado. */
@@ -110,6 +101,8 @@ export function FachadasVistaReal({
   fase2Disponible: boolean;
   /** Base de los reportes (…/reporte). Sin esto no se muestran los botones de reporte. */
   hrefReporte?: string;
+  /** Página "Costos de Fachadas". */
+  hrefCostos?: string;
 }) {
   const router = useRouter();
   const [actualizando, startTransition] = useTransition();
@@ -203,19 +196,6 @@ export function FachadasVistaReal({
     toast.success(aviso);
   }
 
-  const costosDisponible = datos.costosDisponible === true;
-  const datosCostos: DatosCostos = useMemo(
-    () => ({ fachadas, intervenciones, documentosCosto, repartos, remuneraciones, horas }),
-    [fachadas, intervenciones, documentosCosto, repartos, remuneraciones, horas],
-  );
-  const accionesCostos: AccionesCostos = {
-    guardarReparto: (documentoId, lineas) => guardarYRefrescar(() => guardarReparto(documentoId, lineas), "Reparto guardado"),
-    quitarReparto: (documentoId) => guardarYRefrescar(() => quitarReparto(documentoId), "Reparto quitado"),
-    guardarM2: (id, m2) => guardarYRefrescar(() => guardarM2Trabajados(id, m2), "m² guardados"),
-    guardarMes: (m, id) => guardarYRefrescar(() => guardarRemuneracionMes(m, id), "Mes guardado"),
-    guardarHoras: (remId, lineas) => guardarYRefrescar(() => guardarHorasMes(remId, lineas), "Horas guardadas"),
-  };
-
   const fachada = abierta ? (porCodigo.get(abierta) ?? null) : null;
   const fachadaDialogo = intervencion ? porCodigo.get(intervencion.codigo) : null;
   const fachadaEvaluar = evaluar ? porCodigo.get(evaluar) : null;
@@ -229,14 +209,27 @@ export function FachadasVistaReal({
     return f ? `${f.codigo} · ${nombreFachada(f)}` : codigo;
   };
 
-  const botonReporte = hrefReporte ? (
-    <Link
-      href={hrefReporte}
-      className="inline-flex min-h-11 items-center rounded-md border border-neutral-300 bg-white px-4 text-sm"
-    >
-      Reporte general
-    </Link>
-  ) : null;
+  const botonReporte =
+    hrefReporte || hrefCostos ? (
+      <>
+        {hrefReporte ? (
+          <Link
+            href={hrefReporte}
+            className="inline-flex min-h-11 items-center rounded-md border border-neutral-300 bg-white px-4 text-sm"
+          >
+            Reporte general
+          </Link>
+        ) : null}
+        {hrefCostos ? (
+          <Link
+            href={hrefCostos}
+            className="inline-flex min-h-11 items-center rounded-md border border-neutral-300 bg-white px-4 text-sm"
+          >
+            Costos
+          </Link>
+        ) : null}
+      </>
+    ) : null;
 
   const acciones = puedeEditar ? (
     <>
@@ -369,22 +362,6 @@ export function FachadasVistaReal({
             hoy={hoy}
             onAbrirFicha={abrirFicha}
             proximaPorCodigo={proximaPorCodigo}
-            costos={
-              <SeccionCostos
-                datos={datosCostos}
-                hoy={hoy}
-                verRemuneracion={verRemuneracion}
-                puedeEditar={puedeEditar && costosDisponible}
-                puedeBorrar={puedeBorrar && costosDisponible}
-                nombreProveedor={nombreProveedor}
-                acciones={costosDisponible ? accionesCostos : undefined}
-                aviso={
-                  costosDisponible
-                    ? null
-                    : "Repartos, m² trabajados y remuneración se activan cuando se aplique el SQL de costos. Mientras, cada factura cuenta 100% para su intervención."
-                }
-              />
-            }
           />
         )}
       </div>

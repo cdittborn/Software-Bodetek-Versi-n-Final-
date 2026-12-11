@@ -5,7 +5,7 @@ import { isSubtipoFachadas } from "@/lib/trabajos";
 import { leerCategoria, leerSubtipo } from "@/lib/categorias/lectura";
 import { hoyIsoChile } from "@/lib/fachadas/ficha";
 import { logErrorFachadas } from "@/lib/fachadas/log";
-import { reporteHref } from "@/lib/fachadas/rutas";
+import { costosHref, reporteHref } from "@/lib/fachadas/rutas";
 import { cargarFachadasVista } from "@/lib/fachadas/vista/cargarReal";
 import { FachadasVistaReal } from "@/components/fachadas/vista/FachadasVistaReal";
 
@@ -66,11 +66,11 @@ export default async function FachadasSubtipoPage({ params }: PageProps) {
       subtitulo={categoria.nombre}
       puedeEditar={permiso?.puede_editar === true}
       puedeBorrar={perfil?.rol === "admin" || perfil?.rol === "pablo"}
-      verRemuneracion={perfil?.rol === "admin" || perfil?.rol === "pablo"}
       puedeEditarEmpresas={perfil?.rol === "admin" || perfil?.rol === "pablo"}
       orientacionDisponible={carga.orientacionDisponible}
       fase2Disponible={carga.fase2Disponible}
       hrefReporte={reporteHref(categoriaId, subtipoId)}
+      hrefCostos={costosHref(categoriaId, subtipoId)}
     />
   );
 }

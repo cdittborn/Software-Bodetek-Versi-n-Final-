@@ -12,6 +12,11 @@ export function reporteHref(categoriaId: string, subtipoId: string): string {
   return `${subtipoHref(categoriaId, subtipoId)}/reporte`;
 }
 
+/** Página "Costos de Fachadas" (…/costos). */
+export function costosHref(categoriaId: string, subtipoId: string): string {
+  return `${subtipoHref(categoriaId, subtipoId)}/costos`;
+}
+
 export function intervencionHref(
   categoriaId: string,
   subtipoId: string,

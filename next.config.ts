@@ -29,6 +29,10 @@ const nextConfig: NextConfig = {
           destination: `${FACHADAS_DEST}/reporte`,
         },
         {
+          source: `${FACHADAS_SRC}/costos`,
+          destination: `${FACHADAS_DEST}/costos`,
+        },
+        {
           source: `${FACHADAS_SRC}/f/:fachadaId/i/:intervencionId`,
           destination: `${FACHADAS_DEST}/f/:fachadaId/i/:intervencionId`,
         },
