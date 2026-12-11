@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getAuthUser } from "@/lib/supabase/sesion";
+import { getAuthUser, getPerfil } from "@/lib/supabase/sesion";
+import { puedeVerRemuneracion } from "@/lib/fachadas/vista/planillaCostos";
 import { isSubtipoFachadas } from "@/lib/trabajos";
 import { leerCategoria, leerSubtipo } from "@/lib/categorias/lectura";
 import { logErrorFachadas } from "@/lib/fachadas/log";
@@ -14,17 +15,21 @@ export async function cargarParaReporte(
   categoriaId: string,
   subtipoId: string,
   origen: string,
-): Promise<CargaFachadasVista> {
+): Promise<CargaFachadasVista & { verRemuneracion: boolean }> {
   const supabase = await createClient();
   const user = await getAuthUser();
   if (!user) redirect("/login");
 
-  const [categoria, subtipo] = await Promise.all([leerCategoria(supabase, categoriaId), leerSubtipo(supabase, subtipoId)]);
+  const [categoria, subtipo, perfil] = await Promise.all([
+    leerCategoria(supabase, categoriaId),
+    leerSubtipo(supabase, subtipoId),
+    getPerfil(user.id),
+  ]);
   if (!categoria || !subtipo || subtipo.categoria_id !== categoriaId || !isSubtipoFachadas(subtipo.clave)) {
     notFound();
   }
 
   const carga = await cargarFachadasVista(supabase);
   if (!carga.ok) logErrorFachadas(origen, carga.error);
-  return carga;
+  return { ...carga, verRemuneracion: puedeVerRemuneracion(perfil?.rol ?? null) };
 }

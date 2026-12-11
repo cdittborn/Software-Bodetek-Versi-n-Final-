@@ -6,6 +6,9 @@ import { useRouter } from "next/navigation";
 import { PlanoFachadas } from "@/components/fachadas/plano/PlanoFachadas";
 import { ChipEstado } from "@/components/fachadas/vista/VistaPrincipal";
 import { BotonPdf } from "@/components/fachadas/vista/reportes/BotonPdf";
+import { IndicadoresCostosVista } from "@/components/fachadas/vista/costos/TablasCostos";
+import { indicadoresCostos } from "@/lib/fachadas/vista/planillaCostos";
+import { rangoPeriodo } from "@/lib/fachadas/vista/reportes";
 import { ESTADOS_PLANO, type EstadoPlano } from "@/lib/fachadas/plano";
 import {
   formatoFecha,
@@ -109,7 +112,10 @@ export function ReporteGeneralFachadas({
   periodoInicial,
   hrefVolver,
   hrefReporte,
+  verRemuneracion = false,
 }: {
+  /** Remuneración del personal: solo Gerente General y Administrador. */
+  verRemuneracion?: boolean;
   datos: DatosFachadasVista;
   hoy: string;
   periodoInicial: PeriodoReporte;
@@ -132,6 +138,20 @@ export function ReporteGeneralFachadas({
     return (id: string | null) => (id ? (porId.get(id) ?? null) : null);
   }, [datos.proveedores]);
   const rep = useMemo(() => reporteGeneral(datos, periodo, hoy, nombreProveedor), [datos, periodo, hoy, nombreProveedor]);
+  const costos = useMemo(() => {
+    const { desde, hasta } = rangoPeriodo(periodo);
+    return indicadoresCostos(
+      {
+        fachadas: datos.fachadas,
+        intervenciones: datos.intervenciones,
+        documentosCosto: datos.documentosCosto,
+        repartos: datos.repartos ?? [],
+        remuneraciones: datos.remuneraciones ?? [],
+        horas: datos.horas ?? [],
+      },
+      { desde, hasta, hoy, verRemuneracion, nombreProveedor },
+    );
+  }, [datos, periodo, hoy, verRemuneracion, nombreProveedor]);
   const anioActual = anioDe(hoy);
   // Opción elegida en el selector. Un año distinto de este y el anterior (link guardado) se muestra como "Año 2023".
   const opcion = modoRango
@@ -177,7 +197,7 @@ export function ReporteGeneralFachadas({
               const { crearPdfGeneral, planoAImagen } = await import("@/lib/fachadas/vista/pdfReportes");
               const plano = await planoAImagen(planoRef.current?.querySelector("svg[data-plano]") ?? null);
               avance("Armando el PDF…");
-              const doc = crearPdfGeneral(rep, { periodo: textoDelPeriodo, hoy, plano });
+              const doc = crearPdfGeneral(rep, { periodo: textoDelPeriodo, hoy, plano, costos });
               return {
                 blob: doc.output("blob"),
                 nombre: nombreArchivoPdf(`Reporte Fachadas ${periodo.tipo === "anio" ? `${periodo.anio}` : `${rep.desde} a ${rep.hasta}`}`),
@@ -258,12 +278,17 @@ export function ReporteGeneralFachadas({
           />
           <Tarjeta titulo="m² intervenidos" valor={formatoM2(ind.m2Intervenidos)} />
           <Tarjeta
-            titulo="Costo total (neto)"
-            valor={formatoPesos(ind.costoTotal)}
-            nota={ind.costoEstimado ? `Incluye ${formatoPesos(ind.costoEstimado)} estimado` : "Según facturas y boletas"}
+            titulo="Costo por m²"
+            valor={costos.costoPorM2 != null ? formatoPesos(costos.costoPorM2) : "Sin dato"}
+            nota={verRemuneracion ? "Incluye remuneración" : undefined}
           />
-          <Tarjeta titulo="Costo por m²" valor={ind.costoPorM2 != null ? formatoPesos(ind.costoPorM2) : "Sin dato"} />
+          <Tarjeta
+            titulo="Intervenciones terminadas"
+            valor={String(ind.intervenciones)}
+            nota={ind.costoEstimado ? `${formatoPesos(ind.costoEstimado)} del costo es estimado` : "Costo según facturas y boletas"}
+          />
         </div>
+        <IndicadoresCostosVista ind={costos} />
 
         <SeccionReporte titulo="Plano con el estado de cada fachada" nota={`Estado al ${formatoFecha(hoy)}`}>
           <div ref={planoRef}>

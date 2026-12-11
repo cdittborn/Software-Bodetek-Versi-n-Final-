@@ -8,6 +8,7 @@
  * Período: por año calendario (enero a diciembre), últimos 12 meses o desde/hasta.
  */
 
+import { documentosEfectivos } from "@/lib/fachadas/vista/planillaCostos";
 import type { EstadoPlano } from "@/lib/fachadas/plano";
 import {
   bloqueCosto,
@@ -252,13 +253,15 @@ function ordenProximas(a: ProximaVista, b: ProximaVista): number {
 }
 
 export function reporteGeneral(
-  datos: Pick<DatosFachadasVista, "fachadas" | "intervenciones" | "evaluaciones" | "documentosCosto">,
+  datos: Pick<DatosFachadasVista, "fachadas" | "intervenciones" | "evaluaciones" | "documentosCosto" | "repartos">,
   periodo: PeriodoReporte,
   hoy: string,
   nombreProveedor: (id: string | null) => string | null,
 ): ReporteGeneral {
   const { desde, hasta } = rangoPeriodo(periodo);
-  const { fachadas, intervenciones, evaluaciones, documentosCosto } = datos;
+  const { fachadas, intervenciones, evaluaciones } = datos;
+  // Facturas repartidas: cada intervención cuenta solo su parte.
+  const documentosCosto = documentosEfectivos(datos.documentosCosto, datos.repartos ?? []);
   const enPeriodo = intervenciones.filter((i) => terminadaEnPeriodo(i, desde, hasta, hoy));
 
   const costoPorCodigo = new Map<string, { total: number; estimado: boolean }>();
@@ -352,7 +355,7 @@ export type ReporteFachada = {
 export function reporteFachada(
   datos: Pick<
     DatosFachadasVista,
-    "fachadas" | "intervenciones" | "evaluaciones" | "documentosCosto" | "archivos" | "pinturas"
+    "fachadas" | "intervenciones" | "evaluaciones" | "documentosCosto" | "archivos" | "pinturas" | "repartos"
   >,
   codigo: string,
   hoy: string,
@@ -365,7 +368,7 @@ export function reporteFachada(
     .sort((a, b) => b.fechaInicio.localeCompare(a.fechaInicio));
   const evaluacion = datos.evaluaciones[codigo] ?? null;
   const intervenciones: IntervencionReporte[] = propias.map((i) => {
-    const docs = datos.documentosCosto.filter((d) => d.intervencionId === i.id);
+    const docs = documentosEfectivos(datos.documentosCosto, datos.repartos ?? []).filter((d) => d.intervencionId === i.id);
     const bloques: IntervencionReporte["bloques"] = [
       { ...bloqueCosto("principal", docs, i.proveedorId ?? null), nombreProveedor: nombreProveedor(i.proveedorId ?? null) },
     ];

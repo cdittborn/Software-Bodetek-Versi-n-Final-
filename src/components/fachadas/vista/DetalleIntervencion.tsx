@@ -14,6 +14,7 @@ import {
   type PinturaUsada,
 } from "@/lib/fachadas/vista/costos";
 import { formatoFecha, formatoPesos, type IntervencionDemo } from "@/lib/fachadas/vista/logica";
+import type { ParteDocumento } from "@/lib/fachadas/vista/planillaCostos";
 
 export type AccionesDetalle = {
   /** Sin estas funciones (sin permiso de edición) solo se muestra. */
@@ -25,6 +26,8 @@ export type AccionesDetalle = {
   onAgregarPintura?: (intervencion: IntervencionDemo) => void;
   /** Solo Gerente General y Administrador. */
   onBorrarPintura?: (pintura: PinturaUsada) => Promise<void>;
+  /** "Repartida: F-12 $… · F-14 $…" bajo una factura repartida (null si no lo está). */
+  textoReparto?: (documento: DocumentoCosto) => string | null;
 };
 
 const BOTON = "min-h-9 rounded-md border border-neutral-300 bg-white px-3 text-xs font-medium";
@@ -143,6 +146,9 @@ function Bloque({
                 {d.nota ? (
                   <span className="mt-0.5 block whitespace-pre-line text-xs text-neutral-700">Nota: {d.nota}</span>
                 ) : null}
+                {acciones.textoReparto?.(d) ? (
+                  <span className="mt-0.5 block text-xs font-medium text-violet-800">{acciones.textoReparto(d)}</span>
+                ) : null}
               </span>
               <span className="flex gap-1">
                 {acciones.onEditarDocumento ? (
@@ -150,7 +156,17 @@ function Bloque({
                     Editar
                   </button>
                 ) : null}
-                {acciones.onBorrarDocumento ? <BotonBorrarDocumento documento={d} onBorrar={acciones.onBorrarDocumento} /> : null}
+                {acciones.onBorrarDocumento ? (
+                  <BotonBorrarDocumento
+                    documento={d}
+                    onBorrar={acciones.onBorrarDocumento}
+                    aviso={
+                      acciones.textoReparto?.(d)
+                        ? `Esta factura está repartida (${acciones.textoReparto(d)}). Al borrarla, esas partes dejan de sumar en las otras intervenciones.`
+                        : null
+                    }
+                  />
+                ) : null}
               </span>
             </li>
           ))}
@@ -175,14 +191,18 @@ function Bloque({
 export function BotonBorrarDocumento<D extends { nombre: string }>({
   documento,
   onBorrar,
+  aviso = null,
 }: {
   documento: D;
   onBorrar: (documento: D) => Promise<void>;
+  /** Advertencia extra en la confirmación (ej. factura repartida). */
+  aviso?: string | null;
 }) {
   const [borrando, setBorrando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function borrar() {
-    if (!window.confirm(`¿Borrar el documento «${documento.nombre}» y su archivo? No se puede deshacer.`)) return;
+    const texto = `¿Borrar el documento «${documento.nombre}» y su archivo? No se puede deshacer.`;
+    if (!window.confirm(aviso ? `${aviso}\n\n${texto}` : texto)) return;
     setError(null);
     setBorrando(true);
     try {
@@ -219,8 +239,13 @@ export function DetalleIntervencion({
   pinturas,
   pinturaDisponible,
   nombreProveedor,
+  recibidas = [],
+  codigoDe,
   ...acciones
 }: AccionesDetalle & {
+  /** Partes de facturas subidas en otras intervenciones que le tocan a esta. */
+  recibidas?: ParteDocumento[];
+  codigoDe?: (intervencionId: string) => string;
   intervencion: IntervencionDemo;
   /** Documentos de esta intervención. */
   documentos: DocumentoCosto[];
@@ -233,7 +258,7 @@ export function DetalleIntervencion({
   const [borrando, setBorrando] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const conHojalateria = tieneBloqueHojalateria(intervencion, documentos);
-  const cantidad = documentos.length + pinturas.length;
+  const cantidad = documentos.length + pinturas.length + recibidas.length;
 
   async function borrar(p: PinturaUsada) {
     if (!acciones.onBorrarPintura) return;
@@ -280,6 +305,31 @@ export function DetalleIntervencion({
           >
             + Agregar hojalatería (otro proveedor)
           </button>
+        ) : null}
+
+        {recibidas.length ? (
+          <div className="rounded-lg border border-violet-200 bg-violet-50 p-3">
+            <h4 className="text-sm font-semibold">Partes de facturas de otras intervenciones</h4>
+            <ul className="mt-2 divide-y divide-violet-100 text-sm">
+              {recibidas.map((p) => (
+                <li key={`${p.documento.id}-${p.numeroParte}`} className="py-2">
+                  {TIPO_DOCUMENTO_FACHADA_LABEL[p.documento.tipo]}
+                  {p.documento.numero ? ` N° ${p.documento.numero}` : ""} · {formatoPesos(p.monto)} neto
+                  <span className="block text-xs text-neutral-600">
+                    {[
+                      CATEGORIA_DOCUMENTO_FACHADA_LABEL[p.documento.categoria],
+                      p.documento.proveedorId ? nombreProveedor(p.documento.proveedorId) : null,
+                      `subida en ${codigoDe ? codigoDe(p.documento.intervencionId) : "otra intervención"}`,
+                      `parte ${p.numeroParte} de ${p.totalPartes}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1 text-xs text-neutral-600">Ya suman en el costo de arriba. Se editan en Costos › «Facturas y repartos».</p>
+          </div>
         ) : null}
 
         <div className="rounded-lg border border-neutral-200 p-3">

@@ -15,6 +15,7 @@ import {
   type TipoDocumentoFachada,
 } from "@/lib/fachadas/indicadores";
 import type { CategoriaDocumento, DocumentoCosto, PinturaUsada, TipoDocumento } from "@/lib/fachadas/vista/costos";
+import type { HorasIntervencion, RemuneracionMes, RepartoDocumento } from "@/lib/fachadas/vista/planillaCostos";
 import {
   TIPOS_DEMO,
   TIPO_DEMO_LABEL,
@@ -147,6 +148,13 @@ export type DatosFachadasVista = {
   proveedores: ProveedorVista[];
   /** true si existe fachada_documentos.nota (SQL 20261210120000 aplicado). */
   notaDocumentos?: boolean;
+  /** true si están las tablas de costos (SQL 20261211120000 aplicado): repartos, m² trabajados y remuneración. */
+  costosDisponible?: boolean;
+  /** Partes de facturas y boletas repartidas (fachada_documento_repartos). */
+  repartos?: RepartoDocumento[];
+  /** Solo llegan para Gerente General y Administrador (RLS); para el resto, vacías. */
+  remuneraciones?: RemuneracionMes[];
+  horas?: HorasIntervencion[];
 };
 
 function numero(valor: number | string | null | undefined): number | null {
@@ -446,4 +454,80 @@ export function diasDeTrabajo(inicio: string, termino: string | null): number {
   const b = Date.parse(`${termino}T00:00:00Z`);
   if (!Number.isFinite(a) || !Number.isFinite(b) || b < a) return 1;
   return Math.round((b - a) / 86_400_000) + 1;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Costos (SQL 20261211120000): repartos, m² trabajados y remuneración
+// ---------------------------------------------------------------------------------------------
+
+export type FilaRepartoDb = {
+  id: string;
+  documento_id: string;
+  intervencion_id: string | null;
+  detalle_fuera: string | null;
+  monto_neto: number | string;
+};
+
+export type FilaRemuneracionDb = {
+  id: string;
+  mes: string;
+  monto_total: number | string;
+  horas_totales: number | string;
+  nota: string | null;
+};
+
+export type FilaHorasDb = {
+  id: string;
+  remuneracion_id: string;
+  intervencion_id: string;
+  horas: number | string;
+};
+
+export function aRepartos(filas: FilaRepartoDb[]): RepartoDocumento[] {
+  return filas.map((r) => ({
+    id: r.id,
+    documentoId: r.documento_id,
+    intervencionId: r.intervencion_id,
+    detalleFuera: r.detalle_fuera,
+    montoNeto: Number(r.monto_neto) || 0,
+  }));
+}
+
+export function aRemuneraciones(filas: FilaRemuneracionDb[]): RemuneracionMes[] {
+  return filas.map((r) => ({
+    id: r.id,
+    mes: r.mes.slice(0, 7),
+    montoTotal: Number(r.monto_total) || 0,
+    horasTotales: Number(r.horas_totales) || 0,
+    nota: r.nota,
+  }));
+}
+
+export function aHoras(filas: FilaHorasDb[]): HorasIntervencion[] {
+  return filas.map((h) => ({
+    id: h.id,
+    remuneracionId: h.remuneracion_id,
+    intervencionId: h.intervencion_id,
+    horas: Number(h.horas) || 0,
+  }));
+}
+
+/** Pone los m² trabajados (fachada_intervenciones.m2_trabajados) en cada intervención. */
+export function conM2Trabajados(
+  intervenciones: IntervencionDemo[],
+  filas: { id: string; m2_trabajados: number | string | null }[],
+): IntervencionDemo[] {
+  const porId = new Map(filas.map((f) => [f.id, f.m2_trabajados == null ? null : Number(f.m2_trabajados)]));
+  return intervenciones.map((i) => {
+    const m2 = porId.get(i.id);
+    return { ...i, m2Trabajados: m2 != null && Number.isFinite(m2) && m2 > 0 ? m2 : null };
+  });
+}
+
+/** El SQL de costos (20261211120000) todavía no está aplicado. */
+export function esFaltaCostos(mensaje: string | undefined): boolean {
+  const m = (mensaje ?? "").toLowerCase();
+  return ["fachada_documento_repartos", "fachada_remuneraciones", "fachada_remuneracion_horas", "m2_trabajados"].some((c) =>
+    m.includes(c),
+  );
 }

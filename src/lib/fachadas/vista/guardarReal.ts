@@ -20,6 +20,16 @@ function mensaje(error: { message?: string; code?: string } | null, porDefecto: 
   if (error.code === "42501" || /row-level security/i.test(error.message ?? "")) {
     return "No tienes permiso para guardar esto.";
   }
+  // La base no deja borrar una intervención que recibe parte de una factura o tiene horas de remuneración.
+  if (error.code === "23503" && /fachada_documento_repartos|fachada_remuneracion_horas/.test(error.message ?? "")) {
+    return (
+      "No se puede borrar: esta intervención recibe parte de una factura repartida o tiene horas de remuneración. " +
+      "Primero quítala de ahí (Costos › «Facturas y repartos» o «Remuneración personal»)."
+    );
+  }
+  if (error.code === "23505" && /fachada_remuneraciones_mes_unico/.test(error.message ?? "")) {
+    return "Ese mes ya tiene remuneración ingresada.";
+  }
   return error.message || porDefecto;
 }
 
@@ -209,8 +219,20 @@ export async function subirDocumento(fachadaId: string, datos: DatosDocumento): 
   }
 }
 
-export async function borrarIntervencion(id: string): Promise<void> {
+/**
+ * Borra una intervención. Si sus propias facturas están repartidas, primero se quitan esas partes
+ * (si no, la base no deja borrarla: la intervención también recibe su propia parte).
+ * Quien llama ya avisó y revisó que no reciba partes de otras facturas ni tenga horas de remuneración.
+ */
+export async function borrarIntervencion(id: string, documentosConReparto: string[] = []): Promise<void> {
   const supabase = createClient();
+  if (documentosConReparto.length) {
+    const { error: errRepartos } = await supabase
+      .from("fachada_documento_repartos")
+      .delete()
+      .in("documento_id", documentosConReparto);
+    if (errRepartos) throw new Error(mensaje(errRepartos, "No se pudieron quitar los repartos de sus facturas."));
+  }
   const { error, count } = await supabase
     .from("fachada_intervenciones")
     .delete({ count: "exact" })
@@ -577,4 +599,155 @@ export async function guardarFrecuencias(input: {
   const { data, error } = await supabase.from("fachadas").update(cambios).eq("id", input.fachadaId).select("id");
   if (error) throw new Error(mensaje(error, "No se pudieron guardar las frecuencias."));
   if (!data?.length) throw new Error("No tienes permiso para editar esta fachada.");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Costos (SQL 20261211120000): repartos, m² trabajados y remuneración
+// ---------------------------------------------------------------------------------------------
+
+type LineaRepartoGuardar = { intervencionId: string | null; detalleFuera: string | null; montoNeto: number };
+
+/**
+ * Guarda el reparto de una factura o boleta: actualiza las partes que siguen, agrega las nuevas y quita
+ * las que ya no están. Quitar partes: solo Gerente General y Administrador (RLS de borrar).
+ * Antes de llamar, el formulario revisó que cuadre (erroresReparto).
+ */
+export async function guardarReparto(documentoId: string, lineas: LineaRepartoGuardar[]): Promise<void> {
+  const supabase = createClient();
+  const { data: actuales, error: errLeer } = await supabase
+    .from("fachada_documento_repartos")
+    .select("id, intervencion_id")
+    .eq("documento_id", documentoId);
+  if (errLeer) throw new Error(mensaje(errLeer, "No se pudo leer el reparto actual."));
+  const existentes = (actuales ?? []) as { id: string; intervencion_id: string | null }[];
+  const { data: usuario } = await supabase.auth.getUser();
+
+  const mismaParte = (e: { intervencion_id: string | null }, l: LineaRepartoGuardar) => e.intervencion_id === l.intervencionId;
+  const quitar = existentes.filter((e) => !lineas.some((l) => mismaParte(e, l)));
+  if (quitar.length) {
+    const { error, count } = await supabase
+      .from("fachada_documento_repartos")
+      .delete({ count: "exact" })
+      .in(
+        "id",
+        quitar.map((q) => q.id),
+      );
+    if (error) throw new Error(mensaje(error, "No se pudo quitar una parte del reparto."));
+    if (count !== quitar.length) {
+      throw new Error("Solo el Gerente General y el Administrador pueden quitar destinos de un reparto. No se cambió nada.");
+    }
+  }
+  for (const l of lineas) {
+    const previa = existentes.find((e) => mismaParte(e, l));
+    const fila = { monto_neto: l.montoNeto, detalle_fuera: l.intervencionId ? null : (l.detalleFuera?.trim() ?? null) };
+    if (previa) {
+      const { error, count } = await supabase
+        .from("fachada_documento_repartos")
+        .update(fila, { count: "exact" })
+        .eq("id", previa.id);
+      if (error) throw new Error(mensaje(error, "No se pudo guardar el reparto."));
+      if (count === 0) throw new Error("No tienes permiso para cambiar este reparto.");
+    } else {
+      const { error } = await supabase.from("fachada_documento_repartos").insert({
+        ...fila,
+        documento_id: documentoId,
+        intervencion_id: l.intervencionId,
+        created_by: usuario.user?.id ?? null,
+      });
+      if (error) throw new Error(mensaje(error, "No se pudo guardar el reparto."));
+    }
+  }
+}
+
+/** Deja una factura sin repartir (vuelve a contar 100% para su intervención). Gerente General y Administrador. */
+export async function quitarReparto(documentoId: string): Promise<void> {
+  const supabase = createClient();
+  const { error, count } = await supabase
+    .from("fachada_documento_repartos")
+    .delete({ count: "exact" })
+    .eq("documento_id", documentoId);
+  if (error) throw new Error(mensaje(error, "No se pudo quitar el reparto."));
+  if (count === 0) throw new Error("Solo el Gerente General y el Administrador pueden quitar un reparto.");
+}
+
+/** m² trabajados de una intervención (null = usar los m² de la fachada). */
+export async function guardarM2Trabajados(intervencionId: string, m2: number | null): Promise<void> {
+  const supabase = createClient();
+  const { error, count } = await supabase
+    .from("fachada_intervenciones")
+    .update({ m2_trabajados: m2 }, { count: "exact" })
+    .eq("id", intervencionId);
+  if (error) throw new Error(mensaje(error, "No se pudieron guardar los m²."));
+  if (count === 0) throw new Error("No tienes permiso para cambiar los m².");
+}
+
+/** Remuneración de un mes ("2026-11"): crea o corrige. Solo Gerente General y Administrador (RLS). */
+export async function guardarRemuneracionMes(
+  datos: { mes: string; montoTotal: number; horasTotales: number; nota: string | null },
+  id?: string,
+): Promise<void> {
+  const supabase = createClient();
+  const fila = {
+    mes: `${datos.mes}-01`,
+    monto_total: datos.montoTotal,
+    horas_totales: datos.horasTotales,
+    nota: datos.nota?.trim() || null,
+  };
+  if (id) {
+    const { error, count } = await supabase
+      .from("fachada_remuneraciones")
+      .update(fila, { count: "exact" })
+      .eq("id", id);
+    if (error) throw new Error(mensaje(error, "No se pudo guardar el mes."));
+    if (count === 0) throw new Error("Solo el Gerente General y el Administrador pueden cambiar la remuneración.");
+    return;
+  }
+  const { data: usuario } = await supabase.auth.getUser();
+  const { error } = await supabase.from("fachada_remuneraciones").insert({ ...fila, created_by: usuario.user?.id ?? null });
+  if (error) throw new Error(mensaje(error, "No se pudo guardar el mes."));
+}
+
+/** Horas por intervención de un mes: actualiza, agrega y quita para que quede igual a la lista. */
+export async function guardarHorasMes(
+  remuneracionId: string,
+  lineas: { intervencionId: string; horas: number }[],
+): Promise<void> {
+  const supabase = createClient();
+  const { data: actuales, error: errLeer } = await supabase
+    .from("fachada_remuneracion_horas")
+    .select("id, intervencion_id")
+    .eq("remuneracion_id", remuneracionId);
+  if (errLeer) throw new Error(mensaje(errLeer, "No se pudieron leer las horas."));
+  const existentes = (actuales ?? []) as { id: string; intervencion_id: string }[];
+  const quitar = existentes.filter((e) => !lineas.some((l) => l.intervencionId === e.intervencion_id));
+  if (quitar.length) {
+    const { error } = await supabase
+      .from("fachada_remuneracion_horas")
+      .delete()
+      .in(
+        "id",
+        quitar.map((q) => q.id),
+      );
+    if (error) throw new Error(mensaje(error, "No se pudieron quitar horas."));
+  }
+  const { data: usuario } = await supabase.auth.getUser();
+  for (const l of lineas) {
+    const previa = existentes.find((e) => e.intervencion_id === l.intervencionId);
+    if (previa) {
+      const { error, count } = await supabase
+        .from("fachada_remuneracion_horas")
+        .update({ horas: l.horas }, { count: "exact" })
+        .eq("id", previa.id);
+      if (error) throw new Error(mensaje(error, "No se pudieron guardar las horas."));
+      if (count === 0) throw new Error("Solo el Gerente General y el Administrador pueden cambiar las horas.");
+    } else {
+      const { error } = await supabase.from("fachada_remuneracion_horas").insert({
+        remuneracion_id: remuneracionId,
+        intervencion_id: l.intervencionId,
+        horas: l.horas,
+        created_by: usuario.user?.id ?? null,
+      });
+      if (error) throw new Error(mensaje(error, "No se pudieron guardar las horas."));
+    }
+  }
 }
