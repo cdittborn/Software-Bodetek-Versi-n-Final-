@@ -32,6 +32,7 @@ import {
   type LineaReparto,
 } from "@/lib/fachadas/vista/planillaCostos";
 import { anioDe, rangoPeriodo, textoPeriodo, ultimos12Meses, type PeriodoReporte } from "@/lib/fachadas/vista/reportes";
+import { textoError } from "@/lib/fachadas/errorConexion";
 
 /** "servicio" = Proveedores - Mano de obra; "suministro" = Materiales (se mantienen los nombres de los links). */
 export type Pestana = "resumen" | "servicio" | "suministro" | "hojalateria" | "facturas" | "remuneracion";
@@ -157,7 +158,7 @@ export function SeccionCostos({
       setOk(aviso);
       return true;
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo guardar.");
+      setError(textoError(e, "No se pudo guardar."));
       return false;
     } finally {
       setOcupado(false);

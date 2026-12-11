@@ -60,6 +60,7 @@ import type {
   MediaFachada,
 } from "@/lib/fachadas/tipos";
 import type { ProveedorOption } from "@/lib/proveedores";
+import { textoError } from "@/lib/fachadas/errorConexion";
 
 function labelEstadoDoc(doc: DocumentoFachada): string {
   if (doc.tipoDocumento === "cotizacion") {
@@ -192,7 +193,7 @@ export function DetalleFachadaVista({
       const id = await crearIntervencion(fachada.id);
       router.push(intervencionHref(categoriaId, subtipoId, fachada.id, id));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo crear");
+      setError(textoError(err, "No se pudo crear"));
       setBusy(false);
     }
   }
@@ -208,7 +209,7 @@ export function DetalleFachadaVista({
       await borrarFachada(fachada.id);
       router.push(subtipoHref(categoriaId, subtipoId));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo eliminar");
+      setError(textoError(err, "No se pudo eliminar"));
       setBusy(false);
     }
   }

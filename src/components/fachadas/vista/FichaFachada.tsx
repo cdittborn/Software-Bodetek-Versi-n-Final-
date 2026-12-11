@@ -36,6 +36,7 @@ import {
   type IntervencionDemo,
   type MomentoArchivo,
 } from "@/lib/fachadas/vista/logica";
+import { textoError } from "@/lib/fachadas/errorConexion";
 
 const COLOR_VENCIMIENTO = {
   vencido: "bg-red-50 text-red-700",
@@ -397,7 +398,7 @@ export function FichaFachada({
     try {
       await accion();
     } catch (e) {
-      setErrorAccion(e instanceof Error ? e.message : "No se pudo hacer el cambio.");
+      setErrorAccion(textoError(e, "No se pudo hacer el cambio."));
     } finally {
       setOcupado(false);
     }
@@ -423,7 +424,7 @@ export function FichaFachada({
     try {
       await onSubirArchivos(momento, files);
     } catch (e) {
-      setErrorAccion(e instanceof Error ? e.message : "No se pudo subir.");
+      setErrorAccion(textoError(e, "No se pudo subir."));
     } finally {
       setSubiendo(null);
     }
@@ -444,7 +445,7 @@ export function FichaFachada({
     try {
       await onBorrarIntervencion(i);
     } catch (e) {
-      setErrorAccion(e instanceof Error ? e.message : "No se pudo borrar.");
+      setErrorAccion(textoError(e, "No se pudo borrar."));
     }
   }
 
