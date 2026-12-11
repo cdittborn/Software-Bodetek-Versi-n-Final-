@@ -94,6 +94,23 @@ export function DemoCostos() {
           nombreProveedor={nombreProveedor}
           acciones={acciones}
           pestanaInicial="resumen"
+          onDescargarExcel={async (periodo) => {
+            const { crearExcelCostos, nombreArchivoExcelCostos, TIPO_XLSX } = await import("@/lib/fachadas/vista/excelCostos");
+            const archivo = await crearExcelCostos({
+              datos: datosVisibles,
+              evaluaciones: {},
+              periodo,
+              hoy: HOY_DEMO,
+              verRemuneracion,
+              nombreProveedor,
+            });
+            const url = URL.createObjectURL(new Blob([archivo], { type: TIPO_XLSX }));
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `DEMO ${nombreArchivoExcelCostos(HOY_DEMO)}`;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          }}
         />
       </div>
     </main>

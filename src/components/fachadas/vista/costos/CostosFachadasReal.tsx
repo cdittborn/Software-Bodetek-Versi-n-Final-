@@ -15,6 +15,18 @@ import {
   quitarReparto,
 } from "@/lib/fachadas/vista/guardarReal";
 
+/** Descarga un archivo generado en el navegador. */
+function descargar(datos: BlobPart, tipo: string, nombre: string) {
+  const url = URL.createObjectURL(new Blob([datos], { type: tipo }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = nombre;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 /**
  * Página "Costos de Fachadas" conectada a la base: tarjetas, período y pestañas
  * (Resumen, Servicio, Suministro, Facturas y repartos, Remuneración personal).
@@ -107,6 +119,18 @@ export function CostosFachadasReal({
           nombreProveedor={nombreProveedor}
           acciones={costosDisponible ? acciones : undefined}
           pestanaInicial="resumen"
+          onDescargarExcel={async (periodo) => {
+            const { crearExcelCostos, nombreArchivoExcelCostos, TIPO_XLSX } = await import("@/lib/fachadas/vista/excelCostos");
+            const archivo = await crearExcelCostos({
+              datos: datosCostos,
+              evaluaciones: datos.evaluaciones,
+              periodo,
+              hoy,
+              verRemuneracion,
+              nombreProveedor,
+            });
+            descargar(archivo, TIPO_XLSX, nombreArchivoExcelCostos(hoy));
+          }}
           aviso={
             costosDisponible
               ? null
