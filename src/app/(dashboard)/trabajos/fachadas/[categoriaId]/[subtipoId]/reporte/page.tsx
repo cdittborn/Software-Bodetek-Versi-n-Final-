@@ -34,6 +34,7 @@ export default async function ReporteFachadasPage({ params, searchParams }: Page
       periodoInicial={leerPeriodo(await searchParams, hoy)}
       hrefVolver={subtipoHref(categoriaId, subtipoId)}
       hrefReporte={reporteHref(categoriaId, subtipoId)}
+      verRemuneracion={carga.verRemuneracion}
     />
   );
 }

@@ -4,6 +4,7 @@
  * se pueda mandar por correo. Los videos van como un recuadro con la nota "Video: ver en Bodetek".
  * Se importa de forma diferida (solo al apretar "Descargar PDF").
  */
+import type { IndicadoresCostos } from "@/lib/fachadas/vista/planillaCostos";
 import { jsPDF } from "jspdf";
 import { autoTable, type CellHookData, type RowInput, type UserOptions } from "jspdf-autotable";
 import { estiloEstado } from "@/lib/fachadas/plano";
@@ -262,7 +263,7 @@ function leyendaEstados(doc: jsPDF, y: number): number {
 
 export function crearPdfGeneral(
   r: ReporteGeneral,
-  opciones: { periodo: string; hoy: string; plano: ImagenPdf | null },
+  opciones: { periodo: string; hoy: string; plano: ImagenPdf | null; costos?: IndicadoresCostos },
 ): jsPDF {
   const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "landscape" });
   doc.setProperties({ title: `Reporte de Fachadas · ${opciones.periodo}`, creator: "Bodetek" });
@@ -276,13 +277,33 @@ export function crearPdfGeneral(
       { titulo: "m² intervenidos", valor: formatoM2(ind.m2Intervenidos) },
       {
         titulo: "Costo total (neto)",
-        valor: formatoPesos(ind.costoTotal),
+        valor: formatoPesos(opciones.costos?.costoTotal ?? ind.costoTotal),
         nota: ind.costoEstimado ? `Incluye ${formatoPesos(ind.costoEstimado)} estimado` : "Según facturas y boletas",
       },
-      { titulo: "Costo por m²", valor: ind.costoPorM2 != null ? formatoPesos(ind.costoPorM2) : "Sin dato" },
+      {
+        titulo: "Costo por m²",
+        valor: (() => {
+          const v = opciones.costos ? opciones.costos.costoPorM2 : ind.costoPorM2;
+          return v != null ? formatoPesos(v) : "Sin dato";
+        })(),
+      },
     ],
     y,
   );
+  if (opciones.costos) {
+    const c = opciones.costos;
+    y = tarjetas(
+      doc,
+      [
+        { titulo: "Proveedores", valor: formatoPesos(c.proveedores), nota: "Servicio y hojalatería" },
+        { titulo: "Materiales", valor: formatoPesos(c.materiales), nota: "Facturas de suministro" },
+        ...(c.remuneracion != null
+          ? [{ titulo: "Remuneración personal Bodetek", valor: formatoPesos(c.remuneracion), nota: "Horas en fachadas x valor hora" }]
+          : []),
+      ],
+      y,
+    );
+  }
 
   if (opciones.plano) {
     y = seccion(doc, "Plano con el estado de cada fachada", y, `Estado al ${formatoFecha(opciones.hoy)}`);

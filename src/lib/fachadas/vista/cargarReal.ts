@@ -2,6 +2,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { urlPublicaONull } from "@/lib/fachadas/url";
 import {
   aDatosVista,
+  aHoras,
+  aRemuneraciones,
+  aRepartos,
+  conM2Trabajados,
+  esFaltaCostos,
+  type FilaHorasDb,
+  type FilaRemuneracionDb,
+  type FilaRepartoDb,
   type DatosFachadasVista,
   type FilaArchivoDb,
   type FilaDocumentoDb,
@@ -57,8 +65,21 @@ export function esFaltaNotaDocumentos(mensaje: string | undefined): boolean {
 /** Todo lo que muestra Imagen › Fachadas, en una sola carga. */
 export async function cargarFachadasVista(supabase: SupabaseClient): Promise<CargaFachadasVista> {
   const leerFachadas = (columnas: string) => supabase.from("fachadas").select(columnas).not("svg_id", "is", null);
-  const [conOrientacion, intervenciones, archivos, documentos, proveedores, hojalateria, frecuenciasHoja, pinturas, notas] =
-    await Promise.all([
+  const [
+    conOrientacion,
+    intervenciones,
+    archivos,
+    documentos,
+    proveedores,
+    hojalateria,
+    frecuenciasHoja,
+    pinturas,
+    notas,
+    m2Trabajados,
+    repartos,
+    remuneraciones,
+    horas,
+  ] = await Promise.all([
     leerFachadas(`${COLUMNAS_FACHADA_BASE}, ${COLUMNAS_ORIENTACION}`),
     supabase.from("fachada_intervenciones").select(COLUMNAS_INTERVENCION).order("fecha_inicio", { ascending: false }),
     supabase
@@ -82,6 +103,12 @@ export async function cargarFachadasVista(supabase: SupabaseClient): Promise<Car
       .order("created_at", { ascending: true }),
     // Nota de documentos (20261210120000): aparte, para que sin el SQL todo lo demás siga igual.
     supabase.from("fachada_documentos").select("id, nota"),
+    // Costos (20261211120000): m² trabajados, repartos y remuneración. Aparte, por lo mismo.
+    // Remuneración y horas: la base solo se las entrega al Gerente General y al Administrador.
+    supabase.from("fachada_intervenciones").select("id, m2_trabajados"),
+    supabase.from("fachada_documento_repartos").select("id, documento_id, intervencion_id, detalle_fuera, monto_neto"),
+    supabase.from("fachada_remuneraciones").select("id, mes, monto_total, horas_totales, nota").order("mes"),
+    supabase.from("fachada_remuneracion_horas").select("id, remuneracion_id, intervencion_id, horas"),
   ]);
 
   // Si el SQL de orientación todavía no está aplicado, la pantalla sigue funcionando sin esos campos.
@@ -121,12 +148,13 @@ export async function cargarFachadasVista(supabase: SupabaseClient): Promise<Car
     frecuencia_hojalateria_meses: fase2Disponible ? (frecuenciaPorId.get(f.id) ?? null) : undefined,
   }));
 
-  return {
-    ok: true,
-    orientacionDisponible,
-    fase2Disponible,
-    datos: {
-      ...aDatosVista(
+  const errorCostos = m2Trabajados.error ?? repartos.error ?? remuneraciones.error ?? horas.error;
+  if (errorCostos && !esFaltaCostos(errorCostos.message)) {
+    return { ok: false, faltaPaso1: false, error: errorCostos.message };
+  }
+  const costosDisponible = !errorCostos;
+
+  const base = aDatosVista(
         {
           fachadas: filasFachadas,
           intervenciones: (intervenciones.data ?? []) as unknown as FilaIntervencionDb[],
@@ -137,8 +165,22 @@ export async function cargarFachadasVista(supabase: SupabaseClient): Promise<Car
           pinturas: fase2Disponible ? ((pinturas.data ?? []) as unknown as FilaPinturaDb[]) : [],
         },
         urlPublicaONull,
-      ),
+      );
+
+  return {
+    ok: true,
+    orientacionDisponible,
+    fase2Disponible,
+    datos: {
+      ...base,
+      intervenciones: costosDisponible
+        ? conM2Trabajados(base.intervenciones, (m2Trabajados.data ?? []) as { id: string; m2_trabajados: number | string | null }[])
+        : base.intervenciones,
       notaDocumentos,
+      costosDisponible,
+      repartos: costosDisponible ? aRepartos((repartos.data ?? []) as unknown as FilaRepartoDb[]) : [],
+      remuneraciones: costosDisponible ? aRemuneraciones((remuneraciones.data ?? []) as unknown as FilaRemuneracionDb[]) : [],
+      horas: costosDisponible ? aHoras((horas.data ?? []) as unknown as FilaHorasDb[]) : [],
     },
   };
 }

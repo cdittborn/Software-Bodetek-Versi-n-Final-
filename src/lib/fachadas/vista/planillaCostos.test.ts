@@ -2,7 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { datosDemoCostos, DOCUMENTOS_DEMO, HOY_DEMO, PROVEEDORES_DEMO, REPARTOS_DEMO } from "@/app/dev/fachadas-costos/datos";
 import type { DocumentoCosto } from "@/lib/fachadas/vista/costos";
+import { reporteGeneral } from "@/lib/fachadas/vista/reportes";
+import { aHoras, aRemuneraciones, aRepartos, conM2Trabajados, esFaltaCostos } from "@/lib/fachadas/vista/real";
 import {
+  avisoBorrarIntervencion,
+  documentosEfectivos,
+  partesRecibidas,
+  repartoNoCuadra,
+  textoRepartoDocumento,
+  totalesResumen,
   columnasResumen,
   COLUMNAS_SERVICIO,
   COLUMNAS_SUMINISTRO,
@@ -284,4 +292,103 @@ test("filas para Excel: tantas celdas como columnas", () => {
   const sin = listadosCostos(datos, { ...ANIO, verRemuneracion: false });
   for (const f of sin.resumen) assert.equal(filaResumenExcel(f).length, columnasResumen(false).length);
   assert.equal(filaServicioExcel(l.servicio.find((f) => f.codigo === "F-22")!)[11], "PENDIENTE");
+});
+
+test("fase 2: documentos efectivos = cada factura repartida se vuelve sus partes (sin lo de fuera)", () => {
+  const ef = documentosEfectivos(DOCUMENTOS_DEMO, REPARTOS_DEMO);
+  const de825723 = ef.filter((d) => d.numero === "825723");
+  assert.deepEqual(
+    de825723.map((d) => [d.intervencionId, d.valorNeto]),
+    [["i5", 149_662], ["i6", 149_661], ["i7", 149_661]],
+  );
+  assert.deepEqual(ef.filter((d) => d.numero === "817894").map((d) => [d.intervencionId, d.valorNeto]), [["i1", 357_738]]);
+  assert.equal(ef.filter((d) => d.numero === "2083").length, 1);
+  assert.equal(documentosEfectivos(DOCUMENTOS_DEMO, []), DOCUMENTOS_DEMO);
+});
+
+test("fase 2: textos y avisos de reparto", () => {
+  const codigo = (id: string) => datos.intervenciones.find((i) => i.id === id)?.codigo ?? id;
+  assert.equal(
+    textoRepartoDocumento(porNumero("825723"), REPARTOS_DEMO, codigo),
+    "Repartida: F-12 $149.662 · F-14 $149.661 · F-18 $149.661",
+  );
+  assert.equal(textoRepartoDocumento(porNumero("2083"), REPARTOS_DEMO, codigo), null);
+  assert.equal(repartoNoCuadra(porNumero("825723"), REPARTOS_DEMO), null);
+  const mal = REPARTOS_DEMO.map((r) => (r.id === "r5" ? { ...r, montoNeto: 100 } : r));
+  assert.equal(repartoNoCuadra(porNumero("825723"), mal), 149_561);
+  assert.deepEqual(partesRecibidas("i7", DOCUMENTOS_DEMO, REPARTOS_DEMO).map((p) => p.monto), [149_661]);
+  assert.deepEqual(partesRecibidas("i5", DOCUMENTOS_DEMO, REPARTOS_DEMO), [], "la parte propia no cuenta como recibida");
+});
+
+test("fase 2: aviso al borrar una intervención", () => {
+  const codigo = (id: string) => datos.intervenciones.find((i) => i.id === id)?.codigo ?? id;
+  const aviso = (id: string) =>
+    avisoBorrarIntervencion(id, DOCUMENTOS_DEMO, REPARTOS_DEMO, datos.horas, datos.remuneraciones, codigo);
+  // F-18 recibe parte de la 825723 (subida en F-12): no se puede borrar.
+  assert.match(aviso("i7").bloqueo ?? "", /recibe \$149\.661 de la factura N° 825723 \(subida en F-12\)/);
+  // F-20 tiene horas de remuneración: no se puede borrar.
+  assert.match(aviso("i8").bloqueo ?? "", /tiene 60 h de remuneración del personal en Noviembre 2026/);
+  // F-12 tiene horas → bloqueo; y su factura repartida → advertencia.
+  const f12 = aviso("i5");
+  assert.match(f12.advertencia ?? "", /la factura N° 825723 está repartida con F-14, F-18/);
+  assert.deepEqual(f12.documentosConReparto, [porNumero("825723").id]);
+  // F-01: su factura tiene una parte fuera de Fachadas; se puede borrar con advertencia.
+  const f01 = aviso("i1");
+  assert.equal(f01.bloqueo, null);
+  assert.match(f01.advertencia ?? "", /817894 está repartida con fuera de Fachadas/);
+  // Sin repartos ni horas: nada que avisar.
+  assert.deepEqual(aviso("i2"), { bloqueo: null, advertencia: null, documentosConReparto: [] });
+});
+
+test("fase 2: en el Resumen, «Terminados» es exactamente lo de las tarjetas", () => {
+  for (const op of [ANIO, { ...ANIO, verRemuneracion: false }, { ...ANIO, desde: "2026-11-01", hasta: "2026-11-30" }]) {
+    const ind = indicadoresCostos(datos, op);
+    const { terminados, enProceso } = totalesResumen(listadosCostos(datos, op).resumen);
+    assert.equal(terminados.filas, ind.intervenciones);
+    assert.equal(terminados.proveedores, ind.proveedores);
+    assert.equal(terminados.materiales, ind.materiales);
+    assert.equal(terminados.remuneracion, ind.remuneracion ?? 0);
+    assert.equal(terminados.total, ind.costoTotal);
+    if (op === ANIO) {
+      // F-22 (en proceso, 24 h en dic) y F-25 (programada, estimado 900.000 + 200.000).
+      assert.equal(enProceso.filas, 2);
+      assert.equal(enProceso.total, 1_100_000 + montoPorHoras({ montoTotal: 4_100_000, horasTotales: 704 }, 24));
+    }
+  }
+  // Noviembre: una terminada en octubre que empezó antes no aparece.
+  const nov = listadosCostos(datos, { ...ANIO, desde: "2026-11-01", hasta: "2026-11-30" });
+  assert.ok(!nov.resumen.some((f) => f.codigo === "F-03"), "F-03 terminó el 23 de octubre");
+  assert.ok(nov.resumen.some((f) => f.codigo === "F-05"), "F-05 empezó en octubre y terminó en noviembre");
+  assert.ok(nov.resumen.some((f) => f.codigo === "F-22"), "F-22 sigue en proceso y empezó en noviembre");
+});
+
+test("fase 2: costo por m² = costo total ÷ m² de las fachadas con trabajos terminados", () => {
+  const ind = indicadoresCostos(datos, ANIO);
+  const codigos = ["F-30", "F-01", "F-03", "F-05", "F-33", "F-10", "F-12", "F-20", "F-14", "F-18"];
+  const m2 = datos.fachadas.filter((f) => codigos.includes(f.codigo)).reduce((s, f) => s + f.m2Estimado, 0);
+  assert.equal(ind.costoPorM2, Math.round(ind.costoTotal / m2));
+});
+
+test("fase 2: el reporte general usa los repartos y cuadra con las tarjetas (sin remuneración)", () => {
+  const rep = reporteGeneral({ ...datos, evaluaciones: {} }, { tipo: "anio", anio: 2026 }, HOY_DEMO, nombreProveedor);
+  const ind = indicadoresCostos(datos, { ...ANIO, verRemuneracion: false });
+  assert.equal(rep.indicadores.intervenciones, ind.intervenciones);
+  assert.equal(rep.indicadores.costoTotal, ind.costoTotal);
+});
+
+test("fase 2: filas de la base → datos de costos", () => {
+  assert.deepEqual(aRepartos([{ id: "a", documento_id: "d", intervencion_id: null, detalle_fuera: "Bodega", monto_neto: "1500.00" }]), [
+    { id: "a", documentoId: "d", intervencionId: null, detalleFuera: "Bodega", montoNeto: 1500 },
+  ]);
+  assert.deepEqual(aRemuneraciones([{ id: "m", mes: "2026-11-01", monto_total: "4100000", horas_totales: "704.5", nota: null }]), [
+    { id: "m", mes: "2026-11", montoTotal: 4_100_000, horasTotales: 704.5, nota: null },
+  ]);
+  assert.deepEqual(aHoras([{ id: "h", remuneracion_id: "m", intervencion_id: "i", horas: "60" }]), [
+    { id: "h", remuneracionId: "m", intervencionId: "i", horas: 60 },
+  ]);
+  const [con, sin] = conM2Trabajados(datos.intervenciones.slice(0, 2), [{ id: datos.intervenciones[0].id, m2_trabajados: "361.50" }]);
+  assert.equal(con.m2Trabajados, 361.5);
+  assert.equal(sin.m2Trabajados, null);
+  assert.ok(esFaltaCostos('relation "public.fachada_documento_repartos" does not exist'));
+  assert.ok(!esFaltaCostos("JWT expired"));
 });

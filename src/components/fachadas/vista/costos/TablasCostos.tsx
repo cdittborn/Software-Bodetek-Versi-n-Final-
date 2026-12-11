@@ -13,7 +13,9 @@ import {
   type FilaResumen,
   type FilaServicio,
   type FilaSuministro,
+  totalesResumen,
   type IndicadoresCostos,
+  type TotalesResumen,
 } from "@/lib/fachadas/vista/planillaCostos";
 
 const TABLA = "w-full min-w-[900px] text-left text-sm";
@@ -32,10 +34,11 @@ function Tarjeta({ titulo, valor, detalle, destacada }: { titulo: string; valor:
 }
 
 /** Costo total, Proveedores, Materiales y Remuneración (esta última solo para Gerente General y Administrador). */
-export function IndicadoresCostosVista({ ind }: { ind: IndicadoresCostos }) {
+export function IndicadoresCostosVista({ ind, mostrarCostoM2 = false }: { ind: IndicadoresCostos; mostrarCostoM2?: boolean }) {
   const verRem = ind.remuneracion != null;
+  const columnas = (verRem ? 4 : 3) + (mostrarCostoM2 ? 1 : 0);
   return (
-    <div className={`grid grid-cols-2 gap-3 ${verRem ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
+    <div className={`grid grid-cols-2 gap-3 ${columnas === 5 ? "lg:grid-cols-5" : columnas === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
       <Tarjeta
         destacada
         titulo="Costo total"
@@ -57,6 +60,13 @@ export function IndicadoresCostosVista({ ind }: { ind: IndicadoresCostos }) {
           titulo="Remuneración personal Bodetek"
           valor={formatoPesos(ind.remuneracion ?? 0)}
           detalle="Horas en fachadas × valor hora"
+        />
+      ) : null}
+      {mostrarCostoM2 ? (
+        <Tarjeta
+          titulo="Costo por m²"
+          valor={ind.costoPorM2 != null ? formatoPesos(ind.costoPorM2) : "Sin dato"}
+          detalle="Costo total ÷ m² de las fachadas con trabajos terminados"
         />
       ) : null}
     </div>
@@ -232,14 +242,17 @@ export function TablaSuministro({ filas }: { filas: FilaSuministro[] }) {
 
 /** Hoja RESUMEN: costo de cada trabajo = proveedores + materiales (+ remuneración). */
 export function TablaResumen({ filas, verRemuneracion }: { filas: FilaResumen[]; verRemuneracion: boolean }) {
-  const totales = filas.reduce(
-    (t, f) => ({
-      proveedores: t.proveedores + f.proveedores,
-      materiales: t.materiales + f.materiales,
-      remuneracion: t.remuneracion + (f.remuneracion ?? 0),
-      total: t.total + f.total,
-    }),
-    { proveedores: 0, materiales: 0, remuneracion: 0, total: 0 },
+  const { terminados, enProceso } = totalesResumen(filas);
+  const filaTotal = (titulo: string, nota: string, t: TotalesResumen, clase: string) => (
+    <tr className={clase}>
+      <td className={TD} colSpan={5}>
+        {titulo} <span className="font-normal text-neutral-500">· {nota}</span>
+      </td>
+      <td className={`${TD} ${NUM}`}>{formatoPesos(t.proveedores)}</td>
+      <td className={`${TD} ${NUM}`}>{formatoPesos(t.materiales)}</td>
+      {verRemuneracion ? <td className={`${TD} ${NUM}`}>{formatoPesos(t.remuneracion)}</td> : null}
+      <td className={`${TD} ${NUM}`}>{formatoPesos(t.total)}</td>
+    </tr>
   );
   return (
     <Contenedor vacio={!filas.length}>
@@ -259,7 +272,7 @@ export function TablaResumen({ filas, verRemuneracion }: { filas: FilaResumen[];
         </thead>
         <tbody>
           {filas.map((f) => (
-            <tr key={f.intervencionId}>
+            <tr key={f.intervencionId} className={f.terminada ? "" : "text-neutral-500"}>
               <td className={`${TD} ${NUM}`}>{f.item}</td>
               <td className={TD}>
                 <Fachada f={f} />
@@ -282,15 +295,20 @@ export function TablaResumen({ filas, verRemuneracion }: { filas: FilaResumen[];
           ))}
         </tbody>
         <tfoot>
-          <tr className="font-semibold">
-            <td className={TD} colSpan={5}>
-              Total del listado
-            </td>
-            <td className={`${TD} ${NUM}`}>{formatoPesos(totales.proveedores)}</td>
-            <td className={`${TD} ${NUM}`}>{formatoPesos(totales.materiales)}</td>
-            {verRemuneracion ? <td className={`${TD} ${NUM}`}>{formatoPesos(totales.remuneracion)}</td> : null}
-            <td className={`${TD} ${NUM}`}>{formatoPesos(totales.total)}</td>
-          </tr>
+          {filaTotal(
+            `Terminados (${terminados.filas})`,
+            "es lo que suman las tarjetas",
+            terminados,
+            "bg-neutral-900 font-semibold text-white [&>td]:border-neutral-700",
+          )}
+          {enProceso.filas
+            ? filaTotal(
+                `En proceso / programados (${enProceso.filas})`,
+                "costo hasta ahora o estimado; no suma en las tarjetas",
+                enProceso,
+                "font-medium text-neutral-600",
+              )
+            : null}
         </tfoot>
       </table>
     </Contenedor>

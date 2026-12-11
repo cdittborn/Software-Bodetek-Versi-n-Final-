@@ -10,6 +10,7 @@ import {
   type AccionesDetalle,
 } from "@/components/fachadas/vista/DetalleIntervencion";
 import type { DocumentoCosto, PinturaUsada } from "@/lib/fachadas/vista/costos";
+import type { AvisoBorrarIntervencion, ParteDocumento } from "@/lib/fachadas/vista/planillaCostos";
 import type { EstadoPlano } from "@/lib/fachadas/plano";
 import { ChipEstado, MarcaEstimado } from "@/components/fachadas/vista/VistaPrincipal";
 import {
@@ -52,6 +53,13 @@ export type DatosCostosFicha = AccionesDetalle & {
   nombreProveedor: (id: string | null) => string | null;
   /** Abre "Cada cuántos meses" (quien puede editar). */
   onEditarFrecuencias?: () => void;
+  /** Documentos con los repartos aplicados (para el costo de cada intervención). Sin esto, `documentos`. */
+  documentosEfectivos?: DocumentoCosto[];
+  /** Partes de facturas de otras intervenciones que recibe cada intervención. */
+  recibidas?: (intervencionId: string) => ParteDocumento[];
+  codigoDe?: (intervencionId: string) => string;
+  /** Qué avisar (o si se impide) al borrar una intervención. */
+  avisoBorrar?: (intervencion: IntervencionDemo) => AvisoBorrarIntervencion;
 };
 
 function Seccion({ titulo, accion, children }: { titulo: string; accion?: ReactNode; children: ReactNode }) {
@@ -423,9 +431,14 @@ export function FichaFachada({
 
   async function borrar(i: IntervencionDemo) {
     if (!onBorrarIntervencion) return;
-    const ok = window.confirm(
-      "¿Borrar esta intervención? Se borran también sus tipos de trabajo y documentos. No se puede deshacer.",
-    );
+    const aviso = costos?.avisoBorrar?.(i);
+    if (aviso?.bloqueo) {
+      setErrorAccion(aviso.bloqueo);
+      window.alert(aviso.bloqueo);
+      return;
+    }
+    const texto = "¿Borrar esta intervención? Se borran también sus tipos de trabajo y documentos. No se puede deshacer.";
+    const ok = window.confirm(aviso?.advertencia ? `${aviso.advertencia}\n\n${texto}` : texto);
     if (!ok) return;
     setErrorAccion(null);
     try {
@@ -687,7 +700,11 @@ export function FichaFachada({
                   {EJECUTOR_DEMO_LABEL[i.ejecutor]}
                 </p>
                 {costos ? (
-                  <LineaCosto intervencion={i} documentos={costos.documentos} terminada={costoEsReal(i, hoy)} />
+                  <LineaCosto
+                    intervencion={i}
+                    documentos={costos.documentosEfectivos ?? costos.documentos}
+                    terminada={costoEsReal(i, hoy)}
+                  />
                 ) : (
                   <p className="mt-1 text-neutral-600">
                     {costoEsReal(i, hoy) ? "" : "Costo estimado · "}
@@ -712,6 +729,9 @@ export function FichaFachada({
                     onCambiarProveedor={costos.onCambiarProveedor}
                     onAgregarPintura={costos.onAgregarPintura}
                     onBorrarPintura={costos.onBorrarPintura}
+                    textoReparto={costos.textoReparto}
+                    recibidas={costos.recibidas?.(i.id)}
+                    codigoDe={costos.codigoDe}
                   />
                 ) : null}
               </li>

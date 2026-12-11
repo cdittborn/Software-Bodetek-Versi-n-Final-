@@ -35,7 +35,7 @@ function FormularioMes({
   inicial: DatosMes;
   otras: RemuneracionMes[];
   id?: string;
-  onGuardar: (d: DatosMes) => void;
+  onGuardar: (d: DatosMes) => void | Promise<void>;
   onCancelar: () => void;
 }) {
   const [mes, setMes] = useState(inicial.mes);
@@ -102,7 +102,7 @@ function HorasDelMes({
   remuneracion: RemuneracionMes;
   horas: HorasIntervencion[];
   opciones: OpcionIntervencion[];
-  onGuardar: (lineas: { intervencionId: string; horas: number }[]) => void;
+  onGuardar: (lineas: { intervencionId: string; horas: number }[]) => void | Promise<void>;
   onCancelar: () => void;
 }) {
   const [filas, setFilas] = useState(() =>
@@ -205,13 +205,16 @@ export function PanelRemuneracion({
   etiquetaIntervencion,
   onGuardarMes,
   onGuardarHoras,
+  soloLectura = false,
 }: {
   remuneraciones: RemuneracionMes[];
   horas: HorasIntervencion[];
   opciones: OpcionIntervencion[];
   etiquetaIntervencion: (id: string) => string;
-  onGuardarMes: (datos: DatosMes, id?: string) => void;
-  onGuardarHoras: (remuneracionId: string, lineas: { intervencionId: string; horas: number }[]) => void;
+  /** Devuelve true si se guardó (entonces se cierra el formulario). */
+  onGuardarMes: (datos: DatosMes, id?: string) => Promise<boolean>;
+  onGuardarHoras: (remuneracionId: string, lineas: { intervencionId: string; horas: number }[]) => Promise<boolean>;
+  soloLectura?: boolean;
 }) {
   const [nuevo, setNuevo] = useState(false);
   const [editandoMes, setEditandoMes] = useState<string | null>(null);
@@ -233,13 +236,12 @@ export function PanelRemuneracion({
         <FormularioMes
           inicial={{ mes: "", montoTotal: 0, horasTotales: 0, nota: null }}
           otras={remuneraciones}
-          onGuardar={(d) => {
-            onGuardarMes(d);
-            setNuevo(false);
+          onGuardar={async (d) => {
+            if (await onGuardarMes(d)) setNuevo(false);
           }}
           onCancelar={() => setNuevo(false)}
         />
-      ) : (
+      ) : soloLectura ? null : (
         <button type="button" onClick={() => setNuevo(true)} className="min-h-10 rounded-md border border-neutral-300 bg-white px-3 text-sm font-medium">
           + Agregar mes
         </button>
@@ -280,9 +282,8 @@ export function PanelRemuneracion({
                   inicial={r}
                   otras={remuneraciones}
                   id={r.id}
-                  onGuardar={(d) => {
-                    onGuardarMes(d, r.id);
-                    setEditandoMes(null);
+                  onGuardar={async (d) => {
+                    if (await onGuardarMes(d, r.id)) setEditandoMes(null);
                   }}
                   onCancelar={() => setEditandoMes(null)}
                 />
@@ -294,9 +295,8 @@ export function PanelRemuneracion({
                 remuneracion={r}
                 horas={res.filas.map((f) => f.horas)}
                 opciones={opciones}
-                onGuardar={(lineas) => {
-                  onGuardarHoras(r.id, lineas);
-                  setEditandoHoras(null);
+                onGuardar={async (lineas) => {
+                  if (await onGuardarHoras(r.id, lineas)) setEditandoHoras(null);
                 }}
                 onCancelar={() => setEditandoHoras(null)}
               />
@@ -323,7 +323,7 @@ export function PanelRemuneracion({
               <p className="mt-3 text-sm text-neutral-500">Sin horas asignadas a intervenciones.</p>
             )}
 
-            {editandoHoras !== r.id && editandoMes !== r.id ? (
+            {!soloLectura && editandoHoras !== r.id && editandoMes !== r.id ? (
               <div className="mt-3 flex flex-wrap gap-2">
                 <button
                   type="button"

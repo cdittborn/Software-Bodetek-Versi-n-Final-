@@ -27,6 +27,14 @@ import {
 } from "@/components/fachadas/vista/FormulariosCostos";
 import { CATEGORIAS_BLOQUE } from "@/lib/fachadas/vista/costos";
 import { VistaPrincipal } from "@/components/fachadas/vista/VistaPrincipal";
+import { SeccionCostos, type AccionesCostos } from "@/components/fachadas/vista/costos/SeccionCostos";
+import {
+  avisoBorrarIntervencion,
+  documentosEfectivos,
+  partesRecibidas,
+  textoRepartoDocumento,
+  type DatosCostos,
+} from "@/lib/fachadas/vista/planillaCostos";
 import {
   estadoFachadaDemo,
   indicadoresDemo,
@@ -43,6 +51,11 @@ import {
   borrarDocumentoCosto,
   borrarIntervencion,
   borrarPintura,
+  guardarHorasMes,
+  guardarM2Trabajados,
+  guardarRemuneracionMes,
+  guardarReparto,
+  quitarReparto,
   editarDocumentoCosto,
   editarIntervencion,
   guardarDatosFachada,
@@ -74,6 +87,7 @@ export function FachadasVistaReal({
   subtitulo,
   puedeEditar,
   puedeBorrar,
+  verRemuneracion = false,
   puedeEditarEmpresas,
   orientacionDisponible,
   fase2Disponible,
@@ -86,6 +100,8 @@ export function FachadasVistaReal({
   puedeEditar: boolean;
   /** Borrar intervenciones, fotos y videos: Gerente General y Administrador. */
   puedeBorrar: boolean;
+  /** Remuneración del personal: solo Gerente General y Administrador. */
+  verRemuneracion?: boolean;
   /** Empresa usuaria (se guarda en Recintos): Gerente General y Administrador, como en Recintos. */
   puedeEditarEmpresas: boolean;
   /** false si el SQL de orientación (20261207120000) todavía no está aplicado. */
@@ -113,6 +129,17 @@ export function FachadasVistaReal({
   const [editarEmpresas, setEditarEmpresas] = useState<string | null>(null);
 
   const { fachadas, intervenciones, evaluaciones, archivos, documentos, documentosCosto, pinturas, proveedores } = datos;
+  const repartos = useMemo(() => datos.repartos ?? [], [datos.repartos]);
+  const remuneraciones = useMemo(() => datos.remuneraciones ?? [], [datos.remuneraciones]);
+  const horas = useMemo(() => datos.horas ?? [], [datos.horas]);
+  /** Documentos con los repartos aplicados: cada factura repartida cuenta en cada intervención según su parte. */
+  const efectivos = useMemo(() => documentosEfectivos(documentosCosto, repartos), [documentosCosto, repartos]);
+  const codigoDe = useCallback(
+    (id: string) => intervenciones.find((i) => i.id === id)?.codigo ?? "otra fachada",
+    [intervenciones],
+  );
+  const avisoBorrar = (i: IntervencionDemo) =>
+    avisoBorrarIntervencion(i.id, documentosCosto, repartos, horas, remuneraciones, codigoDe);
   const nombreProveedor = useMemo(() => {
     const porId = new Map(proveedores.map((p) => [p.id, p.nombre]));
     return (id: string | null) => (id ? (porId.get(id) ?? null) : null);
@@ -156,8 +183,8 @@ export function FachadasVistaReal({
   }, [fachadas, intervenciones, evaluaciones, hoy]);
 
   const indicadores = useMemo(
-    () => indicadoresDemo(fachadas, intervenciones, evaluaciones, hoy, documentosCosto),
-    [fachadas, intervenciones, evaluaciones, hoy, documentosCosto],
+    () => indicadoresDemo(fachadas, intervenciones, evaluaciones, hoy, efectivos),
+    [fachadas, intervenciones, evaluaciones, hoy, efectivos],
   );
   const proximaPorCodigo = useMemo(() => {
     const out: Record<string, ProximaVista | null> = {};
@@ -175,6 +202,19 @@ export function FachadasVistaReal({
     startTransition(() => router.refresh());
     toast.success(aviso);
   }
+
+  const costosDisponible = datos.costosDisponible === true;
+  const datosCostos: DatosCostos = useMemo(
+    () => ({ fachadas, intervenciones, documentosCosto, repartos, remuneraciones, horas }),
+    [fachadas, intervenciones, documentosCosto, repartos, remuneraciones, horas],
+  );
+  const accionesCostos: AccionesCostos = {
+    guardarReparto: (documentoId, lineas) => guardarYRefrescar(() => guardarReparto(documentoId, lineas), "Reparto guardado"),
+    quitarReparto: (documentoId) => guardarYRefrescar(() => quitarReparto(documentoId), "Reparto quitado"),
+    guardarM2: (id, m2) => guardarYRefrescar(() => guardarM2Trabajados(id, m2), "m² guardados"),
+    guardarMes: (m, id) => guardarYRefrescar(() => guardarRemuneracionMes(m, id), "Mes guardado"),
+    guardarHoras: (remId, lineas) => guardarYRefrescar(() => guardarHorasMes(remId, lineas), "Horas guardadas"),
+  };
 
   const fachada = abierta ? (porCodigo.get(abierta) ?? null) : null;
   const fachadaDialogo = intervencion ? porCodigo.get(intervencion.codigo) : null;
@@ -263,7 +303,11 @@ export function FachadasVistaReal({
             onSubirDocumento={() => setDocumento({ codigo: fachada.codigo })}
             onBorrarIntervencion={
               puedeBorrar
-                ? (i) => guardarYRefrescar(() => borrarIntervencion(i.id), "Intervención borrada")
+                ? (i) =>
+                    guardarYRefrescar(
+                      () => borrarIntervencion(i.id, avisoBorrar(i).documentosConReparto),
+                      "Intervención borrada",
+                    )
                 : undefined
             }
             onEditarIntervencion={puedeEditar ? setEditarIntervencionDe : undefined}
@@ -307,6 +351,11 @@ export function FachadasVistaReal({
                 ? (p) => guardarYRefrescar(() => borrarPintura(p.id), "Pintura borrada")
                 : undefined,
               onEditarFrecuencias: puedeEditar ? () => setEditarFrecuencias(fachada.codigo) : undefined,
+              documentosEfectivos: efectivos,
+              textoReparto: (d) => textoRepartoDocumento(d, repartos, codigoDe),
+              recibidas: (id) => partesRecibidas(id, documentosCosto, repartos),
+              codigoDe,
+              avisoBorrar,
             }}
           />
         ) : (
@@ -320,6 +369,22 @@ export function FachadasVistaReal({
             hoy={hoy}
             onAbrirFicha={abrirFicha}
             proximaPorCodigo={proximaPorCodigo}
+            costos={
+              <SeccionCostos
+                datos={datosCostos}
+                hoy={hoy}
+                verRemuneracion={verRemuneracion}
+                puedeEditar={puedeEditar && costosDisponible}
+                puedeBorrar={puedeBorrar && costosDisponible}
+                nombreProveedor={nombreProveedor}
+                acciones={costosDisponible ? accionesCostos : undefined}
+                aviso={
+                  costosDisponible
+                    ? null
+                    : "Repartos, m² trabajados y remuneración se activan cuando se aplique el SQL de costos. Mientras, cada factura cuenta 100% para su intervención."
+                }
+              />
+            }
           />
         )}
       </div>

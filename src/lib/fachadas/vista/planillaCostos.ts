@@ -118,6 +118,113 @@ export function todasLasPartes(documentos: DocumentoCosto[], repartos: RepartoDo
   return documentos.flatMap((d) => partesDocumento(d, repartos));
 }
 
+/**
+ * Documentos "como cuentan": cada factura repartida se reemplaza por sus partes (una copia por intervención,
+ * con el monto de su parte; la parte "Fuera de Fachadas" no aparece). Sirve para que todos los cálculos que
+ * ya existen (costos por intervención, por tipo, por proveedor, reportes) usen los repartos sin cambiarlos.
+ * No usar para mostrar, editar ni borrar documentos: las copias tienen ids "<id>#<n>".
+ */
+export function documentosEfectivos(documentos: DocumentoCosto[], repartos: RepartoDocumento[]): DocumentoCosto[] {
+  if (!repartos.length) return documentos;
+  return documentos.flatMap((d) =>
+    partesDocumento(d, repartos).flatMap((p) => {
+      if (!p.repartido) return [d];
+      if (!p.intervencionId) return [];
+      return [{ ...d, id: `${d.id}#${p.numeroParte}`, intervencionId: p.intervencionId, valorNeto: p.monto }];
+    }),
+  );
+}
+
+/** Cuánto falta (o sobra, negativo) para que el reparto cuadre con el neto. null si no tiene reparto o cuadra. */
+export function repartoNoCuadra(documento: DocumentoCosto, repartos: RepartoDocumento[]): number | null {
+  const propios = repartos.filter((r) => r.documentoId === documento.id);
+  if (!propios.length) return null;
+  const falta = documento.valorNeto - propios.reduce((s, r) => s + r.montoNeto, 0);
+  return falta === 0 ? null : falta;
+}
+
+/** "Repartida: F-12 $149.662 · F-14 $149.661 · Fuera de Fachadas $…" para mostrar bajo el documento. */
+export function textoRepartoDocumento(
+  documento: DocumentoCosto,
+  repartos: RepartoDocumento[],
+  codigoDe: (intervencionId: string) => string,
+): string | null {
+  const partes = partesDocumento(documento, repartos);
+  if (!partes[0]?.repartido) return null;
+  return `Repartida: ${partes
+    .map((p) => `${p.intervencionId ? codigoDe(p.intervencionId) : "Fuera de Fachadas"} ${formatoPesos(p.monto)}`)
+    .join(" · ")}`;
+}
+
+/** Partes de facturas subidas en OTRA intervención que le tocan a esta. */
+export function partesRecibidas(
+  intervencionId: string,
+  documentos: DocumentoCosto[],
+  repartos: RepartoDocumento[],
+): ParteDocumento[] {
+  return todasLasPartes(documentos, repartos).filter(
+    (p) => p.repartido && p.intervencionId === intervencionId && p.documento.intervencionId !== intervencionId,
+  );
+}
+
+export type AvisoBorrarIntervencion = {
+  /** Si viene, no se puede borrar (se explica por qué y qué hacer). */
+  bloqueo: string | null;
+  /** Se puede borrar, pero hay que avisar lo que se pierde. */
+  advertencia: string | null;
+  /** Documentos propios con reparto: sus partes se quitan antes de borrar la intervención. */
+  documentosConReparto: string[];
+};
+
+/**
+ * Antes de borrar una intervención:
+ *   - Si recibe parte de una factura subida en otra intervención, o tiene horas de remuneración, no se puede:
+ *     la base lo impide para que ninguna factura ni mes quede descuadrado sin aviso.
+ *   - Si sus propias facturas están repartidas con otras intervenciones, se avisa que esas partes se pierden.
+ */
+export function avisoBorrarIntervencion(
+  intervencionId: string,
+  documentos: DocumentoCosto[],
+  repartos: RepartoDocumento[],
+  horas: HorasIntervencion[],
+  remuneraciones: RemuneracionMes[],
+  codigoDe: (intervencionId: string) => string,
+): AvisoBorrarIntervencion {
+  const recibidas = partesRecibidas(intervencionId, documentos, repartos);
+  const conHoras = horas.filter((h) => h.intervencionId === intervencionId);
+  const motivos: string[] = [];
+  for (const p of recibidas) {
+    motivos.push(
+      `recibe ${formatoPesos(p.monto)} de la factura N° ${p.documento.numero?.trim() || "s/N°"} (subida en ${codigoDe(p.documento.intervencionId)})`,
+    );
+  }
+  for (const h of conHoras) {
+    const mes = remuneraciones.find((r) => r.id === h.remuneracionId)?.mes;
+    motivos.push(`tiene ${h.horas} h de remuneración del personal${mes ? ` en ${textoMes(mes)}` : ""}`);
+  }
+  const bloqueo = motivos.length
+    ? `No se puede borrar esta intervención: ${motivos.join("; ")}. Primero quítala de ahí (Costos › «Facturas y repartos» o «Remuneración personal») y vuelve a intentarlo.`
+    : null;
+
+  const propios = documentos.filter((d) => d.intervencionId === intervencionId && repartos.some((r) => r.documentoId === d.id));
+  const conOtras = propios.filter((d) => repartos.some((r) => r.documentoId === d.id && r.intervencionId !== intervencionId));
+  const advertencia = conOtras.length
+    ? `Ojo: ${conOtras
+        .map((d) => {
+          const otras = [
+            ...new Set(
+              repartos
+                .filter((r) => r.documentoId === d.id && r.intervencionId && r.intervencionId !== intervencionId)
+                .map((r) => codigoDe(r.intervencionId as string)),
+            ),
+          ];
+          return `la factura N° ${d.numero?.trim() || "s/N°"} está repartida con ${otras.length ? otras.join(", ") : "fuera de Fachadas"}`;
+        })
+        .join("; ")}. Al borrar la intervención se borra la factura y esas partes dejan de sumar allá.`
+    : null;
+  return { bloqueo, advertencia, documentosConReparto: propios.map((d) => d.id) };
+}
+
 /** Divide un neto en partes iguales; el resto de la división va a las primeras (igual que Lluvias). */
 export function repartirEntero(total: number, n: number): number[] {
   if (n <= 0) return [];
@@ -480,6 +587,8 @@ export type IndicadoresCostos = {
   remuneracion: number | null;
   /** Parte del total que sale de lo escrito a mano (intervenciones sin facturas). */
   estimado: number;
+  /** Costo total ÷ m² de las fachadas con intervenciones terminadas en el período. */
+  costoPorM2: number | null;
 };
 
 type Contexto = {
@@ -510,13 +619,17 @@ export function indicadoresCostos(datos: DatosCostos, op: OpcionesCostos): Indic
     remuneracion += c.remuneracion;
     if (c.fuente === "estimado") estimado += c.proveedores + c.materiales;
   }
+  const costoTotal = proveedores + materiales + (op.verRemuneracion ? remuneracion : 0);
+  const codigos = new Set(terminadas.map((i) => i.codigo));
+  const m2 = datos.fachadas.filter((f) => codigos.has(f.codigo)).reduce((s, f) => s + m2Fachada(f), 0);
   return {
     intervenciones: terminadas.length,
-    costoTotal: proveedores + materiales + (op.verRemuneracion ? remuneracion : 0),
+    costoTotal,
     proveedores,
     materiales,
     remuneracion: op.verRemuneracion ? remuneracion : null,
     estimado,
+    costoPorM2: m2 > 0 && costoTotal > 0 ? Math.round(costoTotal / m2) : null,
   };
 }
 
@@ -571,7 +684,27 @@ export type FilaResumen = BaseFila & {
   remuneracion: number | null;
   total: number;
   fuente: CostoPlanilla["fuente"];
+  /** Terminada en el período: suma en los indicadores. Si no, está en proceso o programada. */
+  terminada: boolean;
 };
+
+export type TotalesResumen = { proveedores: number; materiales: number; remuneracion: number; total: number; filas: number };
+
+/** Totales del RESUMEN separados: lo terminado (= tarjetas) y lo en proceso o programado (no suma en ellas). */
+export function totalesResumen(filas: FilaResumen[]): { terminados: TotalesResumen; enProceso: TotalesResumen } {
+  const vacio = (): TotalesResumen => ({ proveedores: 0, materiales: 0, remuneracion: 0, total: 0, filas: 0 });
+  const terminados = vacio();
+  const enProceso = vacio();
+  for (const f of filas) {
+    const t = f.terminada ? terminados : enProceso;
+    t.proveedores += f.proveedores;
+    t.materiales += f.materiales;
+    t.remuneracion += f.remuneracion ?? 0;
+    t.total += f.total;
+    t.filas += 1;
+  }
+  return { terminados, enProceso };
+}
 
 export type ListadosCostos = {
   servicio: FilaServicio[];
@@ -580,15 +713,20 @@ export type ListadosCostos = {
 };
 
 /**
- * Intervenciones de los listados: las que empezaron o terminaron en el período, ordenadas por fecha de
- * inicio (como el ÍTEM de Pablo). Las que siguen en curso aparecen como "EN PROCESO".
+ * Intervenciones de los listados, ordenadas por fecha de inicio (como el ÍTEM de Pablo):
+ *   - las TERMINADAS en el período (las mismas que suman en los indicadores), y
+ *   - las que siguen en proceso o están programadas y empiezan en el período ("EN PROCESO" / "PROGRAMADA").
  */
-export function intervencionesDelListado(intervenciones: IntervencionDemo[], desde: string, hasta: string): IntervencionDemo[] {
+export function intervencionesDelListado(
+  intervenciones: IntervencionDemo[],
+  desde: string,
+  hasta: string,
+  hoy: string,
+): IntervencionDemo[] {
   return intervenciones
     .filter((i) => {
-      const inicioDentro = i.fechaInicio >= desde && i.fechaInicio <= hasta;
-      const finDentro = i.fechaTermino != null && i.fechaTermino >= desde && i.fechaTermino <= hasta;
-      return inicioDentro || finDentro;
+      if (estadoIntervencionDemo(i, hoy) === "terminada") return terminadaEnPeriodo(i, desde, hasta, hoy);
+      return i.fechaInicio >= desde && i.fechaInicio <= hasta;
     })
     .sort((a, b) => a.fechaInicio.localeCompare(b.fechaInicio) || a.codigo.localeCompare(b.codigo) || a.id.localeCompare(b.id));
 }
@@ -606,7 +744,7 @@ function porFecha(a: ParteDocumento, b: ParteDocumento): number {
 
 export function listadosCostos(datos: DatosCostos, op: OpcionesCostos): ListadosCostos {
   const ctx = contexto(datos, op);
-  const lista = intervencionesDelListado(datos.intervenciones, op.desde, op.hasta);
+  const lista = intervencionesDelListado(datos.intervenciones, op.desde, op.hasta, op.hoy);
   const servicio: FilaServicio[] = [];
   const suministro: FilaSuministro[] = [];
   const resumen: FilaResumen[] = [];
@@ -697,6 +835,7 @@ export function listadosCostos(datos: DatosCostos, op: OpcionesCostos): Listados
       remuneracion: op.verRemuneracion ? c.remuneracion : null,
       total: c.total,
       fuente: c.fuente,
+      terminada: termino.fecha != null,
     });
   });
 
