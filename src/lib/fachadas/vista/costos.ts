@@ -32,7 +32,30 @@ export type DocumentoCosto = {
   url: string;
   /** Nota libre (fachada_documentos.nota). Ej.: cómo se reparte una factura entre varias fachadas. */
   nota?: string | null;
+  /** Solo hojalatería (fachada_documentos.hojalateria_tipo): servicio o materiales. Vacío = servicio. */
+  hojalateriaTipo?: HojalateriaTipo | null;
 };
+
+export type HojalateriaTipo = "servicio" | "materiales";
+
+export const HOJALATERIA_TIPO_LABEL: Record<HojalateriaTipo, string> = {
+  servicio: "Servicio",
+  materiales: "Materiales",
+};
+
+/**
+ * ¿El documento es de materiales? Materiales, o hojalatería marcada como materiales
+ * (planchas de zinc, zincalum, PV4…). Todo lo demás es servicio (mano de obra / proveedores).
+ */
+export function esDeMateriales(d: Pick<DocumentoCosto, "categoria" | "hojalateriaTipo">): boolean {
+  return d.categoria === "materiales" || (d.categoria === "hojalateria" && d.hojalateriaTipo === "materiales");
+}
+
+/** "Hojalatería · Materiales" (o solo la categoría si no aplica). */
+export function textoHojalateriaTipo(d: Pick<DocumentoCosto, "categoria" | "hojalateriaTipo">): string | null {
+  if (d.categoria !== "hojalateria") return null;
+  return d.hojalateriaTipo === "materiales" ? "Materiales" : d.hojalateriaTipo === "servicio" ? "Servicio" : "Servicio (sin indicar)";
+}
 
 /** Tipo con que parte un documento nuevo: cotización solo para mano de obra (materiales casi nunca tienen). */
 export function tipoSugerido(categoria: CategoriaDocumento): TipoDocumento {
@@ -104,7 +127,9 @@ export type CostosIntervencion = {
   /** "facturas": hay al menos una factura o boleta. "estimado": se usa lo escrito a mano. */
   fuente: "facturas" | "estimado";
   manoObra: number;
+  /** Incluye la hojalatería marcada como materiales. */
   materiales: number;
+  /** Hojalatería de servicio (o sin indicar). */
   hojalateria: number;
   total: number;
 };
@@ -115,10 +140,10 @@ export function costosIntervencion(
 ): CostosIntervencion {
   const propios = documentos.filter((d) => d.intervencionId === intervencion.id);
   if (propios.some(esFacturaOBoleta)) {
-    const de = (c: CategoriaDocumento) => suma(propios, (d) => esFacturaOBoleta(d) && d.categoria === c);
-    const manoObra = de("mano_de_obra");
-    const materiales = de("materiales");
-    const hojalateria = de("hojalateria");
+    const de = (filtro: (d: DocumentoCosto) => boolean) => suma(propios, (d) => esFacturaOBoleta(d) && filtro(d));
+    const manoObra = de((d) => d.categoria === "mano_de_obra");
+    const materiales = de(esDeMateriales);
+    const hojalateria = de((d) => d.categoria === "hojalateria" && !esDeMateriales(d));
     return {
       fuente: "facturas",
       manoObra,

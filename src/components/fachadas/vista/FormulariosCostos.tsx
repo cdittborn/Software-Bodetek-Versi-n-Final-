@@ -18,7 +18,9 @@ import {
   tipoSugerido,
   totalPintura,
   UNIDADES_PINTURA,
+  HOJALATERIA_TIPO_LABEL,
   type BloqueId,
+  type HojalateriaTipo,
   type CategoriaDocumento,
   type DocumentoCosto,
   type TipoDocumento,
@@ -142,9 +144,12 @@ export function DialogoDocumentoCosto({
   proveedores,
   hoy,
   conNota = false,
+  conHojalateriaTipo = false,
   onCerrar,
   onGuardar,
 }: {
+  /** false si el SQL de hojalatería servicio/materiales (20261212120000) no está aplicado. */
+  conHojalateriaTipo?: boolean;
   contexto: ContextoDocumento | null;
   nombreFachada: string;
   intervenciones: IntervencionDemo[];
@@ -166,6 +171,7 @@ export function DialogoDocumentoCosto({
             proveedores={proveedores}
             hoy={hoy}
             conNota={conNota}
+            conHojalateriaTipo={conHojalateriaTipo}
             onCerrar={onCerrar}
             onGuardar={onGuardar}
           />
@@ -182,9 +188,11 @@ function FormDocumentoCosto({
   proveedores,
   hoy,
   conNota,
+  conHojalateriaTipo,
   onCerrar,
   onGuardar,
 }: {
+  conHojalateriaTipo: boolean;
   contexto: ContextoDocumento;
   nombreFachada: string;
   intervenciones: IntervencionDemo[];
@@ -204,6 +212,7 @@ function FormDocumentoCosto({
   const [tipoElegido, setTipoElegido] = useState(Boolean(doc));
   const [categoria, setCategoria] = useState<CategoriaDocumento>(categoriaInicial);
   const [nota, setNota] = useState(doc?.nota ?? "");
+  const [hojaTipo, setHojaTipo] = useState<HojalateriaTipo | "">(doc?.hojalateriaTipo ?? "");
   const [numero, setNumero] = useState(doc?.numero ?? "");
   const [fecha, setFecha] = useState(doc?.fecha ?? hoy);
   const [monto, setMonto] = useState(doc?.valorNeto ? doc.valorNeto.toLocaleString("es-CL") : "");
@@ -239,6 +248,9 @@ function FormDocumentoCosto({
     const errProveedor = revisarProveedor(proveedor);
     if (errProveedor) return setError(errProveedor);
     if (fecha && !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return setError("Revisa la fecha.");
+    if (conHojalateriaTipo && categoria === "hojalateria" && !hojaTipo) {
+      return setError("Indica si la hojalatería es Servicio o Materiales.");
+    }
     void guardar(() =>
       onGuardar({
         intervencionId,
@@ -251,6 +263,7 @@ function FormDocumentoCosto({
         proveedor,
         archivo,
         ...(conNota ? { nota: nota.trim() || null } : {}),
+        ...(conHojalateriaTipo ? { hojalateriaTipo: categoria === "hojalateria" && hojaTipo ? hojaTipo : null } : {}),
       }),
     );
   }
@@ -313,6 +326,34 @@ function FormDocumentoCosto({
                 ))}
               </select>
             </Campo>
+            {conHojalateriaTipo && categoria === "hojalateria" ? (
+              <fieldset className="sm:col-span-2">
+                <legend className="mb-1 text-sm font-medium text-neutral-800">Esta hojalatería es…</legend>
+                <div className="flex flex-wrap gap-2">
+                  {(["servicio", "materiales"] as const).map((t) => (
+                    <label
+                      key={t}
+                      className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 text-sm ${
+                        hojaTipo === t ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-300 bg-white"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="hojalateria-tipo"
+                        className="sr-only"
+                        checked={hojaTipo === t}
+                        onChange={() => setHojaTipo(t)}
+                      />
+                      {HOJALATERIA_TIPO_LABEL[t]}
+                    </label>
+                  ))}
+                </div>
+                <p className="mt-1 text-xs text-neutral-500">
+                  Servicio (trabajo del hojalatero): suma a Proveedores. Materiales (planchas de zinc, zincalum, PV4…):
+                  suma a Materiales y va en Suministro.
+                </p>
+              </fieldset>
+            ) : null}
             <Campo etiqueta="N° (opcional)">
               <input
                 className={`${CAMPO} h-11`}

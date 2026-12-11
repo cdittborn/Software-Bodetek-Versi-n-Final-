@@ -16,7 +16,7 @@ import {
   TablaServicio,
   TablaSuministro,
 } from "@/components/fachadas/vista/costos/TablasCostos";
-import { esFacturaOBoleta } from "@/lib/fachadas/vista/costos";
+import { esFacturaOBoleta, textoHojalateriaTipo } from "@/lib/fachadas/vista/costos";
 import { formatoFecha, formatoPesos, nombreFachada } from "@/lib/fachadas/vista/logica";
 import {
   indicadoresCostos,
@@ -119,6 +119,10 @@ export function SeccionCostos({
     )
     .sort((a, b) => (a.fecha ?? "").localeCompare(b.fecha ?? "") || a.id.localeCompare(b.id));
   const descuadradas = datos.documentosCosto.filter((d) => repartoNoCuadra(d, datos.repartos) != null);
+  // Hojalatería sin indicar si es servicio o materiales (cuenta como servicio hasta que se indique).
+  const hojaSinIndicar = datos.documentosCosto
+    .filter((d) => d.categoria === "hojalateria" && d.hojalateriaTipo == null)
+    .sort((a, b) => codigoDe(a.intervencionId).localeCompare(codigoDe(b.intervencionId), "es", { numeric: true }) || (a.fecha ?? "").localeCompare(b.fecha ?? ""));
   const docRepartiendo = datos.documentosCosto.find((d) => d.id === repartiendo) ?? null;
 
   async function ejecutar(accion: () => Promise<void>, aviso: string, alTerminar?: () => void): Promise<boolean> {
@@ -237,6 +241,45 @@ export function SeccionCostos({
               </li>
             ))}
           </ul>
+        </details>
+      ) : null}
+
+      {hojaSinIndicar.length ? (
+        <details className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950">
+          <summary className="cursor-pointer font-semibold">
+            {hojaSinIndicar.length} documento{hojaSinIndicar.length === 1 ? "" : "s"} de hojalatería sin indicar si{" "}
+            {hojaSinIndicar.length === 1 ? "es" : "son"} servicio o materiales
+          </summary>
+          <p className="mt-1">
+            Hoy cuentan como servicio (Proveedores). Si alguno es de materiales (planchas de zinc, zincalum, PV4…), ábrelo en
+            la ficha de su fachada › «Editar» y marca «Materiales»: pasará a Materiales y a la pestaña Suministro.
+          </p>
+          <div className="mt-2 overflow-x-auto">
+            <table className="w-full min-w-[560px] text-left text-sm">
+              <thead>
+                <tr className="text-[11px] uppercase tracking-wide text-sky-900">
+                  <th className="px-2 py-1">Fachada</th>
+                  <th className="px-2 py-1">Proveedor</th>
+                  <th className="px-2 py-1">Documento</th>
+                  <th className="px-2 py-1">Fecha</th>
+                  <th className="px-2 py-1 text-right">Monto neto</th>
+                </tr>
+              </thead>
+              <tbody>
+                {hojaSinIndicar.map((d) => (
+                  <tr key={d.id} className="border-t border-sky-100">
+                    <td className="px-2 py-1 font-medium">{codigoDe(d.intervencionId)}</td>
+                    <td className="px-2 py-1">{nombreProveedor(d.proveedorId) ?? "—"}</td>
+                    <td className="px-2 py-1">
+                      {d.tipo === "cotizacion" ? "Cotización" : d.tipo === "boleta" ? "Boleta" : "Factura"} N° {d.numero ?? "s/N°"}
+                    </td>
+                    <td className="px-2 py-1">{formatoFecha(d.fecha)}</td>
+                    <td className="px-2 py-1 text-right tabular-nums">{formatoPesos(d.valorNeto)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </details>
       ) : null}
 
@@ -419,7 +462,11 @@ export function SeccionCostos({
                       <tr key={d.id} className={repartiendo === d.id ? "bg-violet-50" : ""}>
                         <td className="border-b border-neutral-100 px-2 py-2 font-medium">{d.numero ?? "s/N°"}</td>
                         <td className="border-b border-neutral-100 px-2 py-2">
-                          {d.categoria === "materiales" ? "Materiales" : d.categoria === "hojalateria" ? "Hojalatería" : "Servicio"}
+                          {d.categoria === "materiales"
+                            ? "Materiales"
+                            : d.categoria === "hojalateria"
+                              ? `Hojalatería · ${textoHojalateriaTipo(d)}`
+                              : "Servicio"}
                           {d.tipo === "boleta" ? " (boleta)" : ""}
                         </td>
                         <td className="border-b border-neutral-100 px-2 py-2">{nombreProveedor(d.proveedorId) ?? "—"}</td>
