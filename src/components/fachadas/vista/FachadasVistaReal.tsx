@@ -27,6 +27,7 @@ import {
 } from "@/components/fachadas/vista/FormulariosCostos";
 import { CATEGORIAS_BLOQUE } from "@/lib/fachadas/vista/costos";
 import { VistaPrincipal } from "@/components/fachadas/vista/VistaPrincipal";
+import { FilaCostosPrincipal } from "@/components/fachadas/vista/costos/FilaCostosPrincipal";
 import {
   avisoBorrarIntervencion,
   documentosEfectivos,
@@ -85,6 +86,7 @@ export function FachadasVistaReal({
   fase2Disponible,
   hrefReporte,
   hrefCostos,
+  verRemuneracion = false,
 }: {
   datos: DatosFachadasVista;
   hoy: string;
@@ -103,6 +105,8 @@ export function FachadasVistaReal({
   hrefReporte?: string;
   /** Página "Costos de Fachadas". */
   hrefCostos?: string;
+  /** Remuneración Bodetek en la fila de Costos: Gerente General y Administrador. */
+  verRemuneracion?: boolean;
 }) {
   const router = useRouter();
   const [actualizando, startTransition] = useTransition();
@@ -125,6 +129,15 @@ export function FachadasVistaReal({
   const repartos = useMemo(() => datos.repartos ?? [], [datos.repartos]);
   const remuneraciones = useMemo(() => datos.remuneraciones ?? [], [datos.remuneraciones]);
   const horas = useMemo(() => datos.horas ?? [], [datos.horas]);
+  /** Lo que usa la fila de Costos (mismos datos y reglas que la página Costos). */
+  const datosCostos = useMemo(
+    () => ({ fachadas, intervenciones, documentosCosto, repartos, remuneraciones, horas }),
+    [fachadas, intervenciones, documentosCosto, repartos, remuneraciones, horas],
+  );
+  const nombreProveedorCostos = useMemo(() => {
+    const porId = new Map(proveedores.map((p) => [p.id, p.nombre]));
+    return (id: string | null) => (id ? (porId.get(id) ?? null) : null);
+  }, [proveedores]);
   /** Documentos con los repartos aplicados: cada factura repartida cuenta en cada intervención según su parte. */
   const efectivos = useMemo(() => documentosEfectivos(documentosCosto, repartos), [documentosCosto, repartos]);
   const codigoDe = useCallback(
@@ -362,6 +375,15 @@ export function FachadasVistaReal({
             hoy={hoy}
             onAbrirFicha={abrirFicha}
             proximaPorCodigo={proximaPorCodigo}
+            costos={
+              <FilaCostosPrincipal
+                datos={datosCostos}
+                hoy={hoy}
+                verRemuneracion={verRemuneracion}
+                nombreProveedor={nombreProveedorCostos}
+                hrefCostos={hrefCostos}
+              />
+            }
           />
         )}
       </div>

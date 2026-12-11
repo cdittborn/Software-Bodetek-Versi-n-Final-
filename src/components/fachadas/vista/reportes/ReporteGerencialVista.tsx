@@ -9,6 +9,7 @@ import type { FilaProxima } from "@/lib/fachadas/vista/reportes";
 
 const COLOR_MANO_OBRA = "#257de0";
 const COLOR_MATERIALES = "#f47230";
+const COLOR_HOJALATERIA = "#6a4ce2";
 const COLOR_REMUNERACION = "#00b894";
 
 function Cargando({ alto = 160 }: { alto?: number }) {
@@ -82,9 +83,10 @@ export function ReporteGerencialVista({ r, hrefReporte }: { r: ReporteGerencial;
   const c = r.costos;
   const aviso = textoAvisoSinCostos(r.sinCostos.length);
   const trozos = [
-    { nombre: "Mano de obra", monto: c.manoObra, color: COLOR_MANO_OBRA },
+    { nombre: "Proveedores - Mano de obra", monto: c.manoObra, color: COLOR_MANO_OBRA },
     { nombre: "Materiales", monto: c.materiales, color: COLOR_MATERIALES },
-    ...(c.remuneracion != null ? [{ nombre: "Remuneración personal Bodetek", monto: c.remuneracion, color: COLOR_REMUNERACION }] : []),
+    { nombre: "Hojalatería", monto: c.hojalateria, color: COLOR_HOJALATERIA },
+    ...(c.remuneracion != null ? [{ nombre: "Remuneración Bodetek", monto: c.remuneracion, color: COLOR_REMUNERACION }] : []),
   ];
   const hayFactura = r.valorM2.some((g) => g.barras.some((b) => b.fuente !== "cotizacion"));
 
@@ -187,7 +189,9 @@ export function ReporteGerencialVista({ r, hrefReporte }: { r: ReporteGerencial;
           </div>
           <div className="min-w-0">
             <h3 className="mb-1 text-sm font-semibold">Costo por proveedor</h3>
-            <p className="mb-2 text-xs text-neutral-500">Mano de obra y materiales, con su % del total pagado a proveedores.</p>
+            <p className="mb-2 text-xs text-neutral-500">
+              Mano de obra, materiales y hojalatería, con su % del total pagado a proveedores.
+            </p>
             <BarrasMonto filas={c.porProveedor} conPorcentaje />
           </div>
         </div>
@@ -200,7 +204,7 @@ export function ReporteGerencialVista({ r, hrefReporte }: { r: ReporteGerencial;
 
       <SeccionReporte
         titulo="3. Valor por m²"
-        nota="Cotización de servicio ÷ m², por trabajo y proveedor (más barato arriba). Si no hay cotización se usan las facturas de mano de obra."
+        nota="Cotización de mano de obra ÷ m², por trabajo y proveedor (más barato arriba). Si no hay cotización se usan las facturas de mano de obra."
       >
         {r.valorM2.length === 0 ? (
           <p className="text-sm text-neutral-500">Sin trabajos con cotización o factura de mano de obra y m² en el período.</p>

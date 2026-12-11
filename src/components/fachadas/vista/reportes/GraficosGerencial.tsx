@@ -2,7 +2,7 @@
 
 /**
  * Gráficos del Reporte gerencial (recharts). Se cargan aparte (next/dynamic, sin SSR) para no pesar en el
- * Reporte general. Colores: mano de obra azul, materiales naranjo, remuneración verde agua (paleta validada);
+ * Reporte general. Colores: mano de obra azul, materiales naranjo, hojalatería violeta, remuneración verde agua (paleta validada);
  * los estados usan los mismos colores del plano.
  */
 
@@ -26,6 +26,7 @@ import { textoPct, type BarraMonto, type FilaMes, type GrupoValorM2 } from "@/li
 
 export const COLOR_MANO_OBRA = "#257de0";
 export const COLOR_MATERIALES = "#f47230";
+export const COLOR_HOJALATERIA = "#6a4ce2";
 export const COLOR_REMUNERACION = "#00b894";
 /** Valor por m² que sale de facturas (sin cotización): mismo azul, más claro, con borde. */
 const COLOR_FACTURA = "#a9cbf2";
@@ -198,12 +199,21 @@ export function BarrasMes({ meses, conRemuneracion }: { meses: FilaMes[]; conRem
             formatter={(v, n) => [formatoPesos(Number(v)), String(n)]}
           />
           <Legend wrapperStyle={{ fontSize: 12 }} iconType="square" />
-          <Bar dataKey="manoObra" name="Mano de obra" stackId="m" fill={COLOR_MANO_OBRA} stroke="#ffffff" strokeWidth={1} isAnimationActive={false} />
+          <Bar dataKey="manoObra" name="Proveedores - Mano de obra" stackId="m" fill={COLOR_MANO_OBRA} stroke="#ffffff" strokeWidth={1} isAnimationActive={false} />
           <Bar
             dataKey="materiales"
             name="Materiales"
             stackId="m"
             fill={COLOR_MATERIALES}
+            stroke="#ffffff"
+            strokeWidth={1}
+            isAnimationActive={false}
+          />
+          <Bar
+            dataKey="hojalateria"
+            name="Hojalatería"
+            stackId="m"
+            fill={COLOR_HOJALATERIA}
             stroke="#ffffff"
             strokeWidth={1}
             radius={conRemuneracion ? undefined : [4, 4, 0, 0]}
@@ -212,7 +222,7 @@ export function BarrasMes({ meses, conRemuneracion }: { meses: FilaMes[]; conRem
           {conRemuneracion ? (
             <Bar
               dataKey="remuneracion"
-              name="Remuneración"
+              name="Remuneración Bodetek"
               stackId="m"
               fill={COLOR_REMUNERACION}
               stroke="#ffffff"

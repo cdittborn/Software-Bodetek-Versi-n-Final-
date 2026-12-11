@@ -2,10 +2,13 @@
  * Costos de Imagen › Fachadas con la metodología de la planilla de Pablo (FACHADAS.xlsx),
  * pedido de Cristóbal (2026-12-10). Reutiliza los documentos que ya existen (fachada_documentos):
  *
- *   SERVICIO   = documentos de mano de obra y hojalatería ("Proveedores"): cotización (N° y neto),
- *                una o varias facturas (N° y neto) y observaciones (nota).
- *   SUMINISTRO = facturas y boletas de materiales: proveedor, detalle (nota), N° y neto.
- *   RESUMEN    = costo del trabajo = proveedores + materiales (+ remuneración del personal Bodetek).
+ * Cuatro categorías de costo (pedido de Cristóbal, 2026-12-11):
+ *   1. Proveedores - Mano de obra (hoja SERVICIO): mano de obra de contratistas, SIN hojalatería: cotización
+ *      (N° y neto), una o varias facturas (N° y neto) y observaciones (nota).
+ *   2. Materiales (hoja SUMINISTRO): facturas y boletas de materiales, SIN hojalatería.
+ *   3. Hojalatería (hoja HOJALATERÍA): TODOS los documentos de hojalatería, sean de servicio o de materiales.
+ *   4. Remuneración Bodetek: horas del personal (solo Gerente General y Administrador).
+ *   RESUMEN = costo del trabajo = suma de las 4 (la remuneración solo si se puede ver).
  *
  * Reglas:
  *   - Un documento sin reparto cuenta 100% para su intervención (igual que hoy).
@@ -13,7 +16,7 @@
  *     como en Contingencias › Lluvias). Una parte puede ir "Fuera de Fachadas" (ej. garita, muro): no suma.
  *   - Si una intervención no tiene ninguna factura o boleta (propia o repartida), se usa lo escrito a mano
  *     como estimado (regla de Cristóbal, 2026-12-07).
- *   - Valor m² = cotización de servicio ÷ m² (m² trabajados si se anotaron; si no, los de la fachada).
+ *   - Valor m² = cotización de mano de obra ÷ m² (m² trabajados si se anotaron; si no, los de la fachada).
  *   - Remuneración: valor hora = remuneración total del mes ÷ horas totales del mes;
  *     a cada intervención le toca horas × valor hora. Solo la ven Gerente General y Administrador.
  *   - Indicadores: cuentan las intervenciones que TERMINARON en el período (igual que el reporte).
@@ -21,7 +24,7 @@
  * Fase 1: solo cálculos (demo en /dev/fachadas-costos). No cambia los costos que hoy usa la app.
  */
 
-import { esDeMateriales, esFacturaOBoleta, type CategoriaDocumento, type DocumentoCosto } from "@/lib/fachadas/vista/costos";
+import { esFacturaOBoleta, type CategoriaDocumento, type DocumentoCosto } from "@/lib/fachadas/vista/costos";
 import {
   estadoIntervencionDemo,
   formatoPesos,
@@ -39,19 +42,30 @@ import { terminadaEnPeriodo } from "@/lib/fachadas/vista/reportes";
 // Grupos de costo
 // ---------------------------------------------------------------------------------------------
 
-/** "proveedores": servicio (mano de obra) y hojalatería. "materiales": suministro. */
-export type GrupoCosto = "proveedores" | "materiales";
+/**
+ * Categoría de costo de un documento (la remuneración no es un documento):
+ *   mano_obra   = mano de obra de contratistas (hoja SERVICIO), sin hojalatería.
+ *   materiales  = materiales (hoja SUMINISTRO), sin hojalatería.
+ *   hojalateria = todo lo de hojalatería, sea servicio o materiales (hoja HOJALATERÍA).
+ * El "servicio / materiales" de la hojalatería solo se muestra como dato: no la cambia de categoría.
+ */
+export type GrupoCosto = "mano_obra" | "materiales" | "hojalateria";
+
+export const GRUPO_COSTO_LABEL: Record<GrupoCosto, string> = {
+  mano_obra: "Proveedores - Mano de obra",
+  materiales: "Materiales",
+  hojalateria: "Hojalatería",
+};
+
+export const REMUNERACION_LABEL = "Remuneración Bodetek";
 
 export function grupoDeCategoria(categoria: CategoriaDocumento): GrupoCosto {
-  return categoria === "materiales" ? "materiales" : "proveedores";
+  if (categoria === "hojalateria") return "hojalateria";
+  return categoria === "materiales" ? "materiales" : "mano_obra";
 }
 
-/**
- * Grupo de un documento: materiales (y hojalatería marcada como materiales: planchas, zincalum, PV4…)
- * van a Materiales / SUMINISTRO; el resto (servicio y hojalatería de servicio o sin indicar) a Proveedores / SERVICIO.
- */
-export function grupoDocumento(d: Pick<DocumentoCosto, "categoria" | "hojalateriaTipo">): GrupoCosto {
-  return esDeMateriales(d) ? "materiales" : "proveedores";
+export function grupoDocumento(d: Pick<DocumentoCosto, "categoria">): GrupoCosto {
+  return grupoDeCategoria(d.categoria);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -367,7 +381,7 @@ export function m2Intervencion(
   return { m2, origen: m2EsEstimado(fachada) ? "estimados" : "medidos" };
 }
 
-/** Cotizaciones de servicio (mano de obra y hojalatería) no rechazadas de la intervención. */
+/** Cotizaciones de mano de obra (sin hojalatería) no rechazadas de la intervención. */
 export function cotizacionServicio(
   intervencionId: string,
   documentos: DocumentoCosto[],
@@ -377,7 +391,7 @@ export function cotizacionServicio(
       d.intervencionId === intervencionId &&
       d.tipo === "cotizacion" &&
       d.estado !== "rechazada" &&
-      grupoDocumento(d) === "proveedores",
+      grupoDocumento(d) === "mano_obra",
   );
   return {
     neto: docs.reduce((s, d) => s + montoValido(d.valorNeto), 0),
@@ -531,8 +545,12 @@ export function textoMes(mes: string): string {
 export type CostoPlanilla = {
   /** "facturas": tiene al menos una factura o boleta (propia o repartida). "estimado": lo escrito a mano. */
   fuente: "facturas" | "estimado";
-  proveedores: number;
+  /** Proveedores - Mano de obra (sin hojalatería). */
+  manoObra: number;
+  /** Materiales (sin hojalatería). */
   materiales: number;
+  /** Todo lo de hojalatería (servicio y materiales). 0 si es estimado. */
+  hojalateria: number;
   /** Remuneración asignada (0 si no se puede ver). */
   remuneracion: number;
   total: number;
@@ -544,19 +562,17 @@ export function costoPlanilla(
   remuneracion: number,
 ): CostoPlanilla {
   const mias = partes.filter((p) => p.intervencionId === intervencion.id && esFacturaOBoleta(p.documento));
-  let proveedores: number;
-  let materiales: number;
-  let fuente: CostoPlanilla["fuente"];
   if (mias.length) {
-    fuente = "facturas";
-    proveedores = mias.filter((p) => grupoDocumento(p.documento) === "proveedores").reduce((s, p) => s + p.monto, 0);
-    materiales = mias.filter((p) => grupoDocumento(p.documento) === "materiales").reduce((s, p) => s + p.monto, 0);
-  } else {
-    fuente = "estimado";
-    proveedores = intervencion.costoManoObra || 0;
-    materiales = intervencion.costoMateriales || 0;
+    const de = (g: GrupoCosto) => mias.filter((p) => grupoDocumento(p.documento) === g).reduce((s, p) => s + p.monto, 0);
+    const manoObra = de("mano_obra");
+    const materiales = de("materiales");
+    const hojalateria = de("hojalateria");
+    return { fuente: "facturas", manoObra, materiales, hojalateria, remuneracion, total: manoObra + materiales + hojalateria + remuneracion };
   }
-  return { fuente, proveedores, materiales, remuneracion, total: proveedores + materiales + remuneracion };
+  // Sin facturas ni boletas: lo escrito a mano (no tiene hojalatería aparte).
+  const manoObra = intervencion.costoManoObra || 0;
+  const materiales = intervencion.costoMateriales || 0;
+  return { fuente: "estimado", manoObra, materiales, hojalateria: 0, remuneracion, total: manoObra + materiales + remuneracion };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -588,9 +604,14 @@ export function puedeVerRemuneracion(rol: string | null | undefined): boolean {
 
 export type IndicadoresCostos = {
   intervenciones: number;
+  /** Suma de las 4 categorías (la remuneración solo si se puede ver). */
   costoTotal: number;
-  proveedores: number;
+  /** Proveedores - Mano de obra (sin hojalatería). */
+  manoObra: number;
+  /** Materiales (sin hojalatería). */
   materiales: number;
+  /** Hojalatería: servicio y materiales. */
+  hojalateria: number;
   /** null para quien no puede verla: el total entonces no la incluye. */
   remuneracion: number | null;
   /** Parte del total que sale de lo escrito a mano (intervenciones sin facturas). */
@@ -616,25 +637,28 @@ function contexto(datos: DatosCostos, op: Pick<OpcionesCostos, "verRemuneracion"
 export function indicadoresCostos(datos: DatosCostos, op: OpcionesCostos): IndicadoresCostos {
   const ctx = contexto(datos, op);
   const terminadas = datos.intervenciones.filter((i) => terminadaEnPeriodo(i, op.desde, op.hasta, op.hoy));
-  let proveedores = 0;
+  let manoObra = 0;
   let materiales = 0;
+  let hojalateria = 0;
   let remuneracion = 0;
   let estimado = 0;
   for (const i of terminadas) {
     const c = costoPlanilla(i, ctx.partes, ctx.remPorInt.get(i.id) ?? 0);
-    proveedores += c.proveedores;
+    manoObra += c.manoObra;
     materiales += c.materiales;
+    hojalateria += c.hojalateria;
     remuneracion += c.remuneracion;
-    if (c.fuente === "estimado") estimado += c.proveedores + c.materiales;
+    if (c.fuente === "estimado") estimado += c.manoObra + c.materiales;
   }
-  const costoTotal = proveedores + materiales + (op.verRemuneracion ? remuneracion : 0);
+  const costoTotal = manoObra + materiales + hojalateria + (op.verRemuneracion ? remuneracion : 0);
   const codigos = new Set(terminadas.map((i) => i.codigo));
   const m2 = datos.fachadas.filter((f) => codigos.has(f.codigo)).reduce((s, f) => s + m2Fachada(f), 0);
   return {
     intervenciones: terminadas.length,
     costoTotal,
-    proveedores,
+    manoObra,
     materiales,
+    hojalateria,
     remuneracion: op.verRemuneracion ? remuneracion : null,
     estimado,
     costoPorM2: m2 > 0 && costoTotal > 0 ? Math.round(costoTotal / m2) : null,
@@ -685,9 +709,26 @@ export type FilaSuministro = BaseFila & {
   primera: boolean;
 };
 
+/** Hoja HOJALATERÍA: todos los documentos de hojalatería (servicio y materiales). */
+export type FilaHojalateria = BaseFila & {
+  proveedor: string;
+  detalle: string;
+  /** Factura o boleta. */
+  documento: string;
+  facturaNumero: string | null;
+  valorNeto: number;
+  parte: string | null;
+  /** "Servicio", "Materiales" o "Sin indicar". */
+  tipo: string;
+  /** Total de hojalatería de la intervención. */
+  totalHojalateria: number;
+  primera: boolean;
+};
+
 export type FilaResumen = BaseFila & {
-  proveedores: number;
+  manoObra: number;
   materiales: number;
+  hojalateria: number;
   /** null para quien no puede verla. */
   remuneracion: number | null;
   total: number;
@@ -696,17 +737,25 @@ export type FilaResumen = BaseFila & {
   terminada: boolean;
 };
 
-export type TotalesResumen = { proveedores: number; materiales: number; remuneracion: number; total: number; filas: number };
+export type TotalesResumen = {
+  manoObra: number;
+  materiales: number;
+  hojalateria: number;
+  remuneracion: number;
+  total: number;
+  filas: number;
+};
 
 /** Totales del RESUMEN separados: lo terminado (= tarjetas) y lo en proceso o programado (no suma en ellas). */
 export function totalesResumen(filas: FilaResumen[]): { terminados: TotalesResumen; enProceso: TotalesResumen } {
-  const vacio = (): TotalesResumen => ({ proveedores: 0, materiales: 0, remuneracion: 0, total: 0, filas: 0 });
+  const vacio = (): TotalesResumen => ({ manoObra: 0, materiales: 0, hojalateria: 0, remuneracion: 0, total: 0, filas: 0 });
   const terminados = vacio();
   const enProceso = vacio();
   for (const f of filas) {
     const t = f.terminada ? terminados : enProceso;
-    t.proveedores += f.proveedores;
+    t.manoObra += f.manoObra;
     t.materiales += f.materiales;
+    t.hojalateria += f.hojalateria;
     t.remuneracion += f.remuneracion ?? 0;
     t.total += f.total;
     t.filas += 1;
@@ -717,6 +766,7 @@ export function totalesResumen(filas: FilaResumen[]): { terminados: TotalesResum
 export type ListadosCostos = {
   servicio: FilaServicio[];
   suministro: FilaSuministro[];
+  hojalateria: FilaHojalateria[];
   resumen: FilaResumen[];
 };
 
@@ -755,6 +805,7 @@ export function listadosCostos(datos: DatosCostos, op: OpcionesCostos): Listados
   const lista = intervencionesDelListado(datos.intervenciones, op.desde, op.hasta, op.hoy);
   const servicio: FilaServicio[] = [];
   const suministro: FilaSuministro[] = [];
+  const hojalateria: FilaHojalateria[] = [];
   const resumen: FilaResumen[] = [];
 
   lista.forEach((i, idx) => {
@@ -776,7 +827,7 @@ export function listadosCostos(datos: DatosCostos, op: OpcionesCostos): Listados
     // SERVICIO
     const { m2, origen } = m2Intervencion(i, fachada);
     const cot = cotizacionServicio(i.id, datos.documentosCosto);
-    const facturasServicio = mias.filter((p) => grupoDocumento(p.documento) === "proveedores");
+    const facturasServicio = mias.filter((p) => grupoDocumento(p.documento) === "mano_obra");
     const proveedorIntervencion =
       op.nombreProveedor(i.proveedorId ?? null) ??
       op.nombreProveedor(cot.documentos[0]?.proveedorId ?? null) ??
@@ -834,12 +885,37 @@ export function listadosCostos(datos: DatosCostos, op: OpcionesCostos): Listados
       suministro.push({ ...base, proveedor: "", detalle: "", facturaNumero: null, valorNeto: null, parte: null, totalSuministros: 0, primera: true });
     }
 
+    // HOJALATERÍA: solo las intervenciones que tienen documentos de hojalatería.
+    const facturasHoja = mias.filter((p) => grupoDocumento(p.documento) === "hojalateria");
+    const totalHojalateria = facturasHoja.reduce((s, p) => s + p.monto, 0);
+    facturasHoja.forEach((p, n) => {
+      hojalateria.push({
+        ...base,
+        proveedor:
+          op.nombreProveedor(p.documento.proveedorId) ?? op.nombreProveedor(i.proveedorHojalateriaId ?? null) ?? "",
+        detalle: p.documento.nota?.trim() || p.documento.nombre,
+        documento: p.documento.tipo === "boleta" ? "Boleta" : "Factura",
+        facturaNumero: p.documento.numero?.trim() || "s/N°",
+        valorNeto: p.monto,
+        parte: textoParte(p),
+        tipo:
+          p.documento.hojalateriaTipo === "materiales"
+            ? "Materiales"
+            : p.documento.hojalateriaTipo === "servicio"
+              ? "Servicio"
+              : "Sin indicar",
+        totalHojalateria,
+        primera: n === 0,
+      });
+    });
+
     // RESUMEN
     const c = costoPlanilla(i, ctx.partes, ctx.remPorInt.get(i.id) ?? 0);
     resumen.push({
       ...base,
-      proveedores: c.proveedores,
+      manoObra: c.manoObra,
       materiales: c.materiales,
+      hojalateria: c.hojalateria,
       remuneracion: op.verRemuneracion ? c.remuneracion : null,
       total: c.total,
       fuente: c.fuente,
@@ -847,7 +923,7 @@ export function listadosCostos(datos: DatosCostos, op: OpcionesCostos): Listados
     });
   });
 
-  return { servicio, suministro, resumen };
+  return { servicio, suministro, hojalateria, resumen };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -866,10 +942,15 @@ export const COLUMNAS_SUMINISTRO = [
   "PROVEEDOR", "DETALLE", "FACTURA N°", "VALOR NETO",
 ] as const;
 
+export const COLUMNAS_HOJALATERIA = [
+  "ITEM", "ID FACHADA", "EMPRESA", "ORIENTACION", "FECHA INICIO", "FECHA TERMINO", "TOTAL HOJALATERIA",
+  "PROVEEDOR", "DETALLE", "DOCUMENTO", "N°", "VALOR NETO", "SERVICIO O MATERIALES",
+] as const;
+
 export function columnasResumen(verRemuneracion: boolean): string[] {
   return [
     "ITEM", "ID FACHADA", "EMPRESA", "ORIENTACION", "FECHA INICIO", "FECHA TERMINO",
-    "PROVEEDORES", "MATERIALES", ...(verRemuneracion ? ["REMUNERACION PERSONAL BODETEK"] : []), "RESUMEN COSTOS",
+    "PROVEEDORES - MANO DE OBRA", "MATERIALES", "HOJALATERIA", ...(verRemuneracion ? ["REMUNERACION BODETEK"] : []), "RESUMEN COSTOS",
   ];
 }
 
@@ -893,9 +974,17 @@ export function filaSuministroExcel(f: FilaSuministro): CeldaExcel[] {
   ];
 }
 
+export function filaHojalateriaExcel(f: FilaHojalateria): CeldaExcel[] {
+  const detalle = [f.detalle, f.parte].filter(Boolean).join(" · ");
+  return [
+    f.item, idFachada(f), f.empresa, f.orientacion, f.fechaInicio, f.terminoTexto, f.totalHojalateria,
+    f.proveedor, detalle, f.documento, f.facturaNumero, f.valorNeto, f.tipo,
+  ];
+}
+
 export function filaResumenExcel(f: FilaResumen): CeldaExcel[] {
   return [
     f.item, idFachada(f), f.empresa, f.orientacion, f.fechaInicio, f.terminoTexto,
-    f.proveedores, f.materiales, ...(f.remuneracion != null ? [f.remuneracion] : []), f.total,
+    f.manoObra, f.materiales, f.hojalateria, ...(f.remuneracion != null ? [f.remuneracion] : []), f.total,
   ];
 }

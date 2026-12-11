@@ -28,17 +28,17 @@ test("Excel de costos: nombre del archivo", () => {
   assert.equal(nombreArchivoExcelCostos("2026-12-11"), "Costos Fachadas Bodetek 2026-12-11.xlsx");
 });
 
-test("Excel de costos: 5 hojas, encabezados en negrita, filtros y montos/fechas como números y fechas", async () => {
+test("Excel de costos: 6 hojas (con Hojalatería), encabezados en negrita, filtros y montos/fechas como números y fechas", async () => {
   const libro = await abrir(true);
-  assert.deepEqual(libro.worksheets.map((h) => h.name), ["Resumen", "Servicio", "Suministro", "Fachadas", "Indicadores"]);
-  for (const nombre of ["Resumen", "Servicio", "Suministro", "Fachadas"]) {
+  assert.deepEqual(libro.worksheets.map((h) => h.name), ["Resumen", "Servicio", "Suministro", "Hojalatería", "Fachadas", "Indicadores"]);
+  for (const nombre of ["Resumen", "Servicio", "Suministro", "Hojalatería", "Fachadas"]) {
     const h = libro.getWorksheet(nombre)!;
     assert.equal(h.getRow(1).font?.bold, true, nombre);
     assert.ok(h.autoFilter, `${nombre} sin filtros`);
     assert.ok(h.columns.every((c) => (c.width ?? 0) >= 7), `${nombre}: anchos`);
   }
   const res = libro.getWorksheet("Resumen")!;
-  assert.ok(encabezados(res).includes("Remuneración personal Bodetek"));
+  assert.ok(encabezados(res).includes("Remuneración Bodetek"));
   const fila2 = res.getRow(2);
   assert.ok(fila2.getCell(6).value instanceof Date, "Inicio es fecha");
   assert.equal(typeof fila2.getCell(res.columnCount).value, "number", "Total es número");
@@ -60,9 +60,9 @@ test("Excel de costos: «Terminados» del Resumen = indicadores; sin permiso no 
     assert.ok(term, "fila Terminados");
     assert.equal(term.getCell(res.columnCount).value, ind.costoTotal);
     assert.ok(buscarFila(res, "En proceso / programados"));
-    assert.equal(encabezados(res).includes("Remuneración personal Bodetek"), ver);
+    assert.equal(encabezados(res).includes("Remuneración Bodetek"), ver);
     const indic = libro.getWorksheet("Indicadores")!;
-    assert.equal(Boolean(buscarFila(indic, "Remuneración personal Bodetek")), ver);
+    assert.equal(Boolean(buscarFila(indic, "Remuneración Bodetek")), ver);
     assert.equal(buscarFila(indic, "Costo total (neto)")!.getCell(2).value, ind.costoTotal);
     assert.equal(res.rowCount, listadosCostos(datos, op).resumen.length + 1 + 3);
   }
@@ -95,4 +95,19 @@ test("Excel de costos: respeta el período elegido", async () => {
   const anio = await abrir(true);
   assert.ok(nov.getWorksheet("Resumen")!.rowCount < anio.getWorksheet("Resumen")!.rowCount);
   assert.match(String(buscarFila(nov.getWorksheet("Indicadores")!, "Período")!.getCell(2).value), /nov/i);
+});
+
+test("Excel de costos: Resumen con una columna por categoría y hoja Hojalatería con su total", async () => {
+  const libro = await abrir(true);
+  const res = libro.getWorksheet("Resumen")!;
+  for (const c of ["Proveedores - Mano de obra", "Materiales", "Hojalatería", "Remuneración Bodetek"]) {
+    assert.ok(encabezados(res).includes(c), c);
+  }
+  const hoja = libro.getWorksheet("Hojalatería")!;
+  assert.ok(encabezados(hoja).includes("Servicio o materiales"));
+  const total = buscarFila(hoja, "Total hojalatería")!;
+  const op = { desde: "2026-01-01", hasta: "2026-12-31", hoy: HOY_DEMO, verRemuneracion: true, nombreProveedor };
+  assert.equal(total.getCell(13).value, indicadoresCostos(datos, op).hojalateria);
+  const indic = libro.getWorksheet("Indicadores")!;
+  assert.equal(buscarFila(indic, "Hojalatería")!.getCell(2).value, 320_000);
 });

@@ -126,10 +126,11 @@ export function tieneBloqueHojalateria(
 export type CostosIntervencion = {
   /** "facturas": hay al menos una factura o boleta. "estimado": se usa lo escrito a mano. */
   fuente: "facturas" | "estimado";
+  /** Proveedores - Mano de obra (sin hojalatería). */
   manoObra: number;
-  /** Incluye la hojalatería marcada como materiales. */
+  /** Materiales (sin hojalatería). */
   materiales: number;
-  /** Hojalatería de servicio (o sin indicar). */
+  /** Toda la hojalatería: servicio y materiales. */
   hojalateria: number;
   total: number;
 };
@@ -142,8 +143,8 @@ export function costosIntervencion(
   if (propios.some(esFacturaOBoleta)) {
     const de = (filtro: (d: DocumentoCosto) => boolean) => suma(propios, (d) => esFacturaOBoleta(d) && filtro(d));
     const manoObra = de((d) => d.categoria === "mano_de_obra");
-    const materiales = de(esDeMateriales);
-    const hojalateria = de((d) => d.categoria === "hojalateria" && !esDeMateriales(d));
+    const materiales = de((d) => d.categoria === "materiales");
+    const hojalateria = de((d) => d.categoria === "hojalateria");
     return {
       fuente: "facturas",
       manoObra,

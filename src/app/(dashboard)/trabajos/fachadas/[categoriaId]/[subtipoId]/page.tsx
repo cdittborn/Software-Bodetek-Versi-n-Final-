@@ -7,6 +7,7 @@ import { hoyIsoChile } from "@/lib/fachadas/ficha";
 import { logErrorFachadas } from "@/lib/fachadas/log";
 import { costosHref, reporteHref } from "@/lib/fachadas/rutas";
 import { cargarFachadasVista } from "@/lib/fachadas/vista/cargarReal";
+import { puedeVerRemuneracion } from "@/lib/fachadas/vista/planillaCostos";
 import { FachadasVistaReal } from "@/components/fachadas/vista/FachadasVistaReal";
 
 type PageProps = {
@@ -71,6 +72,7 @@ export default async function FachadasSubtipoPage({ params }: PageProps) {
       fase2Disponible={carga.fase2Disponible}
       hrefReporte={reporteHref(categoriaId, subtipoId)}
       hrefCostos={costosHref(categoriaId, subtipoId)}
+      verRemuneracion={puedeVerRemuneracion(perfil?.rol ?? null)}
     />
   );
 }

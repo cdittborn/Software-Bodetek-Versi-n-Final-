@@ -39,13 +39,18 @@ test("gerencial: costos cuadran con los indicadores de Costos (con y sin remuner
       { desde: "2026-01-01", hasta: "2026-12-31", hoy: HOY_DEMO, verRemuneracion: ver, nombreProveedor },
     );
     assert.equal(r.costos.total, ind.costoTotal);
-    assert.equal(r.costos.manoObra, ind.proveedores);
+    assert.equal(r.costos.manoObra, ind.manoObra);
+    assert.equal(r.costos.hojalateria, ind.hojalateria);
     assert.equal(r.costos.materiales, ind.materiales);
     assert.equal(r.costos.remuneracion, ind.remuneracion);
     assert.equal(r.costos.estimado, ind.estimado);
     // Barras: por fachada suma el total; por proveedor suma mano de obra + materiales (sin remuneración).
     assert.equal(r.costos.porFachada.reduce((s, f) => s + f.monto, 0), r.costos.total);
-    assert.equal(r.costos.porProveedor.reduce((s, f) => s + f.monto, 0), r.costos.manoObra + r.costos.materiales);
+    assert.equal(
+      r.costos.porProveedor.reduce((s, f) => s + f.monto, 0),
+      r.costos.manoObra + r.costos.materiales + r.costos.hojalateria,
+    );
+    assert.equal(r.porMes.reduce((s, m) => s + m.hojalateria, 0), r.costos.hojalateria);
     assert.equal(Math.round(r.costos.porProveedor.reduce((s, f) => s + f.porcentaje, 0)), 100);
     // Gasto por mes: suma el total y tiene los 12 meses del año.
     assert.equal(r.porMes.length, 12);

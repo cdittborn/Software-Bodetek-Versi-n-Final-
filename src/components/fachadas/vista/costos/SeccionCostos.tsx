@@ -3,7 +3,7 @@
 /**
  * Sección "Costos" de Imagen › Fachadas (metodología de la planilla de Pablo):
  * período, indicadores (total, proveedores, materiales, remuneración, costo por m²) y las pestañas
- * Resumen / Servicio / Suministro / Facturas y repartos / Remuneración personal.
+ * Resumen / Proveedores - Mano de obra / Materiales / Hojalatería / Facturas y repartos / Remuneración Bodetek.
  * La usan la vista real y la demo (/dev/fachadas-costos). Sin `acciones`, solo muestra.
  */
 
@@ -13,6 +13,7 @@ import { PanelRemuneracion, type DatosMes } from "@/components/fachadas/vista/co
 import {
   IndicadoresCostosVista,
   TablaResumen,
+  TablaHojalateria,
   TablaServicio,
   TablaSuministro,
 } from "@/components/fachadas/vista/costos/TablasCostos";
@@ -25,12 +26,15 @@ import {
   partesDocumento,
   posiblesRepetidas,
   repartoNoCuadra,
+  GRUPO_COSTO_LABEL,
+  REMUNERACION_LABEL,
   type DatosCostos,
   type LineaReparto,
 } from "@/lib/fachadas/vista/planillaCostos";
 import { anioDe, rangoPeriodo, textoPeriodo, ultimos12Meses, type PeriodoReporte } from "@/lib/fachadas/vista/reportes";
 
-export type Pestana = "resumen" | "servicio" | "suministro" | "facturas" | "remuneracion";
+/** "servicio" = Proveedores - Mano de obra; "suministro" = Materiales (se mantienen los nombres de los links). */
+export type Pestana = "resumen" | "servicio" | "suministro" | "hojalateria" | "facturas" | "remuneracion";
 
 export type AccionesCostos = {
   guardarReparto: (documentoId: string, lineas: LineaReparto[]) => Promise<void>;
@@ -137,7 +141,7 @@ export function SeccionCostos({
     )
     .sort((a, b) => (a.fecha ?? "").localeCompare(b.fecha ?? "") || a.id.localeCompare(b.id));
   const descuadradas = datos.documentosCosto.filter((d) => repartoNoCuadra(d, datos.repartos) != null);
-  // Hojalatería sin indicar si es servicio o materiales (cuenta como servicio hasta que se indique).
+  // Hojalatería sin indicar si es servicio o materiales (es solo un dato: igual suma en Hojalatería).
   const hojaSinIndicar = datos.documentosCosto
     .filter((d) => d.categoria === "hojalateria" && d.hojalateriaTipo == null)
     .sort((a, b) => codigoDe(a.intervencionId).localeCompare(codigoDe(b.intervencionId), "es", { numeric: true }) || (a.fecha ?? "").localeCompare(b.fecha ?? ""));
@@ -162,10 +166,11 @@ export function SeccionCostos({
 
   const PESTANAS: { id: Pestana; texto: string }[] = [
     { id: "resumen", texto: "Resumen" },
-    { id: "servicio", texto: "Servicio" },
-    { id: "suministro", texto: "Suministro" },
+    { id: "servicio", texto: GRUPO_COSTO_LABEL.mano_obra },
+    { id: "suministro", texto: GRUPO_COSTO_LABEL.materiales },
+    { id: "hojalateria", texto: GRUPO_COSTO_LABEL.hojalateria },
     { id: "facturas", texto: "Facturas y repartos" },
-    ...(verRemuneracion ? [{ id: "remuneracion" as const, texto: "Remuneración personal" }] : []),
+    ...(verRemuneracion ? [{ id: "remuneracion" as const, texto: REMUNERACION_LABEL }] : []),
   ];
 
   const opcionPeriodo = modoRango
@@ -284,8 +289,8 @@ export function SeccionCostos({
             {hojaSinIndicar.length === 1 ? "es" : "son"} servicio o materiales
           </summary>
           <p className="mt-1">
-            Hoy cuentan como servicio (Proveedores). Si alguno es de materiales (planchas de zinc, zincalum, PV4…), ábrelo en
-            la ficha de su fachada › «Editar» y marca «Materiales»: pasará a Materiales y a la pestaña Suministro.
+            Suman igual en Hojalatería; el dato solo dice qué fue. Si alguno es de materiales (planchas de zinc, zincalum,
+            PV4…), ábrelo en la ficha de su fachada › «Editar» y marca «Materiales».
           </p>
           <div className="mt-2 overflow-x-auto">
             <table className="w-full min-w-[560px] text-left text-sm">
@@ -356,7 +361,8 @@ export function SeccionCostos({
       {pestanaActual === "resumen" ? (
         <div className="space-y-2">
           <p className="text-sm text-neutral-600">
-            Como la hoja RESUMEN: costo de cada trabajo = proveedores + materiales{verRemuneracion ? " + remuneración" : ""}.
+            Como la hoja RESUMEN: costo de cada trabajo = mano de obra + materiales + hojalatería
+            {verRemuneracion ? " + remuneración Bodetek" : ""}.
           </p>
           <TablaResumen filas={listados.resumen} verRemuneracion={verRemuneracion} />
         </div>
@@ -365,8 +371,8 @@ export function SeccionCostos({
       {pestanaActual === "servicio" ? (
         <div className="space-y-2">
           <p className="text-sm text-neutral-600">
-            Como la hoja SERVICIO: una fila por factura (las de 50% van seguidas). Valor m² = cotización ÷ m². Hojalatería
-            cuenta como proveedor.
+            Como la hoja SERVICIO: mano de obra de contratistas, sin hojalatería. Una fila por factura (las de 50% van
+            seguidas). Valor m² = cotización de mano de obra ÷ m².
           </p>
           {editandoM2 && acciones ? (
             <form
@@ -426,10 +432,20 @@ export function SeccionCostos({
       {pestanaActual === "suministro" ? (
         <div className="space-y-2">
           <p className="text-sm text-neutral-600">
-            Como la hoja SUMINISTRO, con una fila por factura (más cómodo para el Excel). Las facturas repartidas muestran qué
-            parte le toca a cada trabajo.
+            Como la hoja SUMINISTRO: materiales, sin hojalatería. Una fila por factura (más cómodo para el Excel). Las facturas
+            repartidas muestran qué parte le toca a cada trabajo.
           </p>
           <TablaSuministro filas={listados.suministro} />
+        </div>
+      ) : null}
+
+      {pestanaActual === "hojalateria" ? (
+        <div className="space-y-2">
+          <p className="text-sm text-neutral-600">
+            Todos los documentos de hojalatería, sean servicio o materiales (planchas, zincalum, PV4…). Una fila por factura o
+            boleta; solo los trabajos que tienen hojalatería.
+          </p>
+          <TablaHojalateria filas={listados.hojalateria} />
         </div>
       ) : null}
 

@@ -1,6 +1,6 @@
 /**
  * Excel de "Costos de Fachadas" (ExcelJS, MIT). Mismo contenido que la página, para el período elegido:
- *   Resumen · Servicio · Suministro · Fachadas (las 69) · Indicadores.
+ *   Resumen · Servicio (Proveedores - Mano de obra) · Suministro (Materiales) · Hojalatería · Fachadas (las 69) · Indicadores.
  * Montos como números, fechas como fechas, encabezados en negrita, filtros y anchos cómodos.
  * Se genera en el navegador: no guarda nada.
  */
@@ -25,6 +25,8 @@ import {
   listadosCostos,
   totalesResumen,
   ORIGEN_M2_LABEL,
+  GRUPO_COSTO_LABEL,
+  REMUNERACION_LABEL,
   type BaseFila,
   type DatosCostos,
   type TotalesResumen,
@@ -124,9 +126,10 @@ export async function crearExcelCostos(e: EntradaExcelCostos): Promise<ArrayBuff
     { titulo: "Inicio", ancho: 12, formato: FECHA },
     { titulo: "Término", ancho: 13, formato: FECHA },
     { titulo: "Estado", ancho: 22 },
-    { titulo: "Proveedores", ancho: 15, formato: PESOS },
-    { titulo: "Materiales", ancho: 15, formato: PESOS },
-    ...(verRemuneracion ? [{ titulo: "Remuneración personal Bodetek", ancho: 17, formato: PESOS }] : []),
+    { titulo: GRUPO_COSTO_LABEL.mano_obra, ancho: 17, formato: PESOS },
+    { titulo: GRUPO_COSTO_LABEL.materiales, ancho: 15, formato: PESOS },
+    { titulo: GRUPO_COSTO_LABEL.hojalateria, ancho: 15, formato: PESOS },
+    ...(verRemuneracion ? [{ titulo: REMUNERACION_LABEL, ancho: 17, formato: PESOS }] : []),
     { titulo: "Total", ancho: 16, formato: PESOS },
   ];
   const resumen = hojaTabla(
@@ -138,8 +141,9 @@ export async function crearExcelCostos(e: EntradaExcelCostos): Promise<ArrayBuff
       fecha(f.fechaInicio),
       termino(f),
       f.terminada ? "Terminada en el período" : "En proceso / programada",
-      f.proveedores,
+      f.manoObra,
       f.materiales,
+      f.hojalateria,
       ...(verRemuneracion ? [f.remuneracion ?? 0] : []),
       f.total,
     ]),
@@ -154,8 +158,9 @@ export async function crearExcelCostos(e: EntradaExcelCostos): Promise<ArrayBuff
     null,
     null,
     `${t.filas} intervenciones`,
-    t.proveedores,
+    t.manoObra,
     t.materiales,
+    t.hojalateria,
     ...(verRemuneracion ? [t.remuneracion] : []),
     t.total,
   ];
@@ -223,7 +228,42 @@ export async function crearExcelCostos(e: EntradaExcelCostos): Promise<ArrayBuff
     ]),
   );
 
-  // ---------- 4. Fachadas ----------
+  // ---------- 4. Hojalatería (servicio y materiales) ----------
+  const hojaHojalateria = hojaTabla(
+    libro,
+    "Hojalatería",
+    [
+      ...COLS_BASE,
+      { titulo: "Inicio", ancho: 12, formato: FECHA },
+      { titulo: "Término", ancho: 13, formato: FECHA },
+      { titulo: "Total hojalatería", ancho: 16, formato: PESOS },
+      { titulo: "Proveedor", ancho: 24 },
+      { titulo: "Detalle / nota", ancho: 44 },
+      { titulo: "Documento", ancho: 11 },
+      { titulo: "Factura N°", ancho: 13 },
+      { titulo: "Neto", ancho: 15, formato: PESOS },
+      { titulo: "Servicio o materiales", ancho: 14 },
+    ],
+    listados.hojalateria.map((f) => [
+      ...base(f),
+      fecha(f.fechaInicio),
+      termino(f),
+      f.primera ? f.totalHojalateria : null,
+      f.proveedor || null,
+      [f.detalle, f.parte].filter(Boolean).join(" · ") || null,
+      f.documento,
+      f.facturaNumero,
+      f.valorNeto,
+      f.tipo,
+    ]),
+  );
+  if (listados.hojalateria.length) {
+    hojaHojalateria.addRow([]);
+    const sumaHoja = listados.hojalateria.reduce((s, f) => s + f.valorNeto, 0);
+    filaTotal(hojaHojalateria, [null, "Total hojalatería", null, null, null, null, null, null, null, null, null, null, sumaHoja, null], true);
+  }
+
+  // ---------- 5. Fachadas ----------
   const fachadas = [...datos.fachadas].sort((a, b) => a.codigo.localeCompare(b.codigo, "es", { numeric: true }));
   hojaTabla(
     libro,
@@ -267,7 +307,7 @@ export async function crearExcelCostos(e: EntradaExcelCostos): Promise<ArrayBuff
     }),
   );
 
-  // ---------- 5. Indicadores ----------
+  // ---------- 6. Indicadores ----------
   const generales = indicadoresDemo(datos.fachadas, datos.intervenciones, e.evaluaciones, hoy);
   const trabajadas = fachadasTrabajadasEnPeriodo(datos.fachadas, datos.intervenciones, desde, hasta, hoy);
   const hoja = libro.addWorksheet("Indicadores", { views: [{ state: "frozen", ySplit: 4 }] });
@@ -288,11 +328,17 @@ export async function crearExcelCostos(e: EntradaExcelCostos): Promise<ArrayBuff
   });
   const enPeriodo = "Intervenciones terminadas en el período.";
   const filas: { indicador: string; valor: number | null; formato: string; total?: number; nota: string }[] = [
-    { indicador: "Costo total (neto)", valor: ind.costoTotal, formato: PESOS, nota: `${enPeriodo} Proveedores + materiales${verRemuneracion ? " + remuneración" : ""}.` },
-    { indicador: "Proveedores", valor: ind.proveedores, formato: PESOS, nota: `${enPeriodo} Servicio y hojalatería de servicio.` },
-    { indicador: "Materiales", valor: ind.materiales, formato: PESOS, nota: `${enPeriodo} Facturas de suministro (incluye hojalatería de materiales).` },
+    {
+      indicador: "Costo total (neto)",
+      valor: ind.costoTotal,
+      formato: PESOS,
+      nota: `${enPeriodo} Mano de obra + materiales + hojalatería${verRemuneracion ? " + remuneración Bodetek" : ""}.`,
+    },
+    { indicador: GRUPO_COSTO_LABEL.mano_obra, valor: ind.manoObra, formato: PESOS, nota: `${enPeriodo} Mano de obra de contratistas, sin hojalatería.` },
+    { indicador: GRUPO_COSTO_LABEL.materiales, valor: ind.materiales, formato: PESOS, nota: `${enPeriodo} Facturas de materiales, sin hojalatería.` },
+    { indicador: GRUPO_COSTO_LABEL.hojalateria, valor: ind.hojalateria, formato: PESOS, nota: `${enPeriodo} Todos los documentos de hojalatería (servicio y materiales).` },
     ...(verRemuneracion && ind.remuneracion != null
-      ? [{ indicador: "Remuneración personal Bodetek", valor: ind.remuneracion, formato: PESOS, nota: `${enPeriodo} Horas en fachadas × valor hora del mes.` }]
+      ? [{ indicador: REMUNERACION_LABEL, valor: ind.remuneracion, formato: PESOS, nota: `${enPeriodo} Horas en fachadas × valor hora del mes.` }]
       : []),
     { indicador: "Costo por m²", valor: ind.costoPorM2, formato: PESOS, nota: "Costo total ÷ m² de las fachadas con intervenciones terminadas en el período." },
     { indicador: "Intervenciones terminadas", valor: ind.intervenciones, formato: ENTERO, nota: "Terminadas en el período." },

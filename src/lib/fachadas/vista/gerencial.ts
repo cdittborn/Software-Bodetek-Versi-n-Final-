@@ -4,10 +4,10 @@
  *   - Cuentan las intervenciones TERMINADAS dentro del período (fecha de término).
  *   - Costo de una intervención = costoPlanilla (facturas y boletas; si no tiene, lo escrito a mano = estimado).
  *     Facturas repartidas: cada intervención cuenta solo su parte.
- *   - Mano de obra = "Proveedores" de la planilla (servicio y hojalatería de servicio).
- *     Materiales = suministro (incluye hojalatería de materiales).
+ *   - Cuatro categorías: Proveedores - Mano de obra (sin hojalatería), Materiales (sin hojalatería),
+ *     Hojalatería (servicio y materiales) y Remuneración Bodetek.
  *   - Remuneración del personal Bodetek: solo si quien mira puede verla.
- *   - Valor por m² = cotización de servicio ÷ m² (como la planilla de Pablo). Si no hay cotización,
+ *   - Valor por m² = cotización de mano de obra ÷ m² (como la planilla de Pablo). Si no hay cotización,
  *     facturas de mano de obra ÷ m², y queda marcado.
  * Solo muestra: no guarda nada.
  */
@@ -58,7 +58,7 @@ export type FilaEstado = { estado: EstadoPlano; etiqueta: string; color: string;
 
 export type BarraMonto = { nombre: string; monto: number; porcentaje: number };
 
-export type FilaProveedorGerencial = BarraMonto & { manoObra: number; materiales: number };
+export type FilaProveedorGerencial = BarraMonto & { manoObra: number; materiales: number; hojalateria: number };
 
 export type FuenteValorM2 = "cotizacion" | "factura" | "mixto";
 
@@ -74,7 +74,15 @@ export type BarraValorM2 = {
 
 export type GrupoValorM2 = { trabajo: string; barras: BarraValorM2[] };
 
-export type FilaMes = { mes: string; etiqueta: string; manoObra: number; materiales: number; remuneracion: number; total: number };
+export type FilaMes = {
+  mes: string;
+  etiqueta: string;
+  manoObra: number;
+  materiales: number;
+  hojalateria: number;
+  remuneracion: number;
+  total: number;
+};
 
 export type TrabajoSinCosto = { codigo: string; nombre: string; fecha: string; trabajo: string };
 
@@ -96,13 +104,14 @@ export type ReporteGerencial = {
     total: number;
     manoObra: number;
     materiales: number;
+    hojalateria: number;
     /** null si quien mira no puede verla. */
     remuneracion: number | null;
     /** Parte de mano de obra + materiales que es estimada (sin facturas). */
     estimado: number;
     intervenciones: number;
     porFachada: BarraMonto[];
-    /** Mano de obra + materiales por proveedor (sin remuneración), % sobre lo pagado a proveedores. */
+    /** Mano de obra + materiales + hojalatería por proveedor (sin remuneración), % sobre lo pagado a proveedores. */
     porProveedor: FilaProveedorGerencial[];
   };
   valorM2: GrupoValorM2[];
@@ -166,14 +175,16 @@ function proveedorDeIntervencion(
 }
 
 function sumarProveedor(
-  acc: Map<string, { manoObra: number; materiales: number }>,
+  acc: Map<string, { manoObra: number; materiales: number; hojalateria: number }>,
   nombre: string,
   manoObra: number,
   materiales: number,
+  hojalateria: number,
 ) {
-  const f = acc.get(nombre) ?? { manoObra: 0, materiales: 0 };
+  const f = acc.get(nombre) ?? { manoObra: 0, materiales: 0, hojalateria: 0 };
   f.manoObra += manoObra;
   f.materiales += materiales;
+  f.hojalateria += hojalateria;
   acc.set(nombre, f);
 }
 
@@ -215,15 +226,16 @@ export function reporteGerencial(datos: DatosGerencial, op: OpcionesGerencial): 
     .sort((a, b) => finIntervencion(a).localeCompare(finIntervencion(b)) || a.id.localeCompare(b.id));
   let manoObra = 0;
   let materiales = 0;
+  let hojalateria = 0;
   let remuneracion = 0;
   let estimado = 0;
   const porCodigo = new Map<string, number>();
-  const porProv = new Map<string, { manoObra: number; materiales: number }>();
+  const porProv = new Map<string, { manoObra: number; materiales: number; hojalateria: number }>();
   const porMes = new Map<string, FilaMes>();
   const sinCostos: TrabajoSinCosto[] = [];
   const meses = mesesDelPeriodo(desde, hasta);
   for (const mes of meses) {
-    porMes.set(mes, { mes, etiqueta: etiquetaMes(mes), manoObra: 0, materiales: 0, remuneracion: 0, total: 0 });
+    porMes.set(mes, { mes, etiqueta: etiquetaMes(mes), manoObra: 0, materiales: 0, hojalateria: 0, remuneracion: 0, total: 0 });
   }
 
   // Valor por m²: (trabajo, proveedor) → montos y m².
@@ -232,23 +244,26 @@ export function reporteGerencial(datos: DatosGerencial, op: OpcionesGerencial): 
   for (const i of terminadas) {
     const c = costoPlanilla(i, partes, remPorInt.get(i.id) ?? 0);
     const rem = verRemuneracion ? c.remuneracion : 0;
-    manoObra += c.proveedores;
+    manoObra += c.manoObra;
     materiales += c.materiales;
+    hojalateria += c.hojalateria;
     remuneracion += rem;
-    if (c.fuente === "estimado") estimado += c.proveedores + c.materiales;
-    const totalInt = c.proveedores + c.materiales + rem;
+    if (c.fuente === "estimado") estimado += c.manoObra + c.materiales;
+    const sinRem = c.manoObra + c.materiales + c.hojalateria;
+    const totalInt = sinRem + rem;
     porCodigo.set(i.codigo, (porCodigo.get(i.codigo) ?? 0) + totalInt);
 
     const mes = finIntervencion(i).slice(0, 7);
     const fm = porMes.get(mes);
     if (fm) {
-      fm.manoObra += c.proveedores;
+      fm.manoObra += c.manoObra;
       fm.materiales += c.materiales;
+      fm.hojalateria += c.hojalateria;
       fm.remuneracion += rem;
       fm.total += totalInt;
     }
 
-    if (c.proveedores + c.materiales === 0) {
+    if (sinRem === 0) {
       sinCostos.push({ codigo: i.codigo, nombre: nombreDe(i.codigo), fecha: finIntervencion(i), trabajo: nombreCombinacion(i.tipos) });
     }
 
@@ -261,17 +276,23 @@ export function reporteGerencial(datos: DatosGerencial, op: OpcionesGerencial): 
         const delBloque =
           p.documento.categoria === "hojalateria" ? (i.proveedorHojalateriaId ?? null) : (i.proveedorId ?? null);
         const nombre = nombreProveedor(p.documento.proveedorId ?? delBloque) ?? SIN_PROVEEDOR;
-        const mo = grupoDocumento(p.documento) === "proveedores";
-        sumarProveedor(porProv, nombre, mo ? p.monto : 0, mo ? 0 : p.monto);
+        const g = grupoDocumento(p.documento);
+        sumarProveedor(
+          porProv,
+          nombre,
+          g === "mano_obra" ? p.monto : 0,
+          g === "materiales" ? p.monto : 0,
+          g === "hojalateria" ? p.monto : 0,
+        );
       }
-    } else if (c.proveedores + c.materiales > 0) {
-      sumarProveedor(porProv, provInt, c.proveedores, c.materiales);
+    } else if (sinRem > 0) {
+      sumarProveedor(porProv, provInt, c.manoObra, c.materiales, c.hojalateria);
     }
 
     // Valor por m²
     const { m2 } = m2Intervencion(i, fachadaPorCodigo.get(i.codigo));
     if (m2 != null && m2 > 0) {
-      const facturasMo = mias.filter((p) => grupoDocumento(p.documento) === "proveedores").reduce((s, p) => s + p.monto, 0);
+      const facturasMo = mias.filter((p) => grupoDocumento(p.documento) === "mano_obra").reduce((s, p) => s + p.monto, 0);
       const usaCot = cot.neto > 0;
       const base = usaCot ? cot.neto : facturasMo;
       if (base > 0) {
@@ -289,19 +310,20 @@ export function reporteGerencial(datos: DatosGerencial, op: OpcionesGerencial): 
     }
   }
 
-  const total = manoObra + materiales + remuneracion;
+  const total = manoObra + materiales + hojalateria + remuneracion;
   const porFachada: BarraMonto[] = [...porCodigo.entries()]
     .filter(([, monto]) => monto > 0)
     .map(([codigo, monto]) => ({ nombre: `${codigo} · ${nombreDe(codigo)}`, monto, porcentaje: pct(monto, total) }))
     .sort((a, b) => b.monto - a.monto || a.nombre.localeCompare(b.nombre, "es", { numeric: true }));
-  const totalProveedores = manoObra + materiales;
+  const totalProveedores = manoObra + materiales + hojalateria;
   const porProveedor: FilaProveedorGerencial[] = [...porProv.entries()]
     .map(([nombre, f]) => ({
       nombre,
       manoObra: f.manoObra,
       materiales: f.materiales,
-      monto: f.manoObra + f.materiales,
-      porcentaje: pct(f.manoObra + f.materiales, totalProveedores),
+      hojalateria: f.hojalateria,
+      monto: f.manoObra + f.materiales + f.hojalateria,
+      porcentaje: pct(f.manoObra + f.materiales + f.hojalateria, totalProveedores),
     }))
     .filter((f) => f.monto > 0)
     .sort((a, b) => b.monto - a.monto || a.nombre.localeCompare(b.nombre, "es"));
@@ -344,6 +366,7 @@ export function reporteGerencial(datos: DatosGerencial, op: OpcionesGerencial): 
       total,
       manoObra,
       materiales,
+      hojalateria,
       remuneracion: verRemuneracion ? remuneracion : null,
       estimado,
       intervenciones: terminadas.length,
@@ -371,8 +394,14 @@ export function conclusionesGerencial(r: ReporteGerencial): string[] {
   }
   const c = r.costos;
   if (c.total > 0) {
-    const rem = c.remuneracion ? `, los materiales el ${textoPct(pct(c.materiales, c.total))} y la remuneración del personal el ${textoPct(pct(c.remuneracion, c.total))}` : ` y los materiales el ${textoPct(pct(c.materiales, c.total))}`;
-    out.push(`La mano de obra es el ${textoPct(pct(c.manoObra, c.total))} del costo${rem}.`);
+    const partes = [
+      `los materiales el ${textoPct(pct(c.materiales, c.total))}`,
+      `la hojalatería el ${textoPct(pct(c.hojalateria, c.total))}`,
+      ...(c.remuneracion ? [`la remuneración Bodetek el ${textoPct(pct(c.remuneracion, c.total))}`] : []),
+    ];
+    out.push(
+      `Proveedores - Mano de obra es el ${textoPct(pct(c.manoObra, c.total))} del costo, ${partes.slice(0, -1).join(", ")} y ${partes.at(-1)}.`,
+    );
   }
   // Proveedor con más mano de obra.
   const conMo = c.porProveedor.filter((p) => p.manoObra > 0).sort((a, b) => b.manoObra - a.manoObra);
