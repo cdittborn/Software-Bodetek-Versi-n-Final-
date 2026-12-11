@@ -52,7 +52,10 @@ export function SeccionCostos({
   acciones,
   pestanaInicial = null,
   aviso: avisoExterno,
+  onDescargarExcel,
 }: {
+  /** Botón "Descargar Excel" con el período elegido. */
+  onDescargarExcel?: (periodo: PeriodoReporte) => Promise<void>;
   /** Para quien no ve la remuneración, remuneraciones y horas vienen vacías (la base no las entrega). */
   datos: DatosCostos;
   hoy: string;
@@ -81,6 +84,21 @@ export function SeccionCostos({
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
+  const [preparandoExcel, setPreparandoExcel] = useState(false);
+  const [errorExcel, setErrorExcel] = useState<string | null>(null);
+
+  async function descargarExcel() {
+    if (!onDescargarExcel) return;
+    setErrorExcel(null);
+    setPreparandoExcel(true);
+    try {
+      await onDescargarExcel(periodo);
+    } catch (e) {
+      setErrorExcel(e instanceof Error ? `No se pudo generar el Excel: ${e.message}` : "No se pudo generar el Excel.");
+    } finally {
+      setPreparandoExcel(false);
+    }
+  }
 
   const { desde, hasta } = rangoPeriodo(periodo);
   const op = { desde, hasta, hoy, verRemuneracion, nombreProveedor };
@@ -210,8 +228,23 @@ export function SeccionCostos({
               </button>
             </form>
           ) : null}
+          {onDescargarExcel ? (
+            <button
+              type="button"
+              onClick={() => void descargarExcel()}
+              disabled={preparandoExcel}
+              className="min-h-11 rounded-md bg-[#1d6f42] px-4 text-sm font-medium text-white disabled:opacity-60"
+            >
+              {preparandoExcel ? "Preparando…" : "Descargar Excel"}
+            </button>
+          ) : null}
         </div>
       </div>
+      {errorExcel ? (
+        <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+          {errorExcel}
+        </p>
+      ) : null}
 
       {avisoExterno ? (
         <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">{avisoExterno}</p>
