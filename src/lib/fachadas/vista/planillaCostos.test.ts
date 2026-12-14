@@ -219,6 +219,7 @@ test("costo de una intervención = mano de obra + materiales (con repartos) + ho
     hojalateria: 0,
     remuneracion: 88_889,
     remuneracionOrigen: "real",
+    remuneracionAviso: null,
     total: 1_476_000 + 230_842 + 88_889,
   });
   // F-18 recibe su parte de la 825723 aunque la factura esté subida en F-12.
@@ -236,6 +237,7 @@ test("costo de una intervención = mano de obra + materiales (con repartos) + ho
     hojalateria: 0,
     remuneracion: 0,
     remuneracionOrigen: null,
+    remuneracionAviso: null,
     total: 45_000,
   });
   // F-05: la hojalatería (320.000) va en su propia categoría, no en mano de obra.
@@ -355,7 +357,7 @@ test("fase 2: aviso al borrar una intervención", () => {
   // F-18 recibe parte de la 825723 (subida en F-12): no se puede borrar.
   assert.match(aviso("i7").bloqueo ?? "", /recibe \$149\.661 de la factura N° 825723 \(subida en F-12\)/);
   // F-20 tiene horas de remuneración: no se puede borrar.
-  assert.match(aviso("i8").bloqueo ?? "", /tiene 60 h de remuneración del personal en Noviembre 2026/);
+  assert.match(aviso("i8").bloqueo ?? "", /tiene 60 h de una liquidación de sueldo de Noviembre 2026/);
   // F-12 tiene horas → bloqueo; y su factura repartida → advertencia.
   const f12 = aviso("i5");
   assert.match(f12.advertencia ?? "", /la factura N° 825723 está repartida con F-14, F-18/);

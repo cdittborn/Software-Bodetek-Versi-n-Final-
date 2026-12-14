@@ -3,11 +3,21 @@ import { urlPublicaONull } from "@/lib/fachadas/url";
 import {
   aDatosVista,
   aHoras,
+  aHorasLiquidacion,
+  aLiquidaciones,
+  aMaestros,
   aRemuneraciones,
   aRepartos,
   conM2Trabajados,
+  conManoObra,
   esFaltaCostos,
+  esFaltaFuncionManoObra,
+  esFaltaLiquidaciones,
   type FilaHorasDb,
+  type FilaLiquidacionDb,
+  type FilaLiquidacionHorasDb,
+  type FilaMaestroDb,
+  type FilaManoObraDb,
   type FilaRemuneracionDb,
   type FilaRepartoDb,
   type DatosFachadasVista,
@@ -39,9 +49,35 @@ export function esFaltaOrientacion(mensaje: string | undefined): boolean {
   return m.includes("orientacion") || m.includes("da_a_anden");
 }
 
+/**
+ * Sin costo_mano_obra: ese monto llega por la función fachada_mano_obra_visible, que lo oculta en las
+ * intervenciones de Maestros Bodetek para quien no es Gerente General ni Administrador (SQL 20261215140000
+ * le quita a la app el permiso de leer esa columna directo).
+ */
 const COLUMNAS_INTERVENCION =
-  "id, fachada_id, estado, fecha_inicio, fecha_termino, ejecutado_por, notas, costo_mano_obra, costo_materiales, " +
+  "id, fachada_id, estado, fecha_inicio, fecha_termino, ejecutado_por, notas, costo_materiales, " +
   "proveedor_id, created_at, fachada_intervencion_tipos (tipo, dias)";
+
+/** Mano de obra escrita a mano, con la visibilidad de la base (o directo si la función aún no existe). */
+async function leerManoObra(
+  supabase: SupabaseClient,
+): Promise<{ ok: true; filas: FilaManoObraDb[] } | { ok: false; error: string }> {
+  const r = await supabase.rpc("fachada_mano_obra_visible");
+  if (!r.error) return { ok: true, filas: (r.data ?? []) as FilaManoObraDb[] };
+  if (!esFaltaFuncionManoObra(r.error)) return { ok: false, error: r.error.message };
+  // Antes del SQL 20261215120000: se lee la columna como siempre.
+  const d = await supabase.from("fachada_intervenciones").select("id, costo_mano_obra");
+  if (d.error) return { ok: false, error: d.error.message };
+  return {
+    ok: true,
+    filas: ((d.data ?? []) as { id: string; costo_mano_obra: number | null }[]).map((f) => ({
+      intervencion_id: f.id,
+      costo_mano_obra: f.costo_mano_obra,
+      oculto: false,
+      tiene_monto: (f.costo_mano_obra ?? 0) > 0,
+    })),
+  };
+}
 
 /** El SQL de la fase 2 (20261208120000) todavía no está aplicado. */
 export function esFaltaFase2(mensaje: string | undefined): boolean {
@@ -85,6 +121,10 @@ export async function cargarFachadasVista(supabase: SupabaseClient): Promise<Car
     remuneraciones,
     horas,
     hojaTipos,
+    manoObra,
+    maestros,
+    liquidaciones,
+    liquidacionHoras,
   ] = await Promise.all([
     leerFachadas(`${COLUMNAS_FACHADA_BASE}, ${COLUMNAS_ORIENTACION}`),
     supabase.from("fachada_intervenciones").select(COLUMNAS_INTERVENCION).order("fecha_inicio", { ascending: false }),
@@ -117,6 +157,14 @@ export async function cargarFachadasVista(supabase: SupabaseClient): Promise<Car
     supabase.from("fachada_remuneracion_horas").select("id, remuneracion_id, intervencion_id, horas"),
     // Hojalatería servicio/materiales (20261212120000): aparte, por lo mismo.
     supabase.from("fachada_documentos").select("id, hojalateria_tipo").eq("categoria", "hojalateria"),
+    leerManoObra(supabase),
+    // Liquidaciones por maestro (20261215120000). Solo Gerente General y Administrador (RLS).
+    supabase.from("fachada_maestros").select("id, nombre, activo"),
+    supabase
+      .from("fachada_liquidaciones")
+      .select("id, maestro_id, mes, monto, horas_totales, nota, archivo_path, archivo_nombre")
+      .order("mes"),
+    supabase.from("fachada_liquidacion_horas").select("id, liquidacion_id, intervencion_id, horas"),
   ]);
 
   // Si el SQL de orientación todavía no está aplicado, la pantalla sigue funcionando sin esos campos.
@@ -170,6 +218,15 @@ export async function cargarFachadasVista(supabase: SupabaseClient): Promise<Car
   }
   const costosDisponible = !errorCostos;
 
+  if (!manoObra.ok) return { ok: false, faltaPaso1: false, error: manoObra.error };
+
+  // Liquidaciones: si el SQL aún no está, se sigue con la remuneración mensual antigua (mismo cálculo).
+  const errorLiq = maestros.error ?? liquidaciones.error ?? liquidacionHoras.error;
+  if (errorLiq && !esFaltaLiquidaciones(errorLiq)) {
+    return { ok: false, faltaPaso1: false, error: errorLiq.message };
+  }
+  const liquidacionesDisponible = !errorLiq;
+
   const base = aDatosVista(
         {
           fachadas: filasFachadas,
@@ -189,15 +246,28 @@ export async function cargarFachadasVista(supabase: SupabaseClient): Promise<Car
     fase2Disponible,
     datos: {
       ...base,
-      intervenciones: costosDisponible
-        ? conM2Trabajados(base.intervenciones, (m2Trabajados.data ?? []) as { id: string; m2_trabajados: number | string | null }[])
-        : base.intervenciones,
+      intervenciones: conManoObra(
+        costosDisponible
+          ? conM2Trabajados(base.intervenciones, (m2Trabajados.data ?? []) as { id: string; m2_trabajados: number | string | null }[])
+          : base.intervenciones,
+        manoObra.filas,
+      ),
       notaDocumentos,
       hojalateriaTipoDisponible,
       costosDisponible,
       repartos: costosDisponible ? aRepartos((repartos.data ?? []) as unknown as FilaRepartoDb[]) : [],
-      remuneraciones: costosDisponible ? aRemuneraciones((remuneraciones.data ?? []) as unknown as FilaRemuneracionDb[]) : [],
-      horas: costosDisponible ? aHoras((horas.data ?? []) as unknown as FilaHorasDb[]) : [],
+      liquidacionesDisponible,
+      maestros: liquidacionesDisponible ? aMaestros((maestros.data ?? []) as unknown as FilaMaestroDb[]) : [],
+      remuneraciones: liquidacionesDisponible
+        ? aLiquidaciones((liquidaciones.data ?? []) as unknown as FilaLiquidacionDb[])
+        : costosDisponible
+          ? aRemuneraciones((remuneraciones.data ?? []) as unknown as FilaRemuneracionDb[])
+          : [],
+      horas: liquidacionesDisponible
+        ? aHorasLiquidacion((liquidacionHoras.data ?? []) as unknown as FilaLiquidacionHorasDb[])
+        : costosDisponible
+          ? aHoras((horas.data ?? []) as unknown as FilaHorasDb[])
+          : [],
     },
   };
 }

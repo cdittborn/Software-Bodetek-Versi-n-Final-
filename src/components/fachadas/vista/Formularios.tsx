@@ -170,6 +170,9 @@ function FormIntervencion({
   const [estado, setEstado] = useState<EstadoGuardado>(inicial ? estadoGuardadoDe(inicial, hoy) : "programada");
   const [ejecutor, setEjecutor] = useState<EjecutorDemo>(inicial?.ejecutor ?? "maestros_bodetek");
   const [manoObra, setManoObra] = useState(textoMonto(inicial?.costoManoObra ?? 0));
+  // Mano de obra de Maestros Bodetek: la base no se la muestra a quien no es Gerente General ni Administrador.
+  // Entonces no se muestra ni se envía (así no se borra el monto guardado).
+  const manoObraOculta = inicial?.costoManoObraOculto === true;
   const [materiales, setMateriales] = useState(textoMonto(inicial?.costoMateriales ?? 0));
   const [nota, setNota] = useState(inicial?.nota ?? "");
   const { guardando, error, setError, guardar } = useGuardado();
@@ -190,7 +193,8 @@ function FormIntervencion({
       fechaInicio,
       fechaTermino: fechaTermino || null,
       ejecutor,
-      costoManoObra: aNumero(manoObra),
+      costoManoObra: manoObraOculta ? 0 : aNumero(manoObra),
+      costoManoObraOculto: manoObraOculta || undefined,
       costoMateriales: aNumero(materiales),
       nota: nota.trim(),
     };
@@ -294,7 +298,13 @@ function FormIntervencion({
           etiqueta={estimado ? "Costo estimado mano de obra ($)" : "Costo mano de obra ($)"}
           ayuda={estimado ? "No suma a los indicadores hasta que la intervención termine." : undefined}
         >
-          <input inputMode="numeric" placeholder="0" className={`${CAMPO} h-11`} value={manoObra} onChange={(e) => setManoObra(e.target.value)} />
+          {manoObraOculta ? (
+            <p className="rounded-md bg-neutral-50 px-3 py-2 text-sm text-neutral-600">
+              Mano de obra de Maestros Bodetek: solo la ven el Gerente General y el Administrador. Se mantiene la guardada.
+            </p>
+          ) : (
+            <input inputMode="numeric" placeholder="0" className={`${CAMPO} h-11`} value={manoObra} onChange={(e) => setManoObra(e.target.value)} />
+          )}
         </Campo>
         <Campo etiqueta={estimado ? "Costo estimado materiales ($)" : "Costo materiales ($)"}>
           <input inputMode="numeric" placeholder="0" className={`${CAMPO} h-11`} value={materiales} onChange={(e) => setMateriales(e.target.value)} />
@@ -474,7 +484,8 @@ export function DialogoHecha({
   nombreFachada: string;
   hoy: string;
   onCerrar: () => void;
-  onGuardar: (datos: { fechaTermino: string; costoManoObra: number; costoMateriales: number }) => void | Promise<void>;
+  /** costoManoObra viene vacío si está oculto (no se cambia). */
+  onGuardar: (datos: { fechaTermino: string; costoManoObra?: number; costoMateriales: number }) => void | Promise<void>;
 }) {
   return (
     <Dialog open={intervencion != null} onOpenChange={(abierta) => (abierta ? null : onCerrar())}>
@@ -505,9 +516,10 @@ function FormHecha({
   nombreFachada: string;
   hoy: string;
   onCerrar: () => void;
-  onGuardar: (datos: { fechaTermino: string; costoManoObra: number; costoMateriales: number }) => void | Promise<void>;
+  onGuardar: (datos: { fechaTermino: string; costoManoObra?: number; costoMateriales: number }) => void | Promise<void>;
 }) {
   const planificada = intervencion.fechaTermino ?? intervencion.fechaInicio;
+  const manoObraOculta = intervencion.costoManoObraOculto === true;
   const [fechaTermino, setFechaTermino] = useState(planificada <= hoy ? planificada : hoy);
   const [manoObra, setManoObra] = useState(String(intervencion.costoManoObra || ""));
   const [materiales, setMateriales] = useState(String(intervencion.costoMateriales || ""));
@@ -515,14 +527,16 @@ function FormHecha({
 
   function enviar(evento: FormEvent) {
     evento.preventDefault();
-    const costoManoObra = aNumero(manoObra);
+    const costoManoObra = manoObraOculta ? 0 : aNumero(manoObra);
     const costoMateriales = aNumero(materiales);
     if (!fechaTermino) return setError("Falta la fecha de término.");
     if (fechaTermino > hoy) return setError("La fecha de término no puede ser futura.");
     if (![costoManoObra, costoMateriales].every((n) => Number.isFinite(n) && n >= 0)) {
       return setError("Revisa los costos.");
     }
-    void guardar(() => onGuardar({ fechaTermino, costoManoObra, costoMateriales }));
+    void guardar(() =>
+      onGuardar({ fechaTermino, costoManoObra: manoObraOculta ? undefined : costoManoObra, costoMateriales }),
+    );
   }
 
   return (
@@ -539,7 +553,13 @@ function FormHecha({
       <p className="text-xs text-neutral-500">Ajusta los costos a lo que realmente se pagó. Desde ahora suman a los indicadores.</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Campo etiqueta="Costo mano de obra ($)">
-          <input inputMode="numeric" className={`${CAMPO} h-11`} value={manoObra} onChange={(e) => setManoObra(e.target.value)} />
+          {manoObraOculta ? (
+            <p className="rounded-md bg-neutral-50 px-3 py-2 text-sm text-neutral-600">
+              Maestros Bodetek: solo la ven el Gerente General y el Administrador.
+            </p>
+          ) : (
+            <input inputMode="numeric" className={`${CAMPO} h-11`} value={manoObra} onChange={(e) => setManoObra(e.target.value)} />
+          )}
         </Campo>
         <Campo etiqueta="Costo materiales ($)">
           <input inputMode="numeric" className={`${CAMPO} h-11`} value={materiales} onChange={(e) => setMateriales(e.target.value)} />

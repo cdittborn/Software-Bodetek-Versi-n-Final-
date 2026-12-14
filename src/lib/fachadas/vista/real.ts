@@ -15,7 +15,7 @@ import {
   type TipoDocumentoFachada,
 } from "@/lib/fachadas/indicadores";
 import type { CategoriaDocumento, DocumentoCosto, PinturaUsada, TipoDocumento } from "@/lib/fachadas/vista/costos";
-import type { HorasIntervencion, RemuneracionMes, RepartoDocumento } from "@/lib/fachadas/vista/planillaCostos";
+import type { HorasIntervencion, Maestro, RemuneracionMes, RepartoDocumento } from "@/lib/fachadas/vista/planillaCostos";
 import {
   TIPOS_DEMO,
   TIPO_DEMO_LABEL,
@@ -81,7 +81,8 @@ export type FilaIntervencionDb = {
   fecha_termino: string | null;
   ejecutado_por: string | null;
   notas: string | null;
-  costo_mano_obra: number | null;
+  /** Ya no se lee con la intervención: viene de la función fachada_mano_obra_visible (ver conManoObra). */
+  costo_mano_obra?: number | null;
   costo_materiales: number | null;
   proveedor_id?: string | null;
   created_at: string;
@@ -155,9 +156,16 @@ export type DatosFachadasVista = {
   costosDisponible?: boolean;
   /** Partes de facturas y boletas repartidas (fachada_documento_repartos). */
   repartos?: RepartoDocumento[];
-  /** Solo llegan para Gerente General y Administrador (RLS); para el resto, vacías. */
+  /**
+   * Liquidaciones de sueldo por maestro (o, sin el SQL de liquidaciones, la remuneración mensual antigua) y sus
+   * horas por intervención. Solo llegan para Gerente General y Administrador (RLS); para el resto, vacías.
+   */
   remuneraciones?: RemuneracionMes[];
   horas?: HorasIntervencion[];
+  /** Maestros de Bodetek (solo Gerente General y Administrador). */
+  maestros?: Maestro[];
+  /** true si están las tablas de liquidaciones (SQL 20261215120000 aplicado). */
+  liquidacionesDisponible?: boolean;
 };
 
 function numero(valor: number | string | null | undefined): number | null {
@@ -508,6 +516,103 @@ export function aRemuneraciones(filas: FilaRemuneracionDb[]): RemuneracionMes[] 
     horasTotales: Number(r.horas_totales) || 0,
     nota: r.nota,
   }));
+}
+
+export type FilaMaestroDb = { id: string; nombre: string; activo: boolean | null };
+
+export type FilaLiquidacionDb = {
+  id: string;
+  maestro_id: string;
+  mes: string;
+  monto: number | string;
+  horas_totales: number | string;
+  nota: string | null;
+  archivo_path: string | null;
+  archivo_nombre: string | null;
+};
+
+export type FilaLiquidacionHorasDb = {
+  id: string;
+  liquidacion_id: string;
+  intervencion_id: string;
+  horas: number | string;
+};
+
+export function aMaestros(filas: FilaMaestroDb[]): Maestro[] {
+  return filas
+    .map((m) => ({ id: m.id, nombre: m.nombre, activo: m.activo !== false }))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+}
+
+export function aLiquidaciones(filas: FilaLiquidacionDb[]): RemuneracionMes[] {
+  return filas.map((l) => ({
+    id: l.id,
+    mes: l.mes.slice(0, 7),
+    montoTotal: Number(l.monto) || 0,
+    horasTotales: Number(l.horas_totales) || 0,
+    nota: l.nota,
+    maestroId: l.maestro_id,
+    archivoPath: l.archivo_path,
+    archivoNombre: l.archivo_nombre,
+  }));
+}
+
+export function aHorasLiquidacion(filas: FilaLiquidacionHorasDb[]): HorasIntervencion[] {
+  return filas.map((h) => ({
+    id: h.id,
+    remuneracionId: h.liquidacion_id,
+    intervencionId: h.intervencion_id,
+    horas: Number(h.horas) || 0,
+  }));
+}
+
+/** El SQL de liquidaciones (20261215120000) todavía no está aplicado. */
+export function esFaltaLiquidaciones(error: { message?: string; code?: string } | null | undefined): boolean {
+  if (!error) return false;
+  const m = (error.message ?? "").toLowerCase();
+  return (
+    error.code === "42P01" ||
+    error.code === "PGRST205" ||
+    ["fachada_maestros", "fachada_liquidaciones", "fachada_liquidacion_horas"].some((t) => m.includes(t))
+  );
+}
+
+/** Fila de la función fachada_mano_obra_visible: el monto solo viene si quien mira puede verlo. */
+export type FilaManoObraDb = {
+  intervencion_id: string;
+  costo_mano_obra: number | string | null;
+  oculto: boolean | null;
+  tiene_monto: boolean | null;
+};
+
+/** La función fachada_mano_obra_visible todavía no existe (SQL 20261215120000 sin aplicar). */
+export function esFaltaFuncionManoObra(error: { message?: string; code?: string } | null | undefined): boolean {
+  if (!error) return false;
+  return (
+    error.code === "PGRST202" ||
+    error.code === "42883" ||
+    (error.message ?? "").toLowerCase().includes("fachada_mano_obra_visible")
+  );
+}
+
+/**
+ * Pone la mano de obra escrita a mano en cada intervención. Si la base la oculta (Maestros Bodetek para quien
+ * no es Gerente General ni Administrador), queda en 0 y marcada como oculta.
+ */
+export function conManoObra(intervenciones: IntervencionDemo[], filas: FilaManoObraDb[]): IntervencionDemo[] {
+  const porId = new Map(filas.map((f) => [f.intervencion_id, f]));
+  return intervenciones.map((i) => {
+    const f = porId.get(i.id);
+    if (!f) return { ...i, costoManoObra: 0 };
+    const monto = f.costo_mano_obra == null ? 0 : Number(f.costo_mano_obra) || 0;
+    const oculto = f.oculto === true;
+    return {
+      ...i,
+      costoManoObra: oculto ? 0 : monto,
+      costoManoObraOculto: oculto || undefined,
+      tieneManoObraEscrita: f.tiene_monto === true || monto > 0,
+    };
+  });
 }
 
 export function aHoras(filas: FilaHorasDb[]): HorasIntervencion[] {

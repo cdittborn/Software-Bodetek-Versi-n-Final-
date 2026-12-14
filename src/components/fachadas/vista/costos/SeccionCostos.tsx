@@ -9,7 +9,9 @@
 
 import { useMemo, useState } from "react";
 import { EditorReparto, type OpcionIntervencion } from "@/components/fachadas/vista/costos/EditorReparto";
-import { PanelRemuneracion, type DatosMes } from "@/components/fachadas/vista/costos/PanelRemuneracion";
+import { PanelLiquidaciones } from "@/components/fachadas/vista/costos/PanelLiquidaciones";
+import type { DatosLiquidacion } from "@/lib/fachadas/vista/guardarReal";
+import type { RemuneracionMes } from "@/lib/fachadas/vista/planillaCostos";
 import {
   IndicadoresCostosVista,
   TablaResumen,
@@ -41,8 +43,14 @@ export type AccionesCostos = {
   guardarReparto: (documentoId: string, lineas: LineaReparto[]) => Promise<void>;
   quitarReparto: (documentoId: string) => Promise<void>;
   guardarM2: (intervencionId: string, m2: number | null) => Promise<void>;
-  guardarMes: (datos: DatosMes, id?: string) => Promise<void>;
-  guardarHoras: (remuneracionId: string, lineas: { intervencionId: string; horas: number }[]) => Promise<void>;
+  /** Liquidaciones por maestro (Gerente General y Administrador). */
+  guardarMaestro: (nombre: string, id?: string) => Promise<void>;
+  activarMaestro: (id: string, activo: boolean) => Promise<void>;
+  guardarLiquidacion: (datos: DatosLiquidacion, archivo: File | null, id?: string, archivoAnterior?: string | null) => Promise<void>;
+  borrarLiquidacion: (liquidacion: RemuneracionMes) => Promise<void>;
+  guardarHoras: (liquidacionId: string, lineas: { intervencionId: string; horas: number }[]) => Promise<void>;
+  /** Enlace temporal al PDF privado de una liquidación. */
+  abrirPdf: (path: string) => Promise<string>;
 };
 
 const SELECT = "h-11 rounded-md border border-neutral-300 bg-white px-3 text-sm";
@@ -58,6 +66,7 @@ export function SeccionCostos({
   pestanaInicial = null,
   aviso: avisoExterno,
   onDescargarExcel,
+  liquidacionesDisponible = false,
 }: {
   /** Botón "Descargar Excel" con el período elegido. */
   onDescargarExcel?: (periodo: PeriodoReporte) => Promise<void>;
@@ -77,6 +86,8 @@ export function SeccionCostos({
   pestanaInicial?: Pestana | null;
   /** Mensaje extra arriba (ej. "SQL sin aplicar"). */
   aviso?: string | null;
+  /** true si están las tablas de liquidaciones (SQL 20261215120000). */
+  liquidacionesDisponible?: boolean;
 }) {
   const anio = anioDe(hoy);
   const [periodo, setPeriodo] = useState<PeriodoReporte>({ tipo: "anio", anio });
@@ -569,17 +580,30 @@ export function SeccionCostos({
       ) : null}
 
       {pestanaActual === "remuneracion" ? (
-        <PanelRemuneracion
-          remuneraciones={datos.remuneraciones}
+        <PanelLiquidaciones
+          liquidaciones={datos.remuneraciones}
           horas={datos.horas}
+          maestros={datos.maestros ?? []}
+          intervenciones={datos.intervenciones}
           opciones={opciones}
           etiquetaIntervencion={etiqueta}
-          soloLectura={!acciones}
-          onGuardarMes={(m, id) =>
-            acciones ? ejecutar(() => acciones.guardarMes(m, id), "Mes guardado.") : Promise.resolve(false)
-          }
-          onGuardarHoras={(remuneracionId, lineas) =>
-            acciones ? ejecutar(() => acciones.guardarHoras(remuneracionId, lineas), "Horas guardadas.") : Promise.resolve(false)
+          disponible={liquidacionesDisponible}
+          onAbrirPdf={acciones?.abrirPdf}
+          acciones={
+            acciones && liquidacionesDisponible
+              ? {
+                  guardarMaestro: (nombre, id) => ejecutar(() => acciones.guardarMaestro(nombre, id), "Maestro guardado."),
+                  activarMaestro: (id, activo) =>
+                    ejecutar(() => acciones.activarMaestro(id, activo), activo ? "Maestro activado." : "Maestro desactivado."),
+                  guardarLiquidacion: (d, archivo, id, anterior) =>
+                    ejecutar(() => acciones.guardarLiquidacion(d, archivo, id, anterior), "Liquidación guardada."),
+                  borrarLiquidacion: puedeBorrar
+                    ? (l) => ejecutar(() => acciones.borrarLiquidacion(l), "Liquidación borrada.")
+                    : undefined,
+                  guardarHoras: (liquidacionId, lineas) =>
+                    ejecutar(() => acciones.guardarHoras(liquidacionId, lineas), "Horas guardadas."),
+                }
+              : undefined
           }
         />
       ) : null}

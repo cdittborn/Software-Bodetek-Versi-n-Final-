@@ -8,9 +8,13 @@ import { SeccionCostos, type AccionesCostos } from "@/components/fachadas/vista/
 import type { DatosCostos } from "@/lib/fachadas/vista/planillaCostos";
 import type { DatosFachadasVista } from "@/lib/fachadas/vista/real";
 import {
-  guardarHorasMes,
+  borrarLiquidacion,
+  cambiarActivoMaestro,
+  enlacePdfLiquidacion,
+  guardarHorasLiquidacion,
+  guardarLiquidacion,
   guardarM2Trabajados,
-  guardarRemuneracionMes,
+  guardarMaestro,
   guardarReparto,
   quitarReparto,
 } from "@/lib/fachadas/vista/guardarReal";
@@ -29,7 +33,7 @@ function descargar(datos: BlobPart, tipo: string, nombre: string) {
 
 /**
  * Página "Costos de Fachadas" conectada a la base: tarjetas, período y pestañas
- * (Resumen, Servicio, Suministro, Facturas y repartos, Remuneración personal).
+ * (Resumen, Servicio, Suministro, Facturas y repartos, Remuneración Bodetek con las liquidaciones).
  * Después de cada guardado se vuelven a leer los datos del servidor.
  */
 export function CostosFachadasReal({
@@ -72,6 +76,7 @@ export function CostosFachadasReal({
       repartos: datos.repartos ?? [],
       remuneraciones: datos.remuneraciones ?? [],
       horas: datos.horas ?? [],
+      maestros: datos.maestros ?? [],
     }),
     [datos],
   );
@@ -87,8 +92,13 @@ export function CostosFachadasReal({
     guardarReparto: (documentoId, lineas) => guardarYRefrescar(() => guardarReparto(documentoId, lineas), "Reparto guardado"),
     quitarReparto: (documentoId) => guardarYRefrescar(() => quitarReparto(documentoId), "Reparto quitado"),
     guardarM2: (id, m2) => guardarYRefrescar(() => guardarM2Trabajados(id, m2), "m² guardados"),
-    guardarMes: (m, id) => guardarYRefrescar(() => guardarRemuneracionMes(m, id), "Mes guardado"),
-    guardarHoras: (remId, lineas) => guardarYRefrescar(() => guardarHorasMes(remId, lineas), "Horas guardadas"),
+    guardarMaestro: (nombre, id) => guardarYRefrescar(() => guardarMaestro(nombre, id), "Maestro guardado"),
+    activarMaestro: (id, activo) => guardarYRefrescar(() => cambiarActivoMaestro(id, activo), "Maestro actualizado"),
+    guardarLiquidacion: (d, archivo, id, anterior) =>
+      guardarYRefrescar(() => guardarLiquidacion(d, archivo, id, anterior), "Liquidación guardada"),
+    borrarLiquidacion: (l) => guardarYRefrescar(() => borrarLiquidacion(l.id, l.archivoPath), "Liquidación borrada"),
+    guardarHoras: (liqId, lineas) => guardarYRefrescar(() => guardarHorasLiquidacion(liqId, lineas), "Horas guardadas"),
+    abrirPdf: (path) => enlacePdfLiquidacion(path),
   };
 
   return (
@@ -118,6 +128,7 @@ export function CostosFachadasReal({
           puedeBorrar={puedeBorrar && costosDisponible}
           nombreProveedor={nombreProveedor}
           acciones={costosDisponible ? acciones : undefined}
+          liquidacionesDisponible={datos.liquidacionesDisponible === true}
           pestanaInicial="resumen"
           onDescargarExcel={async (periodo) => {
             const { crearExcelCostos, nombreArchivoExcelCostos, TIPO_XLSX } = await import("@/lib/fachadas/vista/excelCostos");

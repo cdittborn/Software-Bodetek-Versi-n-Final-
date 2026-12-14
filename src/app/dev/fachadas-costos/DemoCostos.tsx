@@ -39,13 +39,31 @@ export function DemoCostos() {
       setDatos((d) => ({ ...d, repartos: d.repartos.filter((r) => r.documentoId !== documentoId) })),
     guardarM2: async (id, m2) =>
       setDatos((d) => ({ ...d, intervenciones: d.intervenciones.map((i) => (i.id === id ? { ...i, m2Trabajados: m2 } : i)) })),
-    guardarMes: async (m, id) =>
+    guardarMaestro: async (nombre, id) =>
+      setDatos((d) => ({
+        ...d,
+        maestros: id
+          ? (d.maestros ?? []).map((m) => (m.id === id ? { ...m, nombre } : m))
+          : [...(d.maestros ?? []), { id: nuevoId("ma"), nombre, activo: true }],
+      })),
+    activarMaestro: async (id, activo) =>
+      setDatos((d) => ({ ...d, maestros: (d.maestros ?? []).map((m) => (m.id === id ? { ...m, activo } : m)) })),
+    guardarLiquidacion: async (l, archivo, id) =>
       setDatos((d) => ({
         ...d,
         remuneraciones: id
-          ? d.remuneraciones.map((r) => (r.id === id ? { ...r, ...m } : r))
-          : [...d.remuneraciones, { ...m, id: nuevoId("rm") }],
+          ? d.remuneraciones.map((r) => (r.id === id ? { ...r, ...l, ...(archivo ? { archivoNombre: archivo.name } : {}) } : r))
+          : [...d.remuneraciones, { ...l, id: nuevoId("rm"), archivoNombre: archivo?.name ?? null }],
       })),
+    borrarLiquidacion: async (l) =>
+      setDatos((d) => ({
+        ...d,
+        remuneraciones: d.remuneraciones.filter((r) => r.id !== l.id),
+        horas: d.horas.filter((h) => h.remuneracionId !== l.id),
+      })),
+    abrirPdf: async () => {
+      throw new Error("En la demo no hay PDF guardados.");
+    },
     guardarHoras: async (remuneracionId, lineas) =>
       setDatos((d) => ({
         ...d,
@@ -98,6 +116,7 @@ export function DemoCostos() {
           puedeBorrar={rol !== "asistente"}
           nombreProveedor={nombreProveedor}
           acciones={acciones}
+          liquidacionesDisponible
           pestanaInicial="resumen"
           onDescargarExcel={async (periodo) => {
             const { crearExcelCostos, nombreArchivoExcelCostos, TIPO_XLSX } = await import("@/lib/fachadas/vista/excelCostos");
