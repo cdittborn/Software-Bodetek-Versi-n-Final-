@@ -119,10 +119,15 @@ test("indicadores: m² estimados de las intervenidas y costos sin las programada
   const futura = intervencion({ id: "i2", origen: "programada", fechaInicio: "2026-12-20", fechaTermino: null, costoManoObra: 999 });
   const r = indicadoresDemo(FACHADAS_DEL_PLANO, [hecha, futura], { [F01.codigo]: evaluada }, HOY);
   assert.equal(r.intervenidas, 0, "con algo agendado dentro de 30 días la fachada queda Programada");
-  assert.equal(r.costoTotal, 150_000);
+  // Hecha por Maestros Bodetek: su mano de obra (100.000) es Remuneración Bodetek, que solo ven
+  // Gerente General y Administrador. Para los demás cuenta solo lo de materiales.
+  assert.equal(r.costoTotal, 50_000);
   assert.equal(r.costoMateriales, 50_000);
+  const conRem = { ver: true, real: new Map<string, number>() };
+  const rVe = indicadoresDemo(FACHADAS_DEL_PLANO, [hecha, futura], { [F01.codigo]: evaluada }, HOY, [], conRem);
+  assert.equal(rVe.costoTotal, 150_000);
 
-  const r2 = indicadoresDemo(FACHADAS_DEL_PLANO, [hecha], { [F01.codigo]: evaluada }, HOY);
+  const r2 = indicadoresDemo(FACHADAS_DEL_PLANO, [hecha], { [F01.codigo]: evaluada }, HOY, [], conRem);
   assert.equal(r2.intervenidas, 1);
   assert.equal(r2.m2Intervenidos, F01.m2Estimado);
   assert.equal(r2.costoPorM2, Math.round(150_000 / F01.m2Estimado));

@@ -31,6 +31,7 @@ import { FilaCostosPrincipal } from "@/components/fachadas/vista/costos/FilaCost
 import {
   avisoBorrarIntervencion,
   documentosEfectivos,
+  opcionesRemuneracion,
   partesRecibidas,
   textoRepartoDocumento,
 } from "@/lib/fachadas/vista/planillaCostos";
@@ -140,6 +141,11 @@ export function FachadasVistaReal({
   }, [proveedores]);
   /** Documentos con los repartos aplicados: cada factura repartida cuenta en cada intervención según su parte. */
   const efectivos = useMemo(() => documentosEfectivos(documentosCosto, repartos), [documentosCosto, repartos]);
+  // Remuneración Bodetek (Maestros Bodetek): real por horas o estimada; solo Gerente General y Administrador.
+  const rem = useMemo(
+    () => opcionesRemuneracion({ remuneraciones, horas }, verRemuneracion),
+    [remuneraciones, horas, verRemuneracion],
+  );
   const codigoDe = useCallback(
     (id: string) => intervenciones.find((i) => i.id === id)?.codigo ?? "otra fachada",
     [intervenciones],
@@ -189,8 +195,8 @@ export function FachadasVistaReal({
   }, [fachadas, intervenciones, evaluaciones, hoy]);
 
   const indicadores = useMemo(
-    () => indicadoresDemo(fachadas, intervenciones, evaluaciones, hoy, efectivos),
-    [fachadas, intervenciones, evaluaciones, hoy, efectivos],
+    () => indicadoresDemo(fachadas, intervenciones, evaluaciones, hoy, efectivos, rem),
+    [fachadas, intervenciones, evaluaciones, hoy, efectivos, rem],
   );
   const proximaPorCodigo = useMemo(() => {
     const out: Record<string, ProximaVista | null> = {};
@@ -358,6 +364,7 @@ export function FachadasVistaReal({
                 : undefined,
               onEditarFrecuencias: puedeEditar ? () => setEditarFrecuencias(fachada.codigo) : undefined,
               documentosEfectivos: efectivos,
+              rem,
               textoReparto: (d) => textoRepartoDocumento(d, repartos, codigoDe),
               recibidas: (id) => partesRecibidas(id, documentosCosto, repartos),
               codigoDe,

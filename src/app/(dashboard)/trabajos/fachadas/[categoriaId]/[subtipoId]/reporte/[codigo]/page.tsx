@@ -31,6 +31,7 @@ export default async function ReporteFachadaPage({ params }: PageProps) {
       hoy={hoyIsoChile()}
       hrefFicha={`${subtipoHref(categoriaId, subtipoId)}#${encodeURIComponent(codigo)}`}
       hrefGeneral={reporteHref(categoriaId, subtipoId)}
+      verRemuneracion={carga.verRemuneracion}
     />
   );
 }

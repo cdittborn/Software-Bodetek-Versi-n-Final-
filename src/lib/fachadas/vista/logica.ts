@@ -21,7 +21,12 @@ import {
 } from "@/lib/fachadas/indicadores";
 import type { EstadoIntervencionFachada } from "@/lib/fachadas/estado";
 import type { EstadoPlano } from "@/lib/fachadas/plano";
-import { costosIntervencion, type DocumentoCosto } from "@/lib/fachadas/vista/costos";
+import {
+  costosIntervencion,
+  REMUNERACION_OCULTA,
+  type DocumentoCosto,
+  type OpcionesRemuneracion,
+} from "@/lib/fachadas/vista/costos";
 
 export type TipoFachadaPlano = "Exterior" | "Interior";
 
@@ -511,6 +516,8 @@ export function indicadoresDemo(
   hoy: string,
   /** Con documentos: el costo sale de facturas y boletas; sin ellas, de lo escrito a mano. */
   documentos: DocumentoCosto[] = [],
+  /** Remuneración Bodetek (Maestros Bodetek): solo suma para Gerente General y Administrador. */
+  rem: OpcionesRemuneracion = REMUNERACION_OCULTA,
 ): IndicadoresDemo {
   let intervenidas = 0;
   let m2Intervenidos = 0;
@@ -528,7 +535,7 @@ export function indicadoresDemo(
   const conTerminadas = new Set<string>();
   for (const intervencion of intervenciones) {
     if (!costoEsReal(intervencion, hoy)) continue;
-    const costos = costosIntervencion(intervencion, documentos);
+    const costos = costosIntervencion(intervencion, documentos, rem);
     costoTotal += costos.total;
     costoMateriales += costos.materiales;
     conTerminadas.add(intervencion.codigo);

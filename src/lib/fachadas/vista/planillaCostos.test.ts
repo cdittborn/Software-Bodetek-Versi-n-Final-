@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { datosDemoCostos, DOCUMENTOS_DEMO, HOY_DEMO, PROVEEDORES_DEMO, REPARTOS_DEMO } from "@/app/dev/fachadas-costos/datos";
-import type { DocumentoCosto } from "@/lib/fachadas/vista/costos";
+import { SIN_REMUNERACION, type DocumentoCosto } from "@/lib/fachadas/vista/costos";
 import { reporteGeneral } from "@/lib/fachadas/vista/reportes";
 import { aDocumentosCosto, aHoras, aRemuneraciones, aRepartos, conM2Trabajados, esFaltaCostos } from "@/lib/fachadas/vista/real";
 import {
@@ -212,33 +212,35 @@ test("solo Gerente General y Administrador ven la remuneración", () => {
 test("costo de una intervención = mano de obra + materiales (con repartos) + hojalatería + remuneración", () => {
   const partes = todasLasPartes(datos.documentosCosto, datos.repartos);
   const i5 = datos.intervenciones.find((i) => i.id === "i5")!;
-  assert.deepEqual(costoPlanilla(i5, partes, 88_889), {
+  assert.deepEqual(costoPlanilla(i5, partes, { monto: 88_889, origen: "real" }), {
     fuente: "facturas",
     manoObra: 1_476_000,
     materiales: 50_645 + 30_535 + 149_662,
     hojalateria: 0,
     remuneracion: 88_889,
+    remuneracionOrigen: "real",
     total: 1_476_000 + 230_842 + 88_889,
   });
   // F-18 recibe su parte de la 825723 aunque la factura esté subida en F-12.
   const i7 = datos.intervenciones.find((i) => i.id === "i7")!;
-  assert.equal(costoPlanilla(i7, partes, 0).materiales, 149_661);
+  assert.equal(costoPlanilla(i7, partes, SIN_REMUNERACION).materiales, 149_661);
   // F-01: solo la mitad de la 817894 (la otra mitad fue a la garita y el muro).
   const i1 = datos.intervenciones.find((i) => i.id === "i1")!;
-  assert.equal(costoPlanilla(i1, partes, 0).materiales, 357_738 + 228_000);
+  assert.equal(costoPlanilla(i1, partes, SIN_REMUNERACION).materiales, 357_738 + 228_000);
   // Sin facturas: lo escrito a mano, como estimado.
   const i11 = datos.intervenciones.find((i) => i.id === "i11")!;
-  assert.deepEqual(costoPlanilla(i11, partes, 0), {
+  assert.deepEqual(costoPlanilla(i11, partes, SIN_REMUNERACION), {
     fuente: "estimado",
     manoObra: 0,
     materiales: 45_000,
     hojalateria: 0,
     remuneracion: 0,
+    remuneracionOrigen: null,
     total: 45_000,
   });
   // F-05: la hojalatería (320.000) va en su propia categoría, no en mano de obra.
   const i3 = datos.intervenciones.find((i) => i.id === "i3")!;
-  const c3 = costoPlanilla(i3, partes, 0);
+  const c3 = costoPlanilla(i3, partes, SIN_REMUNERACION);
   assert.deepEqual([c3.manoObra, c3.hojalateria], [2_385_000, 320_000]);
 });
 

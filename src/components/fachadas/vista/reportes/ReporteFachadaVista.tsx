@@ -26,6 +26,7 @@ import {
 } from "@/lib/fachadas/vista/logica";
 import type { DatosFachadasVista } from "@/lib/fachadas/vista/real";
 import { nombreArchivoPdf, nombreCombinacion, reporteFachada } from "@/lib/fachadas/vista/reportes";
+import { opcionesRemuneracion } from "@/lib/fachadas/vista/planillaCostos";
 
 const COLOR_PROXIMA = {
   vencido: "bg-red-50 text-red-700",
@@ -70,6 +71,7 @@ export function ReporteFachadaVista({
   hoy,
   hrefFicha,
   hrefGeneral,
+  verRemuneracion = false,
 }: {
   datos: DatosFachadasVista;
   codigo: string;
@@ -77,13 +79,19 @@ export function ReporteFachadaVista({
   /** Vuelve a la ficha de esta fachada. */
   hrefFicha: string;
   hrefGeneral: string;
+  /** Gerente General y Administrador: ven la remuneración Bodetek (Maestros Bodetek). */
+  verRemuneracion?: boolean;
 }) {
   const planoRef = useRef<HTMLDivElement>(null);
   const nombreProveedor = useMemo(() => {
     const porId = new Map(datos.proveedores.map((p) => [p.id, p.nombre]));
     return (id: string | null) => (id ? (porId.get(id) ?? null) : null);
   }, [datos.proveedores]);
-  const r = useMemo(() => reporteFachada(datos, codigo, hoy, nombreProveedor), [datos, codigo, hoy, nombreProveedor]);
+  const rem = useMemo(() => opcionesRemuneracion(datos, verRemuneracion), [datos, verRemuneracion]);
+  const r = useMemo(
+    () => reporteFachada(datos, codigo, hoy, nombreProveedor, rem),
+    [datos, codigo, hoy, nombreProveedor, rem],
+  );
   if (!r) return null;
   const f = r.fachada;
   const empresas = f.empresas ?? [];

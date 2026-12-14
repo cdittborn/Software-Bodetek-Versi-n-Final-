@@ -123,22 +123,81 @@ export function tieneBloqueHojalateria(
   );
 }
 
+// ---------------------------------------------------------------------------------------------
+// Mano de obra de Maestros Bodetek (pedido de Pablo y Cristóbal, 2026-12-14)
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Remuneración Bodetek de una intervención:
+ *   - Si tiene horas asignadas del personal: el cálculo real (horas × valor hora).
+ *   - Si no, y la hizo Maestros Bodetek: lo escrito a mano como mano de obra, como ESTIMADO.
+ *   - Lo escrito a mano de Maestros Bodetek NUNCA va a "Proveedores - Mano de obra".
+ * Solo la ven Gerente General y Administrador: para los demás es siempre 0 (ni real ni estimado).
+ */
+export type RemuneracionIntervencion = {
+  monto: number;
+  /** "real": horas asignadas. "estimado": mano de obra escrita a mano de Maestros Bodetek. */
+  origen: "real" | "estimado" | null;
+};
+
+export const SIN_REMUNERACION: RemuneracionIntervencion = { monto: 0, origen: null };
+
+/** Lo necesario para calcular la remuneración: quién puede verla y lo real por intervención. */
+export type OpcionesRemuneracion = {
+  /** Gerente General y Administrador. */
+  ver: boolean;
+  /** Remuneración real (por horas) de cada intervención que tiene horas asignadas. */
+  real: ReadonlyMap<string, number>;
+};
+
+export const REMUNERACION_OCULTA: OpcionesRemuneracion = { ver: false, real: new Map() };
+
+export function esDeMaestrosBodetek(i: Pick<IntervencionDemo, "ejecutor">): boolean {
+  return i.ejecutor === "maestros_bodetek";
+}
+
+export function remuneracionIntervencion(
+  i: Pick<IntervencionDemo, "id" | "ejecutor" | "costoManoObra">,
+  op: OpcionesRemuneracion,
+): RemuneracionIntervencion {
+  if (!op.ver) return SIN_REMUNERACION;
+  const real = op.real.get(i.id);
+  if (real !== undefined) return { monto: real, origen: "real" };
+  const escrito = i.costoManoObra || 0;
+  if (esDeMaestrosBodetek(i) && escrito > 0) return { monto: escrito, origen: "estimado" };
+  return SIN_REMUNERACION;
+}
+
+/** Mano de obra escrita a mano que cuenta como "Proveedores": solo la de proveedores externos. */
+export function manoObraEscritaProveedores(i: Pick<IntervencionDemo, "ejecutor" | "costoManoObra">): number {
+  return esDeMaestrosBodetek(i) ? 0 : i.costoManoObra || 0;
+}
+
 export type CostosIntervencion = {
   /** "facturas": hay al menos una factura o boleta. "estimado": se usa lo escrito a mano. */
   fuente: "facturas" | "estimado";
-  /** Proveedores - Mano de obra (sin hojalatería). */
+  /** Proveedores - Mano de obra (sin hojalatería). Solo contratistas externos. */
   manoObra: number;
   /** Materiales (sin hojalatería). */
   materiales: number;
   /** Toda la hojalatería: servicio y materiales. */
   hojalateria: number;
+  /** Remuneración Bodetek (0 para quien no puede verla). */
+  remuneracion: number;
+  remuneracionOrigen: RemuneracionIntervencion["origen"];
   total: number;
 };
 
+/**
+ * Costo de una intervención. Sin `rem`, la remuneración queda oculta (0): así lo escrito a mano de
+ * Maestros Bodetek no aparece para quien no es Gerente General ni Administrador.
+ */
 export function costosIntervencion(
-  intervencion: Pick<IntervencionDemo, "id" | "costoManoObra" | "costoMateriales">,
+  intervencion: Pick<IntervencionDemo, "id" | "ejecutor" | "costoManoObra" | "costoMateriales">,
   documentos: DocumentoCosto[],
+  rem: OpcionesRemuneracion = REMUNERACION_OCULTA,
 ): CostosIntervencion {
+  const r = remuneracionIntervencion(intervencion, rem);
   const propios = documentos.filter((d) => d.intervencionId === intervencion.id);
   if (propios.some(esFacturaOBoleta)) {
     const de = (filtro: (d: DocumentoCosto) => boolean) => suma(propios, (d) => esFacturaOBoleta(d) && filtro(d));
@@ -150,17 +209,21 @@ export function costosIntervencion(
       manoObra,
       materiales,
       hojalateria,
-      total: manoObra + materiales + hojalateria,
+      remuneracion: r.monto,
+      remuneracionOrigen: r.origen,
+      total: manoObra + materiales + hojalateria + r.monto,
     };
   }
-  const manoObra = intervencion.costoManoObra || 0;
+  const manoObra = manoObraEscritaProveedores(intervencion);
   const materiales = intervencion.costoMateriales || 0;
   return {
     fuente: "estimado",
     manoObra,
     materiales,
     hojalateria: 0,
-    total: manoObra + materiales,
+    remuneracion: r.monto,
+    remuneracionOrigen: r.origen,
+    total: manoObra + materiales + r.monto,
   };
 }
 

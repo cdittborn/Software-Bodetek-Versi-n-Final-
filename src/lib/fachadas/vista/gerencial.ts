@@ -6,14 +6,15 @@
  *     Facturas repartidas: cada intervención cuenta solo su parte.
  *   - Cuatro categorías: Proveedores - Mano de obra (sin hojalatería), Materiales (sin hojalatería),
  *     Hojalatería (servicio y materiales) y Remuneración Bodetek.
- *   - Remuneración del personal Bodetek: solo si quien mira puede verla.
+ *   - Remuneración del personal Bodetek: solo si quien mira puede verla. La mano de obra escrita a mano de
+ *     Maestros Bodetek cuenta como remuneración estimada mientras no tenga horas asignadas.
  *   - Valor por m² = cotización de mano de obra ÷ m² (como la planilla de Pablo). Si no hay cotización,
  *     facturas de mano de obra ÷ m², y queda marcado.
  * Solo muestra: no guarda nada.
  */
 
 import { ESTADOS_PLANO, estiloEstado, type EstadoPlano } from "@/lib/fachadas/plano";
-import { esFacturaOBoleta } from "@/lib/fachadas/vista/costos";
+import { esDeMaestrosBodetek, esFacturaOBoleta, remuneracionIntervencion } from "@/lib/fachadas/vista/costos";
 import {
   estadoIntervencionDemo,
   finIntervencion,
@@ -26,7 +27,7 @@ import {
   cotizacionServicio,
   grupoDocumento,
   m2Intervencion,
-  remuneracionPorIntervencion,
+  opcionesRemuneracion,
   todasLasPartes,
   type ParteDocumento,
 } from "@/lib/fachadas/vista/planillaCostos";
@@ -107,7 +108,7 @@ export type ReporteGerencial = {
     hojalateria: number;
     /** null si quien mira no puede verla. */
     remuneracion: number | null;
-    /** Parte de mano de obra + materiales que es estimada (sin facturas). */
+    /** Parte estimada: sin facturas, o mano de obra de Maestros Bodetek sin horas. */
     estimado: number;
     intervenciones: number;
     porFachada: BarraMonto[];
@@ -192,11 +193,9 @@ export function reporteGerencial(datos: DatosGerencial, op: OpcionesGerencial): 
   const { hoy, verRemuneracion, nombreProveedor } = op;
   const { desde, hasta } = rangoPeriodo(op.periodo);
   const repartos = datos.repartos ?? [];
-  const general = reporteGeneral(datos, op.periodo, hoy, nombreProveedor);
+  const remOp = opcionesRemuneracion(datos, verRemuneracion);
+  const general = reporteGeneral(datos, op.periodo, hoy, nombreProveedor, remOp);
   const partes: ParteDocumento[] = todasLasPartes(datos.documentosCosto, repartos);
-  const remPorInt = verRemuneracion
-    ? remuneracionPorIntervencion(datos.remuneraciones ?? [], datos.horas ?? [])
-    : new Map<string, number>();
   const fachadaPorCodigo = new Map(datos.fachadas.map((f) => [f.codigo, f]));
   const nombreDe = (codigo: string) => {
     const f = fachadaPorCodigo.get(codigo);
@@ -242,13 +241,14 @@ export function reporteGerencial(datos: DatosGerencial, op: OpcionesGerencial): 
   const valor = new Map<string, Map<string, { monto: number; m2: number; n: number; cot: number; fac: number }>>();
 
   for (const i of terminadas) {
-    const c = costoPlanilla(i, partes, remPorInt.get(i.id) ?? 0);
+    const c = costoPlanilla(i, partes, remuneracionIntervencion(i, remOp));
     const rem = verRemuneracion ? c.remuneracion : 0;
     manoObra += c.manoObra;
     materiales += c.materiales;
     hojalateria += c.hojalateria;
     remuneracion += rem;
     if (c.fuente === "estimado") estimado += c.manoObra + c.materiales;
+    if (c.remuneracionOrigen === "estimado") estimado += rem;
     const sinRem = c.manoObra + c.materiales + c.hojalateria;
     const totalInt = sinRem + rem;
     porCodigo.set(i.codigo, (porCodigo.get(i.codigo) ?? 0) + totalInt);
@@ -263,7 +263,9 @@ export function reporteGerencial(datos: DatosGerencial, op: OpcionesGerencial): 
       fm.total += totalInt;
     }
 
-    if (sinRem === 0) {
+    // Maestros Bodetek con mano de obra escrita a mano sí tiene costo (en Remuneración), aunque no se vea.
+    const tieneRemuneracion = rem > 0 || (esDeMaestrosBodetek(i) && (i.costoManoObra || 0) > 0);
+    if (sinRem === 0 && !tieneRemuneracion) {
       sinCostos.push({ codigo: i.codigo, nombre: nombreDe(i.codigo), fecha: finIntervencion(i), trabajo: nombreCombinacion(i.tipos) });
     }
 
@@ -440,7 +442,7 @@ export function conclusionesGerencial(r: ReporteGerencial): string[] {
     out.push(`Hay ${partes.join(" y ")}.`);
   }
   if (c.estimado > 0) {
-    out.push(`${pesos(c.estimado)} del costo es estimado (trabajos sin facturas ni boletas).`);
+    out.push(`${pesos(c.estimado)} del costo es estimado (trabajos sin facturas ni boletas, o mano de obra de Maestros Bodetek sin horas asignadas).`);
   }
   return out;
 }

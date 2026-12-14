@@ -7,11 +7,14 @@ import {
   BLOQUE_LABEL,
   bloqueCosto,
   costosIntervencion,
+  esDeMaestrosBodetek,
+  REMUNERACION_OCULTA,
   textoHojalateriaTipo,
   tieneBloqueHojalateria,
   totalPintura,
   type BloqueId,
   type DocumentoCosto,
+  type OpcionesRemuneracion,
   type PinturaUsada,
 } from "@/lib/fachadas/vista/costos";
 import { formatoFecha, formatoPesos, type IntervencionDemo } from "@/lib/fachadas/vista/logica";
@@ -39,13 +42,17 @@ export function LineaCosto({
   intervencion,
   documentos,
   terminada,
+  rem = REMUNERACION_OCULTA,
 }: {
   intervencion: IntervencionDemo;
   documentos: DocumentoCosto[];
   /** Si no está terminada, el costo aún no suma a los indicadores. */
   terminada: boolean;
+  /** Remuneración Bodetek: solo Gerente General y Administrador la ven. */
+  rem?: OpcionesRemuneracion;
 }) {
-  const c = costosIntervencion(intervencion, documentos);
+  const c = costosIntervencion(intervencion, documentos, rem);
+  const maestros = esDeMaestrosBodetek(intervencion);
   return (
     <p className="mt-1 text-neutral-600">
       {c.fuente === "facturas" ? (
@@ -57,9 +64,24 @@ export function LineaCosto({
           Estimado (escrito a mano)
         </span>
       )}
-      Mano de obra {formatoPesos(c.manoObra)} · Materiales {formatoPesos(c.materiales)}
-      {c.fuente === "facturas" && c.hojalateria ? <> · Hojalatería {formatoPesos(c.hojalateria)}</> : null} · Total{" "}
-      <strong>{formatoPesos(c.total)}</strong>
+      {maestros && c.manoObra === 0 ? null : <>Mano de obra proveedores {formatoPesos(c.manoObra)} · </>}
+      Materiales {formatoPesos(c.materiales)}
+      {c.fuente === "facturas" && c.hojalateria ? <> · Hojalatería {formatoPesos(c.hojalateria)}</> : null}
+      {c.remuneracionOrigen ? (
+        <>
+          {" "}
+          · Remuneración Bodetek {formatoPesos(c.remuneracion)}{" "}
+          <span className="text-xs text-neutral-500">
+            ({c.remuneracionOrigen === "real" ? "real, por horas" : "estimado, escrito a mano"})
+          </span>
+        </>
+      ) : null}{" "}
+      · Total <strong>{formatoPesos(c.total)}</strong>
+      {maestros && !rem.ver ? (
+        <span className="block text-xs text-neutral-500">
+          La mano de obra de Maestros Bodetek va en Remuneración Bodetek (solo la ven Gerente General y Administrador).
+        </span>
+      ) : null}
       {terminada ? null : (
         <span className="block text-xs text-neutral-500">No suma a los indicadores hasta que termine.</span>
       )}

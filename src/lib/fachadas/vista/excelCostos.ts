@@ -129,7 +129,12 @@ export async function crearExcelCostos(e: EntradaExcelCostos): Promise<ArrayBuff
     { titulo: GRUPO_COSTO_LABEL.mano_obra, ancho: 17, formato: PESOS },
     { titulo: GRUPO_COSTO_LABEL.materiales, ancho: 15, formato: PESOS },
     { titulo: GRUPO_COSTO_LABEL.hojalateria, ancho: 15, formato: PESOS },
-    ...(verRemuneracion ? [{ titulo: REMUNERACION_LABEL, ancho: 17, formato: PESOS }] : []),
+    ...(verRemuneracion
+      ? [
+          { titulo: REMUNERACION_LABEL, ancho: 17, formato: PESOS },
+          { titulo: "Remuneración real o estimada", ancho: 16 },
+        ]
+      : []),
     { titulo: "Total", ancho: 16, formato: PESOS },
   ];
   const resumen = hojaTabla(
@@ -144,7 +149,7 @@ export async function crearExcelCostos(e: EntradaExcelCostos): Promise<ArrayBuff
       f.manoObra,
       f.materiales,
       f.hojalateria,
-      ...(verRemuneracion ? [f.remuneracion ?? 0] : []),
+      ...(verRemuneracion ? [f.remuneracion ?? 0, textoOrigenRemuneracion(f.remuneracionOrigen)] : []),
       f.total,
     ]),
   );
@@ -161,7 +166,7 @@ export async function crearExcelCostos(e: EntradaExcelCostos): Promise<ArrayBuff
     t.manoObra,
     t.materiales,
     t.hojalateria,
-    ...(verRemuneracion ? [t.remuneracion] : []),
+    ...(verRemuneracion ? [t.remuneracion, null] : []),
     t.total,
   ];
   resumen.addRow([]);
@@ -338,7 +343,7 @@ export async function crearExcelCostos(e: EntradaExcelCostos): Promise<ArrayBuff
     { indicador: GRUPO_COSTO_LABEL.materiales, valor: ind.materiales, formato: PESOS, nota: `${enPeriodo} Facturas de materiales, sin hojalatería.` },
     { indicador: GRUPO_COSTO_LABEL.hojalateria, valor: ind.hojalateria, formato: PESOS, nota: `${enPeriodo} Todos los documentos de hojalatería (servicio y materiales).` },
     ...(verRemuneracion && ind.remuneracion != null
-      ? [{ indicador: REMUNERACION_LABEL, valor: ind.remuneracion, formato: PESOS, nota: `${enPeriodo} Horas en fachadas × valor hora del mes.` }]
+      ? [{ indicador: REMUNERACION_LABEL, valor: ind.remuneracion, formato: PESOS, nota: `${enPeriodo} Horas en fachadas × valor hora del mes; sin horas, la mano de obra escrita a mano de Maestros Bodetek (estimado).` }]
       : []),
     { indicador: "Costo por m²", valor: ind.costoPorM2, formato: PESOS, nota: "Costo total ÷ m² de las fachadas con intervenciones terminadas en el período." },
     { indicador: "Intervenciones terminadas", valor: ind.intervenciones, formato: ENTERO, nota: "Terminadas en el período." },
@@ -386,11 +391,18 @@ export async function crearExcelCostos(e: EntradaExcelCostos): Promise<ArrayBuff
     r.getCell(5).alignment = { wrapText: true, vertical: "top" };
   }
   if (ind.estimado) {
-    const r = hoja.addRow([null, null, null, null, `Incluye ${ind.estimado.toLocaleString("es-CL")} pesos estimados (intervenciones sin facturas: se usa lo escrito a mano).`]);
+    const r = hoja.addRow([null, null, null, null, `Incluye ${ind.estimado.toLocaleString("es-CL")} pesos estimados (intervenciones sin facturas, o mano de obra de Maestros Bodetek sin horas: se usa lo escrito a mano).`]);
     r.getCell(5).font = { italic: true, color: { argb: "FF71717A" } };
   }
 
   // Al abrir, la primera hoja (Resumen).
   libro.views = [{ x: 0, y: 0, width: 20000, height: 12000, firstSheet: 0, activeTab: 0, visibility: "visible" }];
   return (await libro.xlsx.writeBuffer()) as ArrayBuffer;
+}
+
+/** "Real (horas)", "Estimado (escrito a mano)" o vacío. */
+export function textoOrigenRemuneracion(origen: "real" | "estimado" | null): string | null {
+  if (origen === "real") return "Real (horas)";
+  if (origen === "estimado") return "Estimado (escrito a mano)";
+  return null;
 }

@@ -300,7 +300,7 @@ export function crearPdfGeneral(
         { titulo: "Materiales", valor: formatoPesos(c.materiales), nota: "Materiales, sin hojalatería" },
         { titulo: "Hojalatería", valor: formatoPesos(c.hojalateria), nota: "Servicio y materiales" },
         ...(c.remuneracion != null
-          ? [{ titulo: "Remuneración Bodetek", valor: formatoPesos(c.remuneracion), nota: "Horas en fachadas x valor hora" }]
+          ? [{ titulo: "Remuneración Bodetek", valor: formatoPesos(c.remuneracion), nota: "Maestros Bodetek: horas x valor hora (sin horas, estimado)" }]
           : []),
       ],
       y,
@@ -599,7 +599,7 @@ export function crearPdfGerencial(g: ReporteGerencial, opciones: { periodo: stri
     doc,
     "2. Costos",
     y + 2,
-    `${c.intervenciones} trabajos terminados en el período. Montos netos.${c.estimado ? ` Incluye ${formatoPesos(c.estimado)} estimado (sin facturas).` : ""}`,
+    `${c.intervenciones} trabajos terminados en el período. Montos netos.${c.estimado ? ` Incluye ${formatoPesos(c.estimado)} estimado (sin facturas o Maestros Bodetek sin horas).` : ""}`,
   );
   const trozos = [
     { nombre: "Proveedores - Mano de obra", monto: c.manoObra, color: AZUL },
@@ -902,8 +902,11 @@ export async function crearPdfFachada(
       textoPdf(
         `${formatoFecha(i.fechaInicio)} -> ${i.fechaTermino ? formatoFecha(i.fechaTermino) : "sin término"} · ${EJECUTOR_DEMO_LABEL[i.ejecutor]} · ` +
           `${c.fuente === "facturas" ? "Según facturas y boletas" : "Estimado (escrito a mano)"}: ` +
-          `mano de obra ${formatoPesos(c.manoObra)}, materiales ${formatoPesos(c.materiales)}` +
+          `mano de obra proveedores ${formatoPesos(c.manoObra)}, materiales ${formatoPesos(c.materiales)}` +
           (c.hojalateria ? `, hojalatería ${formatoPesos(c.hojalateria)}` : "") +
+          (c.remuneracionOrigen
+            ? `, remuneración Bodetek ${formatoPesos(c.remuneracion)} (${c.remuneracionOrigen === "real" ? "real, por horas" : "estimado"})`
+            : "") +
           ` · Total ${formatoPesos(c.total)}`,
       ),
       anchoTexto,
