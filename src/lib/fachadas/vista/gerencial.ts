@@ -264,7 +264,8 @@ export function reporteGerencial(datos: DatosGerencial, op: OpcionesGerencial): 
     }
 
     // Maestros Bodetek con mano de obra escrita a mano sí tiene costo (en Remuneración), aunque no se vea.
-    const tieneRemuneracion = rem > 0 || (esDeMaestrosBodetek(i) && (i.costoManoObra || 0) > 0);
+    const tieneRemuneracion =
+      rem > 0 || (esDeMaestrosBodetek(i) && ((i.costoManoObra || 0) > 0 || i.tieneManoObraEscrita === true));
     if (sinRem === 0 && !tieneRemuneracion) {
       sinCostos.push({ codigo: i.codigo, nombre: nombreDe(i.codigo), fecha: finIntervencion(i), trabajo: nombreCombinacion(i.tipos) });
     }

@@ -72,11 +72,24 @@ export function LineaCosto({
           {" "}
           · Remuneración Bodetek {formatoPesos(c.remuneracion)}{" "}
           <span className="text-xs text-neutral-500">
-            ({c.remuneracionOrigen === "real" ? "real, por horas" : "estimado, escrito a mano"})
+            ({c.remuneracionOrigen === "real" ? "real, según liquidaciones" : "estimado, escrito a mano"})
           </span>
         </>
       ) : null}{" "}
       · Total <strong>{formatoPesos(c.total)}</strong>
+      {c.remuneracionOrigen === "real" && rem.detalles?.get(intervencion.id) ? (
+        <span className="block text-xs text-neutral-500">Horas: {rem.detalles.get(intervencion.id)}</span>
+      ) : null}
+      {c.remuneracionOrigen === "estimado" ? (
+        <span className="block text-xs text-amber-800">
+          Sin horas de liquidaciones: se usa la mano de obra escrita a mano como estimado.
+        </span>
+      ) : null}
+      {c.remuneracionAviso ? (
+        <span role="note" className="block text-xs font-medium text-amber-800">
+          {c.remuneracionAviso}
+        </span>
+      ) : null}
       {maestros && !rem.ver ? (
         <span className="block text-xs text-neutral-500">
           La mano de obra de Maestros Bodetek va en Remuneración Bodetek (solo la ven Gerente General y Administrador).

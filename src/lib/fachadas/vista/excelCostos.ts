@@ -149,7 +149,7 @@ export async function crearExcelCostos(e: EntradaExcelCostos): Promise<ArrayBuff
       f.manoObra,
       f.materiales,
       f.hojalateria,
-      ...(verRemuneracion ? [f.remuneracion ?? 0, textoOrigenRemuneracion(f.remuneracionOrigen)] : []),
+      ...(verRemuneracion ? [f.remuneracion ?? 0, textoOrigenRemuneracion(f.remuneracionOrigen, f.remuneracionAviso)] : []),
       f.total,
     ]),
   );
@@ -343,7 +343,7 @@ export async function crearExcelCostos(e: EntradaExcelCostos): Promise<ArrayBuff
     { indicador: GRUPO_COSTO_LABEL.materiales, valor: ind.materiales, formato: PESOS, nota: `${enPeriodo} Facturas de materiales, sin hojalatería.` },
     { indicador: GRUPO_COSTO_LABEL.hojalateria, valor: ind.hojalateria, formato: PESOS, nota: `${enPeriodo} Todos los documentos de hojalatería (servicio y materiales).` },
     ...(verRemuneracion && ind.remuneracion != null
-      ? [{ indicador: REMUNERACION_LABEL, valor: ind.remuneracion, formato: PESOS, nota: `${enPeriodo} Horas en fachadas × valor hora del mes; sin horas, la mano de obra escrita a mano de Maestros Bodetek (estimado).` }]
+      ? [{ indicador: REMUNERACION_LABEL, valor: ind.remuneracion, formato: PESOS, nota: `${enPeriodo} Liquidación ÷ horas del mes × horas en cada intervención; sin horas, la mano de obra escrita a mano de Maestros Bodetek (estimado).` }]
       : []),
     { indicador: "Costo por m²", valor: ind.costoPorM2, formato: PESOS, nota: "Costo total ÷ m² de las fachadas con intervenciones terminadas en el período." },
     { indicador: "Intervenciones terminadas", valor: ind.intervenciones, formato: ENTERO, nota: "Terminadas en el período." },
@@ -400,9 +400,9 @@ export async function crearExcelCostos(e: EntradaExcelCostos): Promise<ArrayBuff
   return (await libro.xlsx.writeBuffer()) as ArrayBuffer;
 }
 
-/** "Real (horas)", "Estimado (escrito a mano)" o vacío. */
-export function textoOrigenRemuneracion(origen: "real" | "estimado" | null): string | null {
-  if (origen === "real") return "Real (horas)";
+/** "Real (liquidaciones)", "Estimado (escrito a mano)" o vacío; con el aviso "revisar si faltan horas". */
+export function textoOrigenRemuneracion(origen: "real" | "estimado" | null, aviso?: string | null): string | null {
+  if (origen === "real") return aviso ? `Real (liquidaciones) · ${aviso}` : "Real (liquidaciones)";
   if (origen === "estimado") return "Estimado (escrito a mano)";
   return null;
 }

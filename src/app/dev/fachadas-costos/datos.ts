@@ -15,7 +15,14 @@
 import { FACHADAS_DEL_PLANO } from "@/app/dev/fachadas-v2/esqueleto/fachadasDelPlano";
 import type { DocumentoCosto } from "@/lib/fachadas/vista/costos";
 import { asignarTitulos, type FachadaVista, type IntervencionDemo, type Orientacion } from "@/lib/fachadas/vista/logica";
-import type { DatosCostos, HorasIntervencion, RemuneracionMes, RepartoDocumento } from "@/lib/fachadas/vista/planillaCostos";
+import {
+  MAESTRO_REMUNERACION_ANTIGUA,
+  type DatosCostos,
+  type HorasIntervencion,
+  type Maestro,
+  type RemuneracionMes,
+  type RepartoDocumento,
+} from "@/lib/fachadas/vista/planillaCostos";
 
 export const HOY_DEMO = "2026-12-10";
 
@@ -216,10 +223,16 @@ export const REPARTOS_DEMO: RepartoDocumento[] = [
   { id: "r5", documentoId: idDoc("825723"), intervencionId: "i7", detalleFuera: null, montoNeto: 149_661 },
 ];
 
+/** Maestros inventados. Las remuneraciones de abajo son mensuales (antiguas), copiadas como su "maestro". */
+export const MAESTROS_DEMO: Maestro[] = [
+  { id: "ma-antigua", nombre: MAESTRO_REMUNERACION_ANTIGUA, activo: true },
+  { id: "ma-1", nombre: "Juan Soto (demo)", activo: true },
+];
+
 export const REMUNERACIONES_DEMO: RemuneracionMes[] = [
-  { id: "rm-10", mes: "2026-10", montoTotal: 3_900_000, horasTotales: 704, nota: "2 maestros" },
-  { id: "rm-11", mes: "2026-11", montoTotal: 4_000_000, horasTotales: 720, nota: "2 maestros" },
-  { id: "rm-12", mes: "2026-12", montoTotal: 4_100_000, horasTotales: 704, nota: null },
+  { id: "rm-10", mes: "2026-10", montoTotal: 3_900_000, horasTotales: 704, nota: "2 maestros", maestroId: "ma-antigua" },
+  { id: "rm-11", mes: "2026-11", montoTotal: 4_000_000, horasTotales: 720, nota: "2 maestros", maestroId: "ma-antigua" },
+  { id: "rm-12", mes: "2026-12", montoTotal: 4_100_000, horasTotales: 704, nota: null, maestroId: "ma-antigua" },
 ];
 
 export const HORAS_DEMO: HorasIntervencion[] = [
@@ -238,5 +251,6 @@ export function datosDemoCostos(): DatosCostos {
     repartos: REPARTOS_DEMO,
     remuneraciones: REMUNERACIONES_DEMO,
     horas: HORAS_DEMO,
+    maestros: MAESTROS_DEMO,
   };
 }

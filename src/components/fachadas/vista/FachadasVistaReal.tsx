@@ -130,10 +130,11 @@ export function FachadasVistaReal({
   const repartos = useMemo(() => datos.repartos ?? [], [datos.repartos]);
   const remuneraciones = useMemo(() => datos.remuneraciones ?? [], [datos.remuneraciones]);
   const horas = useMemo(() => datos.horas ?? [], [datos.horas]);
+  const maestros = useMemo(() => datos.maestros ?? [], [datos.maestros]);
   /** Lo que usa la fila de Costos (mismos datos y reglas que la página Costos). */
   const datosCostos = useMemo(
-    () => ({ fachadas, intervenciones, documentosCosto, repartos, remuneraciones, horas }),
-    [fachadas, intervenciones, documentosCosto, repartos, remuneraciones, horas],
+    () => ({ fachadas, intervenciones, documentosCosto, repartos, remuneraciones, horas, maestros }),
+    [fachadas, intervenciones, documentosCosto, repartos, remuneraciones, horas, maestros],
   );
   const nombreProveedorCostos = useMemo(() => {
     const porId = new Map(proveedores.map((p) => [p.id, p.nombre]));
@@ -143,8 +144,8 @@ export function FachadasVistaReal({
   const efectivos = useMemo(() => documentosEfectivos(documentosCosto, repartos), [documentosCosto, repartos]);
   // Remuneración Bodetek (Maestros Bodetek): real por horas o estimada; solo Gerente General y Administrador.
   const rem = useMemo(
-    () => opcionesRemuneracion({ remuneraciones, horas }, verRemuneracion),
-    [remuneraciones, horas, verRemuneracion],
+    () => opcionesRemuneracion({ remuneraciones, horas, intervenciones, maestros }, verRemuneracion),
+    [remuneraciones, horas, intervenciones, maestros, verRemuneracion],
   );
   const codigoDe = useCallback(
     (id: string) => intervenciones.find((i) => i.id === id)?.codigo ?? "otra fachada",

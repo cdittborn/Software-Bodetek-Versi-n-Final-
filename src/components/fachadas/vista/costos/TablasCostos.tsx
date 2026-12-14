@@ -42,7 +42,7 @@ export const DETALLE_CATEGORIA = {
   mano_obra: "Contratistas, sin hojalatería",
   materiales: "Materiales, sin hojalatería",
   hojalateria: "Servicio y materiales de hojalatería",
-  remuneracion: "Maestros Bodetek: horas × valor hora (sin horas, lo escrito a mano)",
+  remuneracion: "Liquidaciones: horas × valor hora (sin horas, lo escrito a mano)",
 } as const;
 
 /**
@@ -387,7 +387,12 @@ export function TablaResumen({ filas, verRemuneracion }: { filas: FilaResumen[];
                   {formatoPesos(f.remuneracion ?? 0)}
                   {f.remuneracionOrigen ? (
                     <span className={`block text-[11px] ${f.remuneracionOrigen === "estimado" ? "text-amber-800" : "text-neutral-500"}`}>
-                      {f.remuneracionOrigen === "estimado" ? "estimado" : "real (horas)"}
+                      {f.remuneracionOrigen === "estimado" ? "estimado" : "real (liquidaciones)"}
+                    </span>
+                  ) : null}
+                  {f.remuneracionAviso ? (
+                    <span className="block text-[11px] font-medium text-amber-800" title={f.remuneracionAviso}>
+                      revisar si faltan horas
                     </span>
                   ) : null}
                 </td>

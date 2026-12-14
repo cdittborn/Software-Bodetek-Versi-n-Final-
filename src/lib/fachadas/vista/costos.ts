@@ -138,6 +138,8 @@ export type RemuneracionIntervencion = {
   monto: number;
   /** "real": horas asignadas. "estimado": mano de obra escrita a mano de Maestros Bodetek. */
   origen: "real" | "estimado" | null;
+  /** "Revisar si faltan horas: …" cuando lo real puede estar incompleto. */
+  aviso?: string | null;
 };
 
 export const SIN_REMUNERACION: RemuneracionIntervencion = { monto: 0, origen: null };
@@ -148,6 +150,10 @@ export type OpcionesRemuneracion = {
   ver: boolean;
   /** Remuneración real (por horas) de cada intervención que tiene horas asignadas. */
   real: ReadonlyMap<string, number>;
+  /** "Revisar si faltan horas" por intervención (solo las que tienen horas). */
+  avisos?: ReadonlyMap<string, string>;
+  /** De dónde sale lo real: "Juan Soto 12 h (nov 2026) · Pedro Díaz 8 h (nov 2026)". */
+  detalles?: ReadonlyMap<string, string>;
 };
 
 export const REMUNERACION_OCULTA: OpcionesRemuneracion = { ver: false, real: new Map() };
@@ -162,7 +168,7 @@ export function remuneracionIntervencion(
 ): RemuneracionIntervencion {
   if (!op.ver) return SIN_REMUNERACION;
   const real = op.real.get(i.id);
-  if (real !== undefined) return { monto: real, origen: "real" };
+  if (real !== undefined) return { monto: real, origen: "real", aviso: op.avisos?.get(i.id) ?? null };
   const escrito = i.costoManoObra || 0;
   if (esDeMaestrosBodetek(i) && escrito > 0) return { monto: escrito, origen: "estimado" };
   return SIN_REMUNERACION;
@@ -185,6 +191,8 @@ export type CostosIntervencion = {
   /** Remuneración Bodetek (0 para quien no puede verla). */
   remuneracion: number;
   remuneracionOrigen: RemuneracionIntervencion["origen"];
+  /** "Revisar si faltan horas: …" (solo con remuneración real). */
+  remuneracionAviso?: string | null;
   total: number;
 };
 
@@ -211,6 +219,7 @@ export function costosIntervencion(
       hojalateria,
       remuneracion: r.monto,
       remuneracionOrigen: r.origen,
+      remuneracionAviso: r.aviso ?? null,
       total: manoObra + materiales + hojalateria + r.monto,
     };
   }
@@ -223,6 +232,7 @@ export function costosIntervencion(
     hojalateria: 0,
     remuneracion: r.monto,
     remuneracionOrigen: r.origen,
+    remuneracionAviso: r.aviso ?? null,
     total: manoObra + materiales + r.monto,
   };
 }

@@ -24,11 +24,23 @@ function mensaje(error: { message?: string; code?: string } | null, porDefecto: 
     return "No tienes permiso para guardar esto.";
   }
   // La base no deja borrar una intervención que recibe parte de una factura o tiene horas de remuneración.
-  if (error.code === "23503" && /fachada_documento_repartos|fachada_remuneracion_horas/.test(error.message ?? "")) {
+  if (
+    error.code === "23503" &&
+    /fachada_documento_repartos|fachada_remuneracion_horas|fachada_liquidacion_horas/.test(error.message ?? "")
+  ) {
     return (
-      "No se puede borrar: esta intervención recibe parte de una factura repartida o tiene horas de remuneración. " +
-      "Primero quítala de ahí (Costos › «Facturas y repartos» o «Remuneración personal»)."
+      "No se puede borrar: esta intervención recibe parte de una factura repartida o tiene horas de una liquidación. " +
+      "Primero quítala de ahí (Costos › «Facturas y repartos» o «Remuneración Bodetek»)."
     );
+  }
+  if (error.code === "23503" && /fachada_liquidaciones_maestro/.test(error.message ?? "")) {
+    return "Ese maestro tiene liquidaciones: no se puede borrar. Puedes marcarlo como inactivo.";
+  }
+  if (error.code === "23505" && /fachada_liquidaciones_maestro_mes_unica/.test(error.message ?? "")) {
+    return "Ese maestro ya tiene liquidación en ese mes.";
+  }
+  if (error.code === "23505" && /fachada_maestros_nombre_unico/.test(error.message ?? "")) {
+    return "Ya hay un maestro con ese nombre.";
   }
   if (error.code === "23505" && /fachada_remuneraciones_mes_unico/.test(error.message ?? "")) {
     return "Ese mes ya tiene remuneración ingresada.";
@@ -113,7 +125,8 @@ export async function editarIntervencion(input: {
       fecha_termino: datos.fechaTermino,
       ejecutado_por: datos.ejecutor,
       notas: datos.nota || null,
-      costo_mano_obra: datos.costoManoObra,
+      // Oculta para quien edita (Maestros Bodetek): no se envía, así se mantiene la guardada.
+      ...(datos.costoManoObraOculto ? {} : { costo_mano_obra: datos.costoManoObra }),
       costo_materiales: datos.costoMateriales,
       requiere_hojalateria: datos.tipos.includes("hojalateria"),
       sin_materiales: datos.costoMateriales <= 0,
@@ -151,7 +164,8 @@ export async function marcarIntervencionHecha(input: {
   id: string;
   fechaInicio: string;
   fechaTermino: string;
-  costoManoObra: number;
+  /** Vacío = no se cambia (oculta para quien la marca). */
+  costoManoObra?: number;
   costoMateriales: number;
 }): Promise<void> {
   const supabase = createClient();
@@ -161,7 +175,7 @@ export async function marcarIntervencionHecha(input: {
       estado: "terminada",
       fecha_inicio: input.fechaInicio > input.fechaTermino ? input.fechaTermino : input.fechaInicio,
       fecha_termino: input.fechaTermino,
-      costo_mano_obra: input.costoManoObra,
+      ...(input.costoManoObra === undefined ? {} : { costo_mano_obra: input.costoManoObra }),
       costo_materiales: input.costoMateriales,
       sin_materiales: input.costoMateriales <= 0,
     })
@@ -697,48 +711,157 @@ export async function guardarM2Trabajados(intervencionId: string, m2: number | n
   if (count === 0) throw new Error("No tienes permiso para cambiar los m².");
 }
 
-/** Remuneración de un mes ("2026-11"): crea o corrige. Solo Gerente General y Administrador (RLS). */
-export async function guardarRemuneracionMes(
-  datos: { mes: string; montoTotal: number; horasTotales: number; nota: string | null },
-  id?: string,
-): Promise<void> {
+// ---------------------------------------------------------------------------------------------
+// Liquidaciones de sueldo por maestro (pedido de Cristóbal, 2026-12-15).
+// Solo Gerente General y Administrador (RLS en las tablas y en el almacenamiento de los PDF).
+// ---------------------------------------------------------------------------------------------
+
+/** Almacenamiento PRIVADO de Supabase para los PDF de liquidaciones (no tiene enlace público). */
+export const BUCKET_LIQUIDACIONES = "fachadas-liquidaciones";
+const MAX_PDF_LIQUIDACION = 20 * 1024 * 1024;
+
+/** Lo que impide subir el PDF de una liquidación. null si está bien. */
+export function problemaPdfLiquidacion(archivo: Pick<File, "name" | "type" | "size">): string | null {
+  const esPdf = archivo.type === "application/pdf" || /\.pdf$/i.test(archivo.name);
+  if (!esPdf) return "La liquidación debe ser un PDF.";
+  if (archivo.size > MAX_PDF_LIQUIDACION) return "El PDF pesa más de 20 MB.";
+  return null;
+}
+
+/** Ruta del PDF: carpeta del maestro, mes y un código único (el nombre original se guarda aparte). */
+export function rutaPdfLiquidacion(maestroId: string, mes: string, codigo: string): string {
+  return `${maestroId}/${mes}-${codigo}.pdf`;
+}
+
+/** Crea o renombra un maestro. */
+export async function guardarMaestro(nombre: string, id?: string): Promise<void> {
   const supabase = createClient();
-  const fila = {
-    mes: `${datos.mes}-01`,
-    monto_total: datos.montoTotal,
-    horas_totales: datos.horasTotales,
-    nota: datos.nota?.trim() || null,
-  };
+  const limpio = nombre.trim();
   if (id) {
-    const { error, count } = await supabase
-      .from("fachada_remuneraciones")
-      .update(fila, { count: "exact" })
-      .eq("id", id);
-    if (error) throw new Error(mensaje(error, "No se pudo guardar el mes."));
-    if (count === 0) throw new Error("Solo el Gerente General y el Administrador pueden cambiar la remuneración.");
+    const { error, count } = await supabase.from("fachada_maestros").update({ nombre: limpio }, { count: "exact" }).eq("id", id);
+    if (error) throw new Error(mensaje(error, "No se pudo guardar el maestro."));
+    if (count === 0) throw new Error("Solo el Gerente General y el Administrador pueden cambiar los maestros.");
     return;
   }
   const { data: usuario } = await supabase.auth.getUser();
-  const { error } = await supabase.from("fachada_remuneraciones").insert({ ...fila, created_by: usuario.user?.id ?? null });
-  if (error) throw new Error(mensaje(error, "No se pudo guardar el mes."));
+  const { error } = await supabase.from("fachada_maestros").insert({ nombre: limpio, created_by: usuario.user?.id ?? null });
+  if (error) throw new Error(mensaje(error, "No se pudo guardar el maestro."));
 }
 
-/** Horas por intervención de un mes: actualiza, agrega y quita para que quede igual a la lista. */
-export async function guardarHorasMes(
-  remuneracionId: string,
+/** Activa o desactiva un maestro (los inactivos no aparecen al crear liquidaciones; no se borra nada). */
+export async function cambiarActivoMaestro(id: string, activo: boolean): Promise<void> {
+  const supabase = createClient();
+  const { error, count } = await supabase.from("fachada_maestros").update({ activo }, { count: "exact" }).eq("id", id);
+  if (error) throw new Error(mensaje(error, "No se pudo cambiar el maestro."));
+  if (count === 0) throw new Error("Solo el Gerente General y el Administrador pueden cambiar los maestros.");
+}
+
+export type DatosLiquidacion = {
+  maestroId: string;
+  /** "2026-11" */
+  mes: string;
+  montoTotal: number;
+  horasTotales: number;
+  nota: string | null;
+};
+
+/**
+ * Crea o corrige una liquidación. Con `archivo`, sube el PDF (privado) y reemplaza el anterior.
+ * Si la base rechaza el guardado, el PDF recién subido se quita para no dejar archivos sueltos.
+ */
+export async function guardarLiquidacion(
+  datos: DatosLiquidacion,
+  archivo: File | null,
+  id?: string,
+  archivoAnterior?: string | null,
+): Promise<void> {
+  const supabase = createClient();
+  let subido: { path: string; nombre: string } | null = null;
+  if (archivo) {
+    const problema = problemaPdfLiquidacion(archivo);
+    if (problema) throw new Error(problema);
+    const path = rutaPdfLiquidacion(datos.maestroId, datos.mes, crypto.randomUUID());
+    const { error } = await supabase.storage
+      .from(BUCKET_LIQUIDACIONES)
+      .upload(path, archivo, { contentType: "application/pdf", upsert: false });
+    if (error) {
+      if (esErrorDeConexion(error)) throw new Error(MENSAJE_SIN_CONEXION);
+      throw new Error(
+        /bucket not found/i.test(error.message)
+          ? "Falta aplicar el SQL del almacenamiento de liquidaciones."
+          : /row-level security|unauthorized|403/i.test(error.message)
+            ? "Solo el Gerente General y el Administrador pueden subir liquidaciones."
+            : `No se pudo subir el PDF: ${error.message}`,
+      );
+    }
+    subido = { path, nombre: archivo.name.slice(0, 200) };
+  }
+  const fila = {
+    maestro_id: datos.maestroId,
+    mes: `${datos.mes}-01`,
+    monto: datos.montoTotal,
+    horas_totales: datos.horasTotales,
+    nota: datos.nota?.trim() || null,
+    ...(subido ? { archivo_path: subido.path, archivo_nombre: subido.nombre } : {}),
+  };
+  const quitarSubido = async () => {
+    if (subido) await supabase.storage.from(BUCKET_LIQUIDACIONES).remove([subido.path]);
+  };
+  if (id) {
+    const { error, count } = await supabase.from("fachada_liquidaciones").update(fila, { count: "exact" }).eq("id", id);
+    if (error || count === 0) {
+      await quitarSubido();
+      if (error) throw new Error(mensaje(error, "No se pudo guardar la liquidación."));
+      throw new Error("Solo el Gerente General y el Administrador pueden cambiar liquidaciones.");
+    }
+    // El PDF anterior se reemplazó: se quita del almacenamiento (si falla, solo queda un archivo sin uso).
+    if (subido && archivoAnterior) await supabase.storage.from(BUCKET_LIQUIDACIONES).remove([archivoAnterior]);
+    return;
+  }
+  const { data: usuario } = await supabase.auth.getUser();
+  const { error } = await supabase.from("fachada_liquidaciones").insert({ ...fila, created_by: usuario.user?.id ?? null });
+  if (error) {
+    await quitarSubido();
+    throw new Error(mensaje(error, "No se pudo guardar la liquidación."));
+  }
+}
+
+/** Borra una liquidación (y sus horas) y su PDF. Solo Gerente General y Administrador. */
+export async function borrarLiquidacion(id: string, archivoPath: string | null | undefined): Promise<void> {
+  const supabase = createClient();
+  const { error, count } = await supabase.from("fachada_liquidaciones").delete({ count: "exact" }).eq("id", id);
+  if (error) throw new Error(mensaje(error, "No se pudo borrar la liquidación."));
+  if (count === 0) throw new Error("Solo el Gerente General y el Administrador pueden borrar liquidaciones.");
+  if (archivoPath) await supabase.storage.from(BUCKET_LIQUIDACIONES).remove([archivoPath]);
+}
+
+/** Enlace temporal (2 minutos) para abrir el PDF privado de una liquidación. */
+export async function enlacePdfLiquidacion(archivoPath: string): Promise<string> {
+  const supabase = createClient();
+  const { data, error } = await supabase.storage.from(BUCKET_LIQUIDACIONES).createSignedUrl(archivoPath, 120);
+  if (error || !data?.signedUrl) {
+    if (error && esErrorDeConexion(error)) throw new Error(MENSAJE_SIN_CONEXION);
+    throw new Error("No se pudo abrir el PDF (solo lo ven el Gerente General y el Administrador).");
+  }
+  return data.signedUrl;
+}
+
+/** Horas por intervención de una liquidación: actualiza, agrega y quita para que quede igual a la lista. */
+export async function guardarHorasLiquidacion(
+  liquidacionId: string,
   lineas: { intervencionId: string; horas: number }[],
 ): Promise<void> {
   const supabase = createClient();
   const { data: actuales, error: errLeer } = await supabase
-    .from("fachada_remuneracion_horas")
+    .from("fachada_liquidacion_horas")
     .select("id, intervencion_id")
-    .eq("remuneracion_id", remuneracionId);
+    .eq("liquidacion_id", liquidacionId);
   if (errLeer) throw new Error(mensaje(errLeer, "No se pudieron leer las horas."));
   const existentes = (actuales ?? []) as { id: string; intervencion_id: string }[];
   const quitar = existentes.filter((e) => !lineas.some((l) => l.intervencionId === e.intervencion_id));
   if (quitar.length) {
     const { error } = await supabase
-      .from("fachada_remuneracion_horas")
+      .from("fachada_liquidacion_horas")
       .delete()
       .in(
         "id",
@@ -751,14 +874,14 @@ export async function guardarHorasMes(
     const previa = existentes.find((e) => e.intervencion_id === l.intervencionId);
     if (previa) {
       const { error, count } = await supabase
-        .from("fachada_remuneracion_horas")
+        .from("fachada_liquidacion_horas")
         .update({ horas: l.horas }, { count: "exact" })
         .eq("id", previa.id);
       if (error) throw new Error(mensaje(error, "No se pudieron guardar las horas."));
       if (count === 0) throw new Error("Solo el Gerente General y el Administrador pueden cambiar las horas.");
     } else {
-      const { error } = await supabase.from("fachada_remuneracion_horas").insert({
-        remuneracion_id: remuneracionId,
+      const { error } = await supabase.from("fachada_liquidacion_horas").insert({
+        liquidacion_id: liquidacionId,
         intervencion_id: l.intervencionId,
         horas: l.horas,
         created_by: usuario.user?.id ?? null,

@@ -68,6 +68,7 @@ test("costo: sin facturas ni boletas se usa lo escrito a mano como estimado", ()
     hojalateria: 0,
     remuneracion: 0,
     remuneracionOrigen: null,
+    remuneracionAviso: null,
     total: 600_000,
   });
 });
@@ -107,6 +108,7 @@ test("costo: con facturas o boletas sale de ellas (las cotizaciones no suman)", 
     hojalateria: 300_000,
     remuneracion: 0,
     remuneracionOrigen: null,
+    remuneracionAviso: null,
     total: 2_100_000,
   });
 });

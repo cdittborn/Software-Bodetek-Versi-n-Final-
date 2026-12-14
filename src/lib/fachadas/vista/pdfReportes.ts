@@ -300,7 +300,7 @@ export function crearPdfGeneral(
         { titulo: "Materiales", valor: formatoPesos(c.materiales), nota: "Materiales, sin hojalatería" },
         { titulo: "Hojalatería", valor: formatoPesos(c.hojalateria), nota: "Servicio y materiales" },
         ...(c.remuneracion != null
-          ? [{ titulo: "Remuneración Bodetek", valor: formatoPesos(c.remuneracion), nota: "Maestros Bodetek: horas x valor hora (sin horas, estimado)" }]
+          ? [{ titulo: "Remuneración Bodetek", valor: formatoPesos(c.remuneracion), nota: "Liquidaciones: horas x valor hora (sin horas, estimado)" }]
           : []),
       ],
       y,
@@ -905,8 +905,9 @@ export async function crearPdfFachada(
           `mano de obra proveedores ${formatoPesos(c.manoObra)}, materiales ${formatoPesos(c.materiales)}` +
           (c.hojalateria ? `, hojalatería ${formatoPesos(c.hojalateria)}` : "") +
           (c.remuneracionOrigen
-            ? `, remuneración Bodetek ${formatoPesos(c.remuneracion)} (${c.remuneracionOrigen === "real" ? "real, por horas" : "estimado"})`
+            ? `, remuneración Bodetek ${formatoPesos(c.remuneracion)} (${c.remuneracionOrigen === "real" ? "real, según liquidaciones" : "estimado"})`
             : "") +
+          (c.remuneracionAviso ? ` · ${c.remuneracionAviso}` : "") +
           ` · Total ${formatoPesos(c.total)}`,
       ),
       anchoTexto,

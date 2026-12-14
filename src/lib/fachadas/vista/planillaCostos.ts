@@ -233,10 +233,10 @@ export function avisoBorrarIntervencion(
   }
   for (const h of conHoras) {
     const mes = remuneraciones.find((r) => r.id === h.remuneracionId)?.mes;
-    motivos.push(`tiene ${h.horas} h de remuneración del personal${mes ? ` en ${textoMes(mes)}` : ""}`);
+    motivos.push(`tiene ${h.horas} h de una liquidación de sueldo${mes ? ` de ${textoMes(mes)}` : ""}`);
   }
   const bloqueo = motivos.length
-    ? `No se puede borrar esta intervención: ${motivos.join("; ")}. Primero quítala de ahí (Costos › «Facturas y repartos» o «Remuneración personal») y vuelve a intentarlo.`
+    ? `No se puede borrar esta intervención: ${motivos.join("; ")}. Primero quítala de ahí (Costos › «Facturas y repartos» o «Remuneración Bodetek») y vuelve a intentarlo.`
     : null;
 
   const propios = documentos.filter((d) => d.intervencionId === intervencionId && repartos.some((r) => r.documentoId === d.id));
@@ -433,21 +433,41 @@ export function leerM2(texto: string): { ok: true; valor: number | null } | { ok
 // Remuneración del personal Bodetek
 // ---------------------------------------------------------------------------------------------
 
-/** Remuneración de un mes (fachada_remuneraciones). */
+/**
+ * Liquidación de sueldo de un maestro en un mes (fachada_liquidaciones; pedido de Cristóbal, 2026-12-15).
+ * Antes era la remuneración total del mes (fachada_remuneraciones): esas filas se copiaron como
+ * liquidaciones del maestro "Personal Bodetek (remuneración mensual antigua)", con el mismo monto y horas.
+ */
 export type RemuneracionMes = {
   id: string;
   /** "2026-11" */
   mes: string;
-  /** Remuneración total del personal Bodetek en el mes (pesos). */
+  /** Monto de la liquidación (pesos). */
   montoTotal: number;
-  /** Horas totales trabajadas por ese personal en el mes. */
+  /** Horas totales trabajadas por el maestro en el mes. */
   horasTotales: number;
   nota: string | null;
+  /** Maestro de la liquidación (fachada_maestros). Vacío solo en datos antiguos o de prueba. */
+  maestroId?: string | null;
+  /** PDF de la liquidación en el almacenamiento privado (bucket fachadas-liquidaciones). */
+  archivoPath?: string | null;
+  archivoNombre?: string | null;
 };
 
-/** Horas aproximadas de una intervención en un mes (fachada_remuneracion_horas). */
+/** Maestro de Bodetek (fachada_maestros). */
+export type Maestro = {
+  id: string;
+  nombre: string;
+  activo: boolean;
+};
+
+/** Nombre del "maestro" con que se copió la remuneración mensual antigua (total del mes de todo el personal). */
+export const MAESTRO_REMUNERACION_ANTIGUA = "Personal Bodetek (remuneración mensual antigua)";
+
+/** Horas de un maestro en una intervención, según su liquidación (fachada_liquidacion_horas). */
 export type HorasIntervencion = {
   id: string;
+  /** Liquidación (antes: remuneración del mes). */
   remuneracionId: string;
   intervencionId: string;
   horas: number;
@@ -495,7 +515,7 @@ export function resumenRemuneracion(r: RemuneracionMes, horas: HorasIntervencion
   };
 }
 
-/** Remuneración asignada a cada intervención (suma de todos los meses). */
+/** Remuneración asignada a cada intervención (suma de todas las liquidaciones). */
 export function remuneracionPorIntervencion(
   remuneraciones: RemuneracionMes[],
   horas: HorasIntervencion[],
@@ -511,6 +531,135 @@ export function remuneracionPorIntervencion(
 }
 
 const MES_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/** Lo que impide guardar una liquidación (maestro, mes, monto y horas del mes). */
+export function erroresLiquidacion(
+  input: Pick<RemuneracionMes, "mes" | "montoTotal" | "horasTotales"> & { maestroId: string | null },
+  otras: Pick<RemuneracionMes, "id" | "mes" | "maestroId">[] = [],
+  id?: string,
+): string[] {
+  const out: string[] = [];
+  if (!input.maestroId) out.push("Elige el maestro.");
+  if (!MES_RE.test(input.mes)) out.push("Elige el mes.");
+  else if (input.maestroId && otras.some((o) => o.mes === input.mes && o.maestroId === input.maestroId && o.id !== id)) {
+    out.push("Ese maestro ya tiene liquidación en ese mes.");
+  }
+  if (!Number.isInteger(input.montoTotal) || !(input.montoTotal > 0)) out.push("Escribe el monto de la liquidación.");
+  if (!(input.horasTotales > 0)) out.push("Escribe las horas totales trabajadas en el mes.");
+  return out;
+}
+
+/** Lo que impide guardar un maestro. */
+export function erroresMaestro(nombre: string, otros: Pick<Maestro, "id" | "nombre">[] = [], id?: string): string[] {
+  const n = nombre.trim();
+  if (!n) return ["Escribe el nombre del maestro."];
+  if (n.length > 120) return ["El nombre es muy largo (máximo 120 letras)."];
+  const clave = (x: string) => x.trim().toLocaleLowerCase("es");
+  if (otros.some((o) => clave(o.nombre) === clave(n) && o.id !== id)) return ["Ya hay un maestro con ese nombre."];
+  return [];
+}
+
+/** Meses ("2026-11") que cubre una intervención, de su inicio a su término (o solo el de inicio). */
+export function mesesIntervencion(i: Pick<IntervencionDemo, "fechaInicio" | "fechaTermino">): string[] {
+  const desde = i.fechaInicio.slice(0, 7);
+  const hasta = (i.fechaTermino ?? i.fechaInicio).slice(0, 7);
+  const out: string[] = [];
+  let [a, m] = desde.split("-").map(Number);
+  for (let n = 0; n < 36; n++) {
+    const mes = `${a}-${String(m).padStart(2, "0")}`;
+    if (mes > hasta) break;
+    out.push(mes);
+    m += 1;
+    if (m > 12) {
+      m = 1;
+      a += 1;
+    }
+  }
+  return out.length ? out : [desde];
+}
+
+/** Una línea del detalle real: maestro, mes, horas y monto. */
+export type DetalleRemuneracion = {
+  liquidacionId: string;
+  maestro: string;
+  mes: string;
+  horas: number;
+  monto: number;
+};
+
+export function nombreMaestro(maestros: Pick<Maestro, "id" | "nombre">[], id: string | null | undefined): string {
+  return maestros.find((m) => m.id === id)?.nombre ?? "Personal Bodetek";
+}
+
+/** De qué liquidaciones sale la remuneración real de una intervención. */
+export function detalleRemuneracion(
+  intervencionId: string,
+  liquidaciones: RemuneracionMes[],
+  horas: HorasIntervencion[],
+  maestros: Pick<Maestro, "id" | "nombre">[] = [],
+): DetalleRemuneracion[] {
+  const porId = new Map(liquidaciones.map((l) => [l.id, l]));
+  const out: DetalleRemuneracion[] = [];
+  for (const h of horas) {
+    if (h.intervencionId !== intervencionId) continue;
+    const l = porId.get(h.remuneracionId);
+    if (!l) continue;
+    out.push({
+      liquidacionId: l.id,
+      maestro: nombreMaestro(maestros, l.maestroId),
+      mes: l.mes,
+      horas: h.horas,
+      monto: montoPorHoras(l, h.horas),
+    });
+  }
+  return out.sort((a, b) => a.mes.localeCompare(b.mes) || a.maestro.localeCompare(b.maestro, "es"));
+}
+
+/**
+ * "Revisar si faltan horas" para una intervención que ya tiene horas de alguna liquidación (pedido de Cristóbal):
+ *   - algún mes del trabajo no tiene horas de ningún maestro, o
+ *   - (Maestros Bodetek) lo real es menor que la mano de obra escrita a mano: puede faltar algún maestro.
+ * null si no tiene horas o no hay nada que revisar.
+ */
+export function avisoFaltanHoras(
+  i: Pick<IntervencionDemo, "id" | "ejecutor" | "costoManoObra" | "fechaInicio" | "fechaTermino">,
+  liquidaciones: RemuneracionMes[],
+  horas: HorasIntervencion[],
+  maestros: Pick<Maestro, "id" | "nombre">[] = [],
+): string | null {
+  const detalle = detalleRemuneracion(i.id, liquidaciones, horas, maestros);
+  if (!detalle.length) return null;
+  const motivos: string[] = [];
+  const conHoras = new Set(detalle.map((d) => d.mes));
+  const sinHoras = mesesIntervencion(i).filter((m) => !conHoras.has(m));
+  if (sinHoras.length) motivos.push(`sin horas en ${sinHoras.map(textoMes).join(", ")}`);
+  const real = detalle.reduce((s, d) => s + d.monto, 0);
+  const escrito = i.costoManoObra || 0;
+  if (esDeMaestrosBodetek(i) && escrito > real) {
+    const nombres = [...new Set(detalle.map((d) => d.maestro))];
+    motivos.push(
+      `hay horas de ${nombres.join(", ")} (${formatoPesos(real)}), menos que lo escrito a mano (${formatoPesos(escrito)})`,
+    );
+  }
+  return motivos.length ? `Revisar si faltan horas: ${motivos.join("; ")}.` : null;
+}
+
+/**
+ * Meses que tienen a la vez la remuneración mensual antigua (todo el personal) y liquidaciones por maestro:
+ * se estaría contando dos veces.
+ */
+export function mesesContadosDosVeces(liquidaciones: RemuneracionMes[], maestros: Pick<Maestro, "id" | "nombre">[]): string[] {
+  const antigua = new Set(maestros.filter((m) => m.nombre === MAESTRO_REMUNERACION_ANTIGUA).map((m) => m.id));
+  const conAntigua = new Set(liquidaciones.filter((l) => l.maestroId && antigua.has(l.maestroId)).map((l) => l.mes));
+  const conMaestros = new Set(liquidaciones.filter((l) => !l.maestroId || !antigua.has(l.maestroId)).map((l) => l.mes));
+  return [...conAntigua].filter((m) => conMaestros.has(m)).sort();
+}
+
+/** Intervenciones de Maestros Bodetek sin horas de ninguna liquidación (su remuneración es el estimado escrito a mano). */
+export function maestrosSinHoras(intervenciones: IntervencionDemo[], horas: HorasIntervencion[]): IntervencionDemo[] {
+  const conHoras = new Set(horas.map((h) => h.intervencionId));
+  return intervenciones.filter((i) => esDeMaestrosBodetek(i) && !conHoras.has(i.id));
+}
 
 export function erroresRemuneracion(
   input: Pick<RemuneracionMes, "mes" | "montoTotal" | "horasTotales">,
@@ -565,6 +714,8 @@ export type CostoPlanilla = {
   /** Remuneración asignada (0 si no se puede ver): real por horas o estimada (Maestros Bodetek). */
   remuneracion: number;
   remuneracionOrigen: RemuneracionIntervencion["origen"];
+  /** "Revisar si faltan horas: …" (solo con remuneración real). */
+  remuneracionAviso: string | null;
   total: number;
 };
 
@@ -575,6 +726,7 @@ export function costoPlanilla(
 ): CostoPlanilla {
   const remuneracion = rem.monto;
   const remuneracionOrigen = rem.origen;
+  const remuneracionAviso = rem.aviso ?? null;
   const mias = partes.filter((p) => p.intervencionId === intervencion.id && esFacturaOBoleta(p.documento));
   if (mias.length) {
     const de = (g: GrupoCosto) => mias.filter((p) => grupoDocumento(p.documento) === g).reduce((s, p) => s + p.monto, 0);
@@ -588,6 +740,7 @@ export function costoPlanilla(
       hojalateria,
       remuneracion,
       remuneracionOrigen,
+      remuneracionAviso,
       total: manoObra + materiales + hojalateria + remuneracion,
     };
   }
@@ -602,6 +755,7 @@ export function costoPlanilla(
     hojalateria: 0,
     remuneracion,
     remuneracionOrigen,
+    remuneracionAviso,
     total: manoObra + materiales + remuneracion,
   };
 }
@@ -615,9 +769,11 @@ export type DatosCostos = {
   intervenciones: IntervencionDemo[];
   documentosCosto: DocumentoCosto[];
   repartos: RepartoDocumento[];
-  /** Vacíos para quien no es Gerente General ni Administrador (la base no se los entrega). */
+  /** Liquidaciones y sus horas. Vacíos para quien no es Gerente General ni Administrador (la base no se los entrega). */
   remuneraciones: RemuneracionMes[];
   horas: HorasIntervencion[];
+  /** Maestros de las liquidaciones (solo Gerente General y Administrador). */
+  maestros?: Maestro[];
 };
 
 export type OpcionesCostos = {
@@ -659,12 +815,40 @@ type Contexto = {
   fachadaPorCodigo: Map<string, FachadaVista>;
 };
 
-/** Remuneración real por intervención (solo si se puede ver) para la regla de Maestros Bodetek. */
+/**
+ * Remuneración real por intervención (solo si se puede ver) para la regla de Maestros Bodetek, con el aviso
+ * "Revisar si faltan horas" de las que tienen horas.
+ */
 export function opcionesRemuneracion(
-  datos: { remuneraciones?: RemuneracionMes[]; horas?: HorasIntervencion[] },
+  datos: {
+    remuneraciones?: RemuneracionMes[];
+    horas?: HorasIntervencion[];
+    intervenciones?: IntervencionDemo[];
+    maestros?: Pick<Maestro, "id" | "nombre">[];
+  },
   ver: boolean,
 ): OpcionesRemuneracion {
-  return { ver, real: ver ? remuneracionPorIntervencion(datos.remuneraciones ?? [], datos.horas ?? []) : new Map() };
+  if (!ver) return { ver, real: new Map() };
+  const liquidaciones = datos.remuneraciones ?? [];
+  const horas = datos.horas ?? [];
+  const real = remuneracionPorIntervencion(liquidaciones, horas);
+  const avisos = new Map<string, string>();
+  const detalles = new Map<string, string>();
+  for (const i of datos.intervenciones ?? []) {
+    if (!real.has(i.id)) continue;
+    const aviso = avisoFaltanHoras(i, liquidaciones, horas, datos.maestros ?? []);
+    if (aviso) avisos.set(i.id, aviso);
+    const detalle = textoDetalleRemuneracion(detalleRemuneracion(i.id, liquidaciones, horas, datos.maestros ?? []));
+    if (detalle) detalles.set(i.id, detalle);
+  }
+  return { ver, real, avisos, detalles };
+}
+
+const horasCortas = (h: number) => new Intl.NumberFormat("es-CL", { maximumFractionDigits: 2 }).format(h);
+
+/** "Juan Soto 12 h (Noviembre 2026) · Pedro Díaz 8 h (Noviembre 2026)". */
+export function textoDetalleRemuneracion(detalle: DetalleRemuneracion[]): string {
+  return detalle.map((d) => `${d.maestro} ${horasCortas(d.horas)} h (${textoMes(d.mes)})`).join(" · ");
 }
 
 function contexto(datos: DatosCostos, op: Pick<OpcionesCostos, "verRemuneracion">): Contexto {
@@ -782,6 +966,8 @@ export type FilaResumen = BaseFila & {
   fuente: CostoPlanilla["fuente"];
   /** Origen de la remuneración: "real" (horas), "estimado" (escrito a mano, Maestros Bodetek) o null. */
   remuneracionOrigen: CostoPlanilla["remuneracionOrigen"];
+  /** "Revisar si faltan horas: …" (solo quien ve la remuneración). */
+  remuneracionAviso: string | null;
   /** Terminada en el período: suma en los indicadores. Si no, está en proceso o programada. */
   terminada: boolean;
 };
@@ -970,6 +1156,7 @@ export function listadosCostos(datos: DatosCostos, op: OpcionesCostos): Listados
       total: c.total,
       fuente: c.fuente,
       remuneracionOrigen: op.verRemuneracion ? c.remuneracionOrigen : null,
+      remuneracionAviso: op.verRemuneracion ? c.remuneracionAviso : null,
       terminada: termino.fecha != null,
     });
   });

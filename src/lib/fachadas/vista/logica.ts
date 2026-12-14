@@ -167,7 +167,15 @@ export type IntervencionDemo = {
   fechaInicio: string;
   fechaTermino: string | null;
   ejecutor: EjecutorDemo;
+  /** Mano de obra escrita a mano. 0 si está oculta (ver costoManoObraOculto). */
   costoManoObra: number;
+  /**
+   * La base no entrega el monto: mano de obra de Maestros Bodetek para quien no es Gerente General ni
+   * Administrador (función fachada_mano_obra_visible). Al editar, no se envía para no borrarlo.
+   */
+  costoManoObraOculto?: boolean;
+  /** Hay monto escrito a mano aunque esté oculto (para no marcar el trabajo como "sin costos"). */
+  tieneManoObraEscrita?: boolean;
   costoMateriales: number;
   nota: string;
   /** Proveedor del bloque "Limpieza / reparación / pintura" (fachada_intervenciones.proveedor_id). */
