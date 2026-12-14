@@ -9,7 +9,7 @@ import { BotonPdf } from "@/components/fachadas/vista/reportes/BotonPdf";
 import { ReporteGerencialVista } from "@/components/fachadas/vista/reportes/ReporteGerencialVista";
 import { reporteGerencial } from "@/lib/fachadas/vista/gerencial";
 import { IndicadoresCostosVista } from "@/components/fachadas/vista/costos/TablasCostos";
-import { indicadoresCostos } from "@/lib/fachadas/vista/planillaCostos";
+import { indicadoresCostos, opcionesRemuneracion } from "@/lib/fachadas/vista/planillaCostos";
 import { rangoPeriodo } from "@/lib/fachadas/vista/reportes";
 import { ESTADOS_PLANO, type EstadoPlano } from "@/lib/fachadas/plano";
 import {
@@ -143,7 +143,11 @@ export function ReporteGeneralFachadas({
     const porId = new Map(datos.proveedores.map((p) => [p.id, p.nombre]));
     return (id: string | null) => (id ? (porId.get(id) ?? null) : null);
   }, [datos.proveedores]);
-  const rep = useMemo(() => reporteGeneral(datos, periodo, hoy, nombreProveedor), [datos, periodo, hoy, nombreProveedor]);
+  const rem = useMemo(() => opcionesRemuneracion(datos, verRemuneracion), [datos, verRemuneracion]);
+  const rep = useMemo(
+    () => reporteGeneral(datos, periodo, hoy, nombreProveedor, rem),
+    [datos, periodo, hoy, nombreProveedor, rem],
+  );
   const costos = useMemo(() => {
     const { desde, hasta } = rangoPeriodo(periodo);
     return indicadoresCostos(

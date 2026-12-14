@@ -9,7 +9,7 @@ import {
   LineaCosto,
   type AccionesDetalle,
 } from "@/components/fachadas/vista/DetalleIntervencion";
-import type { DocumentoCosto, PinturaUsada } from "@/lib/fachadas/vista/costos";
+import type { DocumentoCosto, OpcionesRemuneracion, PinturaUsada } from "@/lib/fachadas/vista/costos";
 import type { AvisoBorrarIntervencion, ParteDocumento } from "@/lib/fachadas/vista/planillaCostos";
 import type { EstadoPlano } from "@/lib/fachadas/plano";
 import { ChipEstado, MarcaEstimado } from "@/components/fachadas/vista/VistaPrincipal";
@@ -22,7 +22,6 @@ import {
   estadoIntervencionDemo,
   formatoFecha,
   formatoM2,
-  formatoPesos,
   nombreFachada,
   textoEmpresas,
   textoOrientacion,
@@ -56,6 +55,8 @@ export type DatosCostosFicha = AccionesDetalle & {
   onEditarFrecuencias?: () => void;
   /** Documentos con los repartos aplicados (para el costo de cada intervención). Sin esto, `documentos`. */
   documentosEfectivos?: DocumentoCosto[];
+  /** Remuneración Bodetek (Maestros Bodetek). Sin esto, oculta. */
+  rem?: OpcionesRemuneracion;
   /** Partes de facturas de otras intervenciones que recibe cada intervención. */
   recibidas?: (intervencionId: string) => ParteDocumento[];
   codigoDe?: (intervencionId: string) => string;
@@ -700,22 +701,12 @@ export function FichaFachada({
                   {formatoFecha(i.fechaInicio)} → {i.fechaTermino ? formatoFecha(i.fechaTermino) : "sin término"} ·{" "}
                   {EJECUTOR_DEMO_LABEL[i.ejecutor]}
                 </p>
-                {costos ? (
-                  <LineaCosto
-                    intervencion={i}
-                    documentos={costos.documentosEfectivos ?? costos.documentos}
-                    terminada={costoEsReal(i, hoy)}
-                  />
-                ) : (
-                  <p className="mt-1 text-neutral-600">
-                    {costoEsReal(i, hoy) ? "" : "Costo estimado · "}
-                    Mano de obra {formatoPesos(i.costoManoObra)} · Materiales {formatoPesos(i.costoMateriales)} · Total{" "}
-                    <strong>{formatoPesos(i.costoManoObra + i.costoMateriales)}</strong>
-                    {costoEsReal(i, hoy) ? null : (
-                      <span className="block text-xs text-neutral-500">No suma a los indicadores hasta que termine.</span>
-                    )}
-                  </p>
-                )}
+                <LineaCosto
+                  intervencion={i}
+                  documentos={costos ? (costos.documentosEfectivos ?? costos.documentos) : []}
+                  terminada={costoEsReal(i, hoy)}
+                  rem={costos?.rem}
+                />
                 {i.nota ? <p className="mt-1 text-neutral-500">“{i.nota}”</p> : null}
                 {costos ? (
                   <DetalleIntervencion

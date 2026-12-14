@@ -42,7 +42,7 @@ export const DETALLE_CATEGORIA = {
   mano_obra: "Contratistas, sin hojalatería",
   materiales: "Materiales, sin hojalatería",
   hojalateria: "Servicio y materiales de hojalatería",
-  remuneracion: "Horas en fachadas × valor hora",
+  remuneracion: "Maestros Bodetek: horas × valor hora (sin horas, lo escrito a mano)",
 } as const;
 
 /**
@@ -78,7 +78,15 @@ export function IndicadoresCostosVista({ ind, mostrarCostoM2 = false }: { ind: I
         detalle={DETALLE_CATEGORIA.hojalateria}
       />
       {verRem ? (
-        <Tarjeta titulo={REMUNERACION_LABEL} valor={formatoPesos(ind.remuneracion ?? 0)} detalle={DETALLE_CATEGORIA.remuneracion} />
+        <Tarjeta
+          titulo={REMUNERACION_LABEL}
+          valor={formatoPesos(ind.remuneracion ?? 0)}
+          detalle={
+            ind.remuneracionEstimada
+              ? `${DETALLE_CATEGORIA.remuneracion}. Incluye ${formatoPesos(ind.remuneracionEstimada)} estimado`
+              : DETALLE_CATEGORIA.remuneracion
+          }
+        />
       ) : null}
       {mostrarCostoM2 ? (
         <Tarjeta
@@ -374,10 +382,19 @@ export function TablaResumen({ filas, verRemuneracion }: { filas: FilaResumen[];
               <td className={`${TD} ${NUM}`}>{formatoPesos(f.manoObra)}</td>
               <td className={`${TD} ${NUM}`}>{formatoPesos(f.materiales)}</td>
               <td className={`${TD} ${NUM}`}>{formatoPesos(f.hojalateria)}</td>
-              {verRemuneracion ? <td className={`${TD} ${NUM}`}>{formatoPesos(f.remuneracion ?? 0)}</td> : null}
+              {verRemuneracion ? (
+                <td className={`${TD} ${NUM}`}>
+                  {formatoPesos(f.remuneracion ?? 0)}
+                  {f.remuneracionOrigen ? (
+                    <span className={`block text-[11px] ${f.remuneracionOrigen === "estimado" ? "text-amber-800" : "text-neutral-500"}`}>
+                      {f.remuneracionOrigen === "estimado" ? "estimado" : "real (horas)"}
+                    </span>
+                  ) : null}
+                </td>
+              ) : null}
               <td className={`${TD} ${NUM} font-semibold`}>
                 {formatoPesos(f.total)}
-                {f.fuente === "estimado" && f.total > 0 ? (
+                {(f.fuente === "estimado" && f.total > 0) || f.remuneracionOrigen === "estimado" ? (
                   <span className="block text-[11px] font-normal text-amber-800">estimado</span>
                 ) : null}
               </td>

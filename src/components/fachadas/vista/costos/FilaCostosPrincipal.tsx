@@ -141,7 +141,10 @@ export function FilaCostosPrincipal({
           </div>
           <p className="mt-1.5 text-xs text-neutral-500">
             {ind.intervenciones} trabajos terminados en el período. Montos netos
-            {ind.estimado ? `; incluye ${formatoPesos(ind.estimado)} estimado (sin facturas)` : ""}.
+            {ind.estimado
+              ? `; incluye ${formatoPesos(ind.estimado)} estimado (sin facturas${ind.remuneracionEstimada ? " o Maestros Bodetek sin horas" : ""})`
+              : ""}
+            .
           </p>
         </>
       ) : null}

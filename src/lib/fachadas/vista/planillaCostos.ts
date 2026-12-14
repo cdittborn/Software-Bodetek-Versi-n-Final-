@@ -19,12 +19,23 @@
  *   - Valor m² = cotización de mano de obra ÷ m² (m² trabajados si se anotaron; si no, los de la fachada).
  *   - Remuneración: valor hora = remuneración total del mes ÷ horas totales del mes;
  *     a cada intervención le toca horas × valor hora. Solo la ven Gerente General y Administrador.
+ *   - Maestros Bodetek (2026-12-14): su mano de obra escrita a mano va a "Remuneración Bodetek" como
+ *     estimado mientras la intervención no tenga horas asignadas; nunca a "Proveedores - Mano de obra".
  *   - Indicadores: cuentan las intervenciones que TERMINARON en el período (igual que el reporte).
  *
  * Fase 1: solo cálculos (demo en /dev/fachadas-costos). No cambia los costos que hoy usa la app.
  */
 
-import { esFacturaOBoleta, type CategoriaDocumento, type DocumentoCosto } from "@/lib/fachadas/vista/costos";
+import {
+  esDeMaestrosBodetek,
+  esFacturaOBoleta,
+  manoObraEscritaProveedores,
+  remuneracionIntervencion,
+  type CategoriaDocumento,
+  type DocumentoCosto,
+  type OpcionesRemuneracion,
+  type RemuneracionIntervencion,
+} from "@/lib/fachadas/vista/costos";
 import {
   estadoIntervencionDemo,
   formatoPesos,
@@ -551,28 +562,48 @@ export type CostoPlanilla = {
   materiales: number;
   /** Todo lo de hojalatería (servicio y materiales). 0 si es estimado. */
   hojalateria: number;
-  /** Remuneración asignada (0 si no se puede ver). */
+  /** Remuneración asignada (0 si no se puede ver): real por horas o estimada (Maestros Bodetek). */
   remuneracion: number;
+  remuneracionOrigen: RemuneracionIntervencion["origen"];
   total: number;
 };
 
 export function costoPlanilla(
-  intervencion: Pick<IntervencionDemo, "id" | "costoManoObra" | "costoMateriales">,
+  intervencion: Pick<IntervencionDemo, "id" | "ejecutor" | "costoManoObra" | "costoMateriales">,
   partes: ParteDocumento[],
-  remuneracion: number,
+  rem: RemuneracionIntervencion,
 ): CostoPlanilla {
+  const remuneracion = rem.monto;
+  const remuneracionOrigen = rem.origen;
   const mias = partes.filter((p) => p.intervencionId === intervencion.id && esFacturaOBoleta(p.documento));
   if (mias.length) {
     const de = (g: GrupoCosto) => mias.filter((p) => grupoDocumento(p.documento) === g).reduce((s, p) => s + p.monto, 0);
     const manoObra = de("mano_obra");
     const materiales = de("materiales");
     const hojalateria = de("hojalateria");
-    return { fuente: "facturas", manoObra, materiales, hojalateria, remuneracion, total: manoObra + materiales + hojalateria + remuneracion };
+    return {
+      fuente: "facturas",
+      manoObra,
+      materiales,
+      hojalateria,
+      remuneracion,
+      remuneracionOrigen,
+      total: manoObra + materiales + hojalateria + remuneracion,
+    };
   }
-  // Sin facturas ni boletas: lo escrito a mano (no tiene hojalatería aparte).
-  const manoObra = intervencion.costoManoObra || 0;
+  // Sin facturas ni boletas: lo escrito a mano (no tiene hojalatería aparte). La mano de obra de
+  // Maestros Bodetek no va aquí: ya viene en `rem` como remuneración estimada.
+  const manoObra = manoObraEscritaProveedores(intervencion);
   const materiales = intervencion.costoMateriales || 0;
-  return { fuente: "estimado", manoObra, materiales, hojalateria: 0, remuneracion, total: manoObra + materiales + remuneracion };
+  return {
+    fuente: "estimado",
+    manoObra,
+    materiales,
+    hojalateria: 0,
+    remuneracion,
+    remuneracionOrigen,
+    total: manoObra + materiales + remuneracion,
+  };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -614,22 +645,32 @@ export type IndicadoresCostos = {
   hojalateria: number;
   /** null para quien no puede verla: el total entonces no la incluye. */
   remuneracion: number | null;
-  /** Parte del total que sale de lo escrito a mano (intervenciones sin facturas). */
+  /** Parte del total que sale de lo escrito a mano (intervenciones sin facturas y remuneración estimada). */
   estimado: number;
+  /** Parte de la remuneración que es estimada (mano de obra escrita a mano de Maestros Bodetek). null si no se ve. */
+  remuneracionEstimada: number | null;
   /** Costo total ÷ m² de las fachadas con intervenciones terminadas en el período. */
   costoPorM2: number | null;
 };
 
 type Contexto = {
   partes: ParteDocumento[];
-  remPorInt: Map<string, number>;
+  rem: OpcionesRemuneracion;
   fachadaPorCodigo: Map<string, FachadaVista>;
 };
+
+/** Remuneración real por intervención (solo si se puede ver) para la regla de Maestros Bodetek. */
+export function opcionesRemuneracion(
+  datos: { remuneraciones?: RemuneracionMes[]; horas?: HorasIntervencion[] },
+  ver: boolean,
+): OpcionesRemuneracion {
+  return { ver, real: ver ? remuneracionPorIntervencion(datos.remuneraciones ?? [], datos.horas ?? []) : new Map() };
+}
 
 function contexto(datos: DatosCostos, op: Pick<OpcionesCostos, "verRemuneracion">): Contexto {
   return {
     partes: todasLasPartes(datos.documentosCosto, datos.repartos),
-    remPorInt: op.verRemuneracion ? remuneracionPorIntervencion(datos.remuneraciones, datos.horas) : new Map(),
+    rem: opcionesRemuneracion(datos, op.verRemuneracion),
     fachadaPorCodigo: new Map(datos.fachadas.map((f) => [f.codigo, f])),
   };
 }
@@ -642,13 +683,18 @@ export function indicadoresCostos(datos: DatosCostos, op: OpcionesCostos): Indic
   let hojalateria = 0;
   let remuneracion = 0;
   let estimado = 0;
+  let remuneracionEstimada = 0;
   for (const i of terminadas) {
-    const c = costoPlanilla(i, ctx.partes, ctx.remPorInt.get(i.id) ?? 0);
+    const c = costoPlanilla(i, ctx.partes, remuneracionIntervencion(i, ctx.rem));
     manoObra += c.manoObra;
     materiales += c.materiales;
     hojalateria += c.hojalateria;
     remuneracion += c.remuneracion;
     if (c.fuente === "estimado") estimado += c.manoObra + c.materiales;
+    if (c.remuneracionOrigen === "estimado") {
+      estimado += c.remuneracion;
+      remuneracionEstimada += c.remuneracion;
+    }
   }
   const costoTotal = manoObra + materiales + hojalateria + (op.verRemuneracion ? remuneracion : 0);
   const codigos = new Set(terminadas.map((i) => i.codigo));
@@ -661,6 +707,7 @@ export function indicadoresCostos(datos: DatosCostos, op: OpcionesCostos): Indic
     hojalateria,
     remuneracion: op.verRemuneracion ? remuneracion : null,
     estimado,
+    remuneracionEstimada: op.verRemuneracion ? remuneracionEstimada : null,
     costoPorM2: m2 > 0 && costoTotal > 0 ? Math.round(costoTotal / m2) : null,
   };
 }
@@ -733,6 +780,8 @@ export type FilaResumen = BaseFila & {
   remuneracion: number | null;
   total: number;
   fuente: CostoPlanilla["fuente"];
+  /** Origen de la remuneración: "real" (horas), "estimado" (escrito a mano, Maestros Bodetek) o null. */
+  remuneracionOrigen: CostoPlanilla["remuneracionOrigen"];
   /** Terminada en el período: suma en los indicadores. Si no, está en proceso o programada. */
   terminada: boolean;
 };
@@ -853,7 +902,8 @@ export function listadosCostos(datos: DatosCostos, op: OpcionesCostos): Listados
           primera: n === 0,
         });
       });
-    } else {
+    } else if (!esDeMaestrosBodetek(i) || cot.documentos.length) {
+      // Maestros Bodetek sin facturas ni cotización de contratistas no va en esta hoja (es Remuneración Bodetek).
       servicio.push({
         ...comunServicio,
         proveedor: proveedorIntervencion,
@@ -910,7 +960,7 @@ export function listadosCostos(datos: DatosCostos, op: OpcionesCostos): Listados
     });
 
     // RESUMEN
-    const c = costoPlanilla(i, ctx.partes, ctx.remPorInt.get(i.id) ?? 0);
+    const c = costoPlanilla(i, ctx.partes, remuneracionIntervencion(i, ctx.rem));
     resumen.push({
       ...base,
       manoObra: c.manoObra,
@@ -919,6 +969,7 @@ export function listadosCostos(datos: DatosCostos, op: OpcionesCostos): Listados
       remuneracion: op.verRemuneracion ? c.remuneracion : null,
       total: c.total,
       fuente: c.fuente,
+      remuneracionOrigen: op.verRemuneracion ? c.remuneracionOrigen : null,
       terminada: termino.fecha != null,
     });
   });

@@ -126,7 +126,11 @@ test("Cargar ejemplo: 4 intervenciones y solo la terminada suma costos", () => {
   assert.equal(ejemplo.intervenciones.length, 4);
   const intervenciones = ejemplo.intervenciones.map((i, n) => ({ ...i, id: `e${n}` }));
   const r = indicadoresDemo(FACHADAS_DEL_PLANO, intervenciones, ejemplo.evaluaciones, HOY);
-  assert.equal(r.costoTotal, 225_000);
+  // La terminada es de Maestros Bodetek: sus 180.000 de mano de obra son Remuneración Bodetek,
+  // que solo ven Gerente General y Administrador.
+  assert.equal(r.costoTotal, 45_000);
+  const conRem = indicadoresDemo(FACHADAS_DEL_PLANO, intervenciones, ejemplo.evaluaciones, HOY, [], { ver: true, real: new Map() });
+  assert.equal(conRem.costoTotal, 225_000);
   const eventos = eventosCalendario(intervenciones, HOY);
   assert.ok(eventos.some((e) => e.situacion === "en_curso"));
   assert.ok(eventos.some((e) => e.situacion === "terminada"));

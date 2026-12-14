@@ -2,6 +2,8 @@
  * Reportes de Imagen › Fachadas: el general (para Cristóbal y el directorio) y el de cada fachada.
  * Todo se calcula con los mismos datos y reglas de la pantalla (fase 2):
  *   - El costo sale de facturas y boletas; si una intervención no tiene, se usa lo escrito a mano (estimado).
+ *   - Maestros Bodetek: su mano de obra va como "Remuneración Bodetek" (real por horas, o lo escrito a mano
+ *     como estimado) y solo la ven Gerente General y Administrador (parámetro `rem`).
  *   - Una intervención cuenta en un período si TERMINÓ dentro de él.
  *   - Costos por tipo de trabajo: una fila por combinación ("Limpieza + Pintura"), sin repartir montos.
  *     Hojalatería con sus propios documentos va en su fila "Hojalatería".
@@ -13,8 +15,10 @@ import type { EstadoPlano } from "@/lib/fachadas/plano";
 import {
   bloqueCosto,
   costosIntervencion,
+  REMUNERACION_OCULTA,
   tieneBloqueHojalateria,
   type BloqueCosto,
+  type OpcionesRemuneracion,
   type CostosIntervencion,
   type DocumentoCosto,
   type PinturaUsada,
@@ -233,15 +237,26 @@ export const SIN_PROVEEDOR = "Sin proveedor";
  *   pintura de la intervención; lo de hojalatería, a "Hojalatería".
  *   Sin facturas ni boletas: todo lo escrito a mano va a la combinación completa, como estimado.
  */
-export function costosPorTipo(intervenciones: IntervencionDemo[], documentos: DocumentoCosto[]): FilaCosto[] {
+export function costosPorTipo(
+  intervenciones: IntervencionDemo[],
+  documentos: DocumentoCosto[],
+  rem: OpcionesRemuneracion = REMUNERACION_OCULTA,
+): FilaCosto[] {
   const acc: Acumulador = new Map();
   for (const i of intervenciones) {
-    const c = costosIntervencion(i, documentos);
+    const c = costosIntervencion(i, documentos, rem);
     if (c.fuente === "estimado") {
-      sumar(acc, nombreCombinacion(i.tipos), i.id, c.total, true);
+      const remReal = c.remuneracionOrigen === "real" ? c.remuneracion : 0;
+      if (remReal) sumar(acc, nombreCombinacion(i.tipos), i.id, remReal, false);
+      sumar(acc, nombreCombinacion(i.tipos), i.id, c.total - remReal, true);
       continue;
     }
-    const principal = c.manoObra + c.materiales;
+    const remEstimada = c.remuneracionOrigen === "estimado" ? c.remuneracion : 0;
+    const principal = c.manoObra + c.materiales + c.remuneracion - remEstimada;
+    if (remEstimada) {
+      const sinHojaEst = i.tipos.filter((t) => t !== "hojalateria");
+      sumar(acc, sinHojaEst.length ? nombreCombinacion(sinHojaEst) : nombreCombinacion(i.tipos), i.id, remEstimada, true);
+    }
     const sinHoja = i.tipos.filter((t) => t !== "hojalateria");
     if (principal > 0 || c.hojalateria === 0) {
       sumar(acc, sinHoja.length ? nombreCombinacion(sinHoja) : nombreCombinacion(i.tipos), i.id, principal, false);
@@ -251,22 +266,30 @@ export function costosPorTipo(intervenciones: IntervencionDemo[], documentos: Do
   return aFilas(acc);
 }
 
+export const FILA_MAESTROS_BODETEK = "Maestros Bodetek (remuneración)";
+
 /**
  * Costos por proveedor.
  *   Facturas y boletas: al proveedor del documento; si no tiene, al proveedor de su bloque.
  *   Intervenciones sin facturas ni boletas: lo escrito a mano, al proveedor de la intervención (estimado).
+ *   Remuneración Bodetek (solo quien puede verla): en su propia fila, nunca en un proveedor.
  */
 export function costosPorProveedor(
   intervenciones: IntervencionDemo[],
   documentos: DocumentoCosto[],
   nombreProveedor: (id: string | null) => string | null,
+  rem: OpcionesRemuneracion = REMUNERACION_OCULTA,
 ): FilaCosto[] {
   const acc: Acumulador = new Map();
   const nombre = (id: string | null) => nombreProveedor(id) ?? SIN_PROVEEDOR;
   for (const i of intervenciones) {
-    const c = costosIntervencion(i, documentos);
+    const c = costosIntervencion(i, documentos, rem);
+    if (c.remuneracion > 0) {
+      sumar(acc, FILA_MAESTROS_BODETEK, i.id, c.remuneracion, c.remuneracionOrigen === "estimado");
+    }
     if (c.fuente === "estimado") {
-      if (c.total > 0) sumar(acc, nombre(i.proveedorId ?? null), i.id, c.total, true);
+      const sinRem = c.total - c.remuneracion;
+      if (sinRem > 0) sumar(acc, nombre(i.proveedorId ?? null), i.id, sinRem, true);
       continue;
     }
     for (const d of documentos) {
@@ -288,6 +311,7 @@ export function reporteGeneral(
   periodo: PeriodoReporte,
   hoy: string,
   nombreProveedor: (id: string | null) => string | null,
+  rem: OpcionesRemuneracion = REMUNERACION_OCULTA,
 ): ReporteGeneral {
   const { desde, hasta } = rangoPeriodo(periodo);
   const { fachadas, intervenciones, evaluaciones } = datos;
@@ -299,11 +323,14 @@ export function reporteGeneral(
   let costoTotal = 0;
   let costoEstimado = 0;
   for (const i of enPeriodo) {
-    const c: CostosIntervencion = costosIntervencion(i, documentosCosto);
+    const c: CostosIntervencion = costosIntervencion(i, documentosCosto, rem);
     costoTotal += c.total;
-    if (c.fuente === "estimado") costoEstimado += c.total;
+    const estimadoInt =
+      (c.fuente === "estimado" ? c.total - (c.remuneracionOrigen === "real" ? c.remuneracion : 0) : 0) +
+      (c.fuente === "facturas" && c.remuneracionOrigen === "estimado" ? c.remuneracion : 0);
+    costoEstimado += estimadoInt;
     const previo = costoPorCodigo.get(i.codigo) ?? { total: 0, estimado: false };
-    costoPorCodigo.set(i.codigo, { total: previo.total + c.total, estimado: previo.estimado || c.fuente === "estimado" });
+    costoPorCodigo.set(i.codigo, { total: previo.total + c.total, estimado: previo.estimado || estimadoInt > 0 });
   }
   const intervenidas = fachadas.filter((f) => costoPorCodigo.has(f.codigo));
   const m2Intervenidos = intervenidas.reduce((s, f) => s + m2Fachada(f), 0);
@@ -352,8 +379,8 @@ export function reporteGeneral(
       costoPorM2: m2Intervenidos > 0 && costoTotal > 0 ? Math.round(costoTotal / m2Intervenidos) : null,
     },
     estadosPorCodigo,
-    porTipo: costosPorTipo(enPeriodo, documentosCosto),
-    porProveedor: costosPorProveedor(enPeriodo, documentosCosto, nombreProveedor),
+    porTipo: costosPorTipo(enPeriodo, documentosCosto, rem),
+    porProveedor: costosPorProveedor(enPeriodo, documentosCosto, nombreProveedor, rem),
     proximas,
     resumen,
   };
@@ -391,6 +418,7 @@ export function reporteFachada(
   codigo: string,
   hoy: string,
   nombreProveedor: (id: string | null) => string | null,
+  rem: OpcionesRemuneracion = REMUNERACION_OCULTA,
 ): ReporteFachada | null {
   const fachada = datos.fachadas.find((f) => f.codigo === codigo);
   if (!fachada) return null;
@@ -410,7 +438,7 @@ export function reporteFachada(
     return {
       intervencion: i,
       estado: estadoIntervencionDemo(i, hoy),
-      costos: costosIntervencion(i, docs),
+      costos: costosIntervencion(i, docs, rem),
       bloques,
       pinturas: datos.pinturas.filter((p) => p.intervencionId === i.id),
     };
