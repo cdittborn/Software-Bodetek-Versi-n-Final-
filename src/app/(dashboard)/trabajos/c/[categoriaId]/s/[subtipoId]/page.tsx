@@ -5,9 +5,12 @@ import { EventosListado } from "@/components/emergencias/EventosListado";
 import { ProyectosPatentesListado } from "@/components/patentes/ProyectosPatentesListado";
 import { TechosListado } from "@/components/techos/TechosListado";
 import { TareasPrivadasListado } from "@/components/tareas-privadas/TareasPrivadasListado";
+import { LetrerosListado } from "@/components/letreros/LetrerosListado";
+import { cargarLetreros } from "@/lib/letreros/cargar";
 import {
   isCategoriaOtrosTrabajosCD,
   isSubtipoClientesPatentes,
+  isSubtipoLetrerosLocales,
   isSubtipoLluviasYTemporales,
   isSubtipoRecepcionObras,
   isSubtipoRevisionesMantenciones,
@@ -213,6 +216,32 @@ export default async function SubtipoTrabajosPage({ params }: PageProps) {
           categoriaId={categoriaId}
           subtipoId={subtipoId}
           puedeEditar={puedeEditar}
+        />
+      </main>
+    );
+  }
+
+  if (isSubtipoLetrerosLocales(subtipo.clave)) {
+    const carga = await cargarLetreros(supabase);
+    if (!carga.ok) {
+      return (
+        <main className="mx-auto w-full max-w-5xl px-4 py-10">
+          <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            {carga.faltaSql
+              ? "Falta aplicar en la base el SQL de Letreros de locales. Sin eso esta pantalla no puede cargar."
+              : `No se pudo cargar Letreros de locales: ${carga.error}`}
+          </p>
+        </main>
+      );
+    }
+    return (
+      <main className="mx-auto w-full max-w-5xl px-4 py-10">
+        <LetrerosListado
+          recintos={carga.recintos}
+          categoriaId={categoriaId}
+          subtipoId={subtipoId}
+          titulo={subtipo.nombre}
+          subtitulo={categoria.nombre}
         />
       </main>
     );
