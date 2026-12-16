@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { parsearCarpetaFachada } from "@/lib/fachadas/carpetas";
+import { recintoDeCarpetaLetreros } from "@/lib/letreros/reglas";
 
 export const UUID_RE =
   "[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
@@ -25,7 +26,7 @@ function funcionAunNoExiste(error: ErrorRpc): boolean {
  */
 async function consultarVisibilidad(
   supabase: SupabaseServer,
-  fn: "ve_trabajo" | "ve_evento" | "ve_fachadas" | "ve_compra",
+  fn: "ve_trabajo" | "ve_evento" | "ve_fachadas" | "ve_compra" | "ve_letreros",
   args?: Record<string, string>,
 ): Promise<boolean | null | "pendiente" | "error"> {
   const { data, error } = await supabase.rpc(fn, args);
@@ -294,6 +295,37 @@ export async function autorizarCarpeta(
 
     const visto = await consultarVisibilidad(supabase, "ve_fachadas");
     const bloqueo = respuestaVisibilidad(visto, mensajeFachada(accion));
+    if (bloqueo) return bloqueo;
+    return { ok: true };
+  }
+
+  // Letreros de locales: letreros/<recinto>. Suben Gerente General, Administrador y Asistente;
+  // borran Gerente General y Administrador (igual que Fachadas).
+  const recintoLetreros = recintoDeCarpetaLetreros(carpeta);
+  if (recintoLetreros) {
+    const rol = await rolUsuario(supabase, userId);
+    const roles = accion === "eliminar" ? ["admin", "pablo"] : ["admin", "pablo", "asistente"];
+    const mensaje =
+      accion === "eliminar"
+        ? "No tienes permiso para eliminar fotos de letreros"
+        : "No tienes permiso para subir fotos de letreros";
+    if (!roles.includes(rol ?? "")) {
+      return { ok: false, status: 403, error: mensaje };
+    }
+    const { data: recinto } = await supabase
+      .from("recintos")
+      .select("id, tipo")
+      .eq("id", recintoLetreros)
+      .maybeSingle();
+    if (!recinto || (recinto.tipo !== "local" && recinto.tipo !== "bodega")) {
+      return { ok: false, status: 403, error: "Recinto no encontrado o no es local ni bodega" };
+    }
+    const visto = await consultarVisibilidad(supabase, "ve_letreros");
+    // Sin el SQL de Letreros aplicado no se sube nada.
+    if (visto === "pendiente") {
+      return { ok: false, status: 503, error: "Falta aplicar en la base el SQL de Letreros de locales" };
+    }
+    const bloqueo = respuestaVisibilidad(visto, mensaje);
     if (bloqueo) return bloqueo;
     return { ok: true };
   }

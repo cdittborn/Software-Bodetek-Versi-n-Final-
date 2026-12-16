@@ -9,6 +9,7 @@ export const CLAVE_SUBTIPO = {
   recepcionObras: "recepcion_obras",
   revisionesMantenciones: "revisiones_mantenciones",
   fachadas: "fachadas",
+  letrerosLocales: "letreros_locales",
 } as const;
 
 export const CLAVE_CATEGORIA = {
@@ -51,6 +52,10 @@ export function isSubtipoRevisionesMantenciones(clave: Clave): boolean {
 
 export function isSubtipoFachadas(clave: Clave): boolean {
   return clave === CLAVE_SUBTIPO.fachadas;
+}
+
+export function isSubtipoLetrerosLocales(clave: Clave): boolean {
+  return clave === CLAVE_SUBTIPO.letrerosLocales;
 }
 
 export function isCategoriaOtrosTrabajosCD(clave: Clave): boolean {
