@@ -132,7 +132,10 @@ export type FotoPortico = {
   id: string;
   intervencionId: string;
   momento: MomentoFoto;
+  /** Miniatura (o la foto, si no hay miniatura). */
   src: string;
+  /** Foto completa para verla en grande. */
+  srcGrande?: string | null;
   nombre: string;
 };
 

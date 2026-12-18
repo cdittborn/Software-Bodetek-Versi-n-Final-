@@ -72,17 +72,38 @@ function Chips<T extends string>({
 
 const CLASE_SELECT = "h-10 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm";
 
-function Pie({ onCerrar, textoGuardar = "Guardar" }: { onCerrar: () => void; textoGuardar?: string }) {
+function Pie({ onCerrar, ocupado, textoGuardar = "Guardar" }: { onCerrar: () => void; ocupado?: boolean; textoGuardar?: string }) {
   return (
     <DialogFooter className="gap-2">
-      <button type="button" onClick={onCerrar} className="h-11 rounded-xl border px-4 text-sm">
+      <button type="button" onClick={onCerrar} disabled={ocupado} className="h-11 rounded-xl border px-4 text-sm disabled:opacity-60">
         Cancelar
       </button>
-      <button type="submit" className="h-11 rounded-xl bg-[#e30613] px-4 text-sm font-semibold text-white">
-        {textoGuardar}
+      <button
+        type="submit"
+        disabled={ocupado}
+        className="h-11 rounded-xl bg-[#e30613] px-4 text-sm font-semibold text-white disabled:opacity-60"
+      >
+        {ocupado ? "Guardando…" : textoGuardar}
       </button>
     </DialogFooter>
   );
+}
+
+/** Guarda mostrando "Guardando…"; si falla, deja el formulario abierto con el mensaje. */
+async function intentar(
+  fn: () => void | Promise<void>,
+  setOcupado: (b: boolean) => void,
+  setError: (s: string | null) => void,
+) {
+  setOcupado(true);
+  setError(null);
+  try {
+    await fn();
+  } catch (err) {
+    setError(err instanceof Error ? err.message : "No se pudo guardar.");
+  } finally {
+    setOcupado(false);
+  }
 }
 
 function MensajeError({ texto }: { texto: string | null }) {
@@ -141,7 +162,7 @@ export function DialogoIntervencion({
 }: {
   inicio: InicioIntervencion | null;
   proveedores: string[];
-  onGuardar: (datos: DatosIntervencion) => void;
+  onGuardar: (datos: DatosIntervencion) => void | Promise<void>;
   onCerrar: () => void;
 }) {
   return (
@@ -163,7 +184,7 @@ function FormIntervencion({
 }: {
   inicio: InicioIntervencion;
   proveedores: string[];
-  onGuardar: (datos: DatosIntervencion) => void;
+  onGuardar: (datos: DatosIntervencion) => void | Promise<void>;
   onCerrar: () => void;
 }) {
   const v = inicio.valores;
@@ -179,14 +200,14 @@ function FormIntervencion({
   const [costoEstimado, setCostoEstimado] = useState(montoTexto(v.costoEstimado));
   const [descripcion, setDescripcion] = useState(v.descripcion);
   const [error, setError] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
 
   function guardar(e: FormEvent) {
     e.preventDefault();
     if (tipos.length === 0) return setError("Elige al menos un tipo de trabajo.");
     if (!fechaInicio) return setError("Falta la fecha de inicio.");
     if (fechaTermino && fechaTermino < fechaInicio) return setError("La fecha de término no puede ser antes del inicio.");
-    if (ejecutor === "proveedor" && !proveedor.trim()) return setError("Indica el proveedor.");
-    onGuardar({
+    const datos: DatosIntervencion = {
       tipos,
       partes,
       fechaInicio,
@@ -198,7 +219,8 @@ function FormIntervencion({
       manoObra: ejecutor === "maestros" ? leerMonto(manoObra) : null,
       costoEstimado: leerMonto(costoEstimado),
       descripcion: descripcion.trim(),
-    });
+    };
+    void intentar(() => onGuardar(datos), setOcupado, setError);
   }
 
   return (
@@ -249,7 +271,10 @@ function FormIntervencion({
         </div>
       </fieldset>
       {ejecutor === "proveedor" ? (
-        <Campo etiqueta="Proveedor" ayuda="En la versión real se elige de la lista de proveedores (la misma de Fachadas).">
+        <Campo
+          etiqueta="Proveedor"
+          ayuda="Elige de la lista de Proveedores o escribe uno nuevo (se agrega a la lista). Puede quedar vacío si aún no se sabe."
+        >
           <Input list="portico-proveedores" value={proveedor} onChange={(e) => setProveedor(e.target.value)} />
           <datalist id="portico-proveedores">
             {proveedores.map((p) => (
@@ -274,7 +299,7 @@ function FormIntervencion({
         <Textarea value={descripcion} onChange={(e) => setDescripcion(e.target.value)} rows={3} />
       </Campo>
       <MensajeError texto={error} />
-      <Pie onCerrar={onCerrar} />
+      <Pie onCerrar={onCerrar} ocupado={ocupado} />
     </form>
   );
 }
@@ -283,7 +308,7 @@ function FormIntervencion({
 // Documento (cotización, factura o boleta)
 // ---------------------------------------------------------------------------------------------
 
-export type DatosDocumento = Omit<DocumentoPortico, "id" | "intervencionId">;
+export type DatosDocumento = Pick<DocumentoPortico, "tipo" | "numero" | "fecha" | "monto" | "nota">;
 
 export function DialogoDocumento({
   abierto,
@@ -296,7 +321,8 @@ export function DialogoDocumento({
   hoy: string;
   /** Si viene, se está editando ese documento. */
   actual: DocumentoPortico | null;
-  onGuardar: (datos: DatosDocumento) => void;
+  /** `archivo`: el PDF o foto elegido (solo al agregar). */
+  onGuardar: (datos: DatosDocumento, archivo: File | null) => void | Promise<void>;
   onCerrar: () => void;
 }) {
   return (
@@ -316,7 +342,7 @@ function FormDocumento({
 }: {
   hoy: string;
   actual: DocumentoPortico | null;
-  onGuardar: (datos: DatosDocumento) => void;
+  onGuardar: (datos: DatosDocumento, archivo: File | null) => void | Promise<void>;
   onCerrar: () => void;
 }) {
   const [tipo, setTipo] = useState<TipoDocumento>(actual?.tipo ?? "factura");
@@ -324,25 +350,17 @@ function FormDocumento({
   const [fecha, setFecha] = useState(actual?.fecha ?? hoy);
   const [monto, setMonto] = useState(montoTexto(actual?.monto ?? null));
   const [nota, setNota] = useState(actual?.nota ?? "");
-  const [archivo, setArchivo] = useState<{ nombre: string; url: string } | null>(
-    actual?.archivoNombre ? { nombre: actual.archivoNombre, url: actual.archivoUrl ?? "" } : null,
-  );
+  const [archivo, setArchivo] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
 
   function guardar(e: FormEvent) {
     e.preventDefault();
     const valor = leerMonto(monto);
     if (valor == null) return setError("Falta el monto.");
     if (!fecha) return setError("Falta la fecha.");
-    onGuardar({
-      tipo,
-      numero: numero.trim(),
-      fecha,
-      monto: valor,
-      nota: nota.trim(),
-      archivoNombre: archivo?.nombre ?? null,
-      archivoUrl: archivo?.url || null,
-    });
+    const datos: DatosDocumento = { tipo, numero: numero.trim(), fecha, monto: valor, nota: nota.trim() };
+    void intentar(() => onGuardar(datos, actual ? null : archivo), setOcupado, setError);
   }
 
   return (
@@ -378,20 +396,22 @@ function FormDocumento({
       <Campo etiqueta="Nota (opcional)">
         <Textarea value={nota} onChange={(e) => setNota(e.target.value)} rows={2} />
       </Campo>
-      <Campo etiqueta="Archivo (PDF o foto)">
-        <input
-          type="file"
-          accept="application/pdf,image/*"
-          className="block w-full text-sm file:mr-3 file:rounded-lg file:border file:bg-white file:px-3 file:py-2"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) setArchivo({ nombre: f.name, url: URL.createObjectURL(f) });
-          }}
-        />
-        {archivo ? <span className="block text-xs text-neutral-600">Archivo: {archivo.nombre}</span> : null}
-      </Campo>
+      {actual ? (
+        <p className="text-xs text-neutral-600">
+          Archivo: {actual.archivoNombre ?? "sin archivo"}. Para cambiar el archivo, borra el documento y agrégalo de nuevo.
+        </p>
+      ) : (
+        <Campo etiqueta="Archivo (PDF o foto, opcional)">
+          <input
+            type="file"
+            accept="application/pdf,image/*"
+            className="block w-full text-sm file:mr-3 file:rounded-lg file:border file:bg-white file:px-3 file:py-2"
+            onChange={(e) => setArchivo(e.target.files?.[0] ?? null)}
+          />
+        </Campo>
+      )}
       <MensajeError texto={error} />
-      <Pie onCerrar={onCerrar} />
+      <Pie onCerrar={onCerrar} ocupado={ocupado} />
     </form>
   );
 }
@@ -408,7 +428,7 @@ export function DialogoDatosPortico({
 }: {
   abierto: boolean;
   portico: Portico;
-  onGuardar: (datos: Omit<Portico, "frecuencias">) => void;
+  onGuardar: (datos: Omit<Portico, "frecuencias">) => void | Promise<void>;
   onCerrar: () => void;
 }) {
   return (
@@ -426,9 +446,11 @@ function FormDatos({
   onCerrar,
 }: {
   portico: Portico;
-  onGuardar: (datos: Omit<Portico, "frecuencias">) => void;
+  onGuardar: (datos: Omit<Portico, "frecuencias">) => void | Promise<void>;
   onCerrar: () => void;
 }) {
+  const [error, setError] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
   const [d, setD] = useState({ ...portico, fechaInstalacion: portico.fechaInstalacion ?? "" });
   const cambiar = (k: keyof typeof d) => (e: { target: { value: string } }) => setD({ ...d, [k]: e.target.value });
 
@@ -436,14 +458,15 @@ function FormDatos({
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        onGuardar({
+        const datos: Omit<Portico, "frecuencias"> = {
           nombre: d.nombre.trim() || "Pórtico de entrada",
           ubicacion: d.ubicacion.trim(),
           medidas: d.medidas.trim(),
           materiales: d.materiales.trim(),
           fechaInstalacion: d.fechaInstalacion || null,
           notas: d.notas.trim(),
-        });
+        };
+        void intentar(() => onGuardar(datos), setOcupado, setError);
       }}
       className="space-y-4"
     >
@@ -468,7 +491,8 @@ function FormDatos({
       <Campo etiqueta="Notas">
         <Textarea value={d.notas} onChange={cambiar("notas")} rows={2} />
       </Campo>
-      <Pie onCerrar={onCerrar} />
+      <MensajeError texto={error} />
+      <Pie onCerrar={onCerrar} ocupado={ocupado} />
     </form>
   );
 }
@@ -481,7 +505,7 @@ export function DialogoFrecuencias({
 }: {
   abierto: boolean;
   frecuencias: Portico["frecuencias"];
-  onGuardar: (f: Portico["frecuencias"]) => void;
+  onGuardar: (f: Portico["frecuencias"]) => void | Promise<void>;
   onCerrar: () => void;
 }) {
   return (
@@ -499,9 +523,10 @@ function FormFrecuencias({
   onCerrar,
 }: {
   frecuencias: Portico["frecuencias"];
-  onGuardar: (f: Portico["frecuencias"]) => void;
+  onGuardar: (f: Portico["frecuencias"]) => void | Promise<void>;
   onCerrar: () => void;
 }) {
+  const [ocupado, setOcupado] = useState(false);
   const [valores, setValores] = useState<Record<TipoPortico, string>>(
     () => Object.fromEntries(TIPOS_PORTICO.map((t) => [t, frecuencias[t] == null ? "" : String(frecuencias[t])])) as Record<TipoPortico, string>,
   );
@@ -522,7 +547,7 @@ function FormFrecuencias({
       }
       nuevas[t] = n;
     }
-    onGuardar(nuevas);
+    void intentar(() => onGuardar(nuevas), setOcupado, setError);
   }
 
   return (
@@ -549,7 +574,7 @@ function FormFrecuencias({
         ))}
       </div>
       <MensajeError texto={error} />
-      <Pie onCerrar={onCerrar} />
+      <Pie onCerrar={onCerrar} ocupado={ocupado} />
     </form>
   );
 }

@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { parsearCarpetaFachada } from "@/lib/fachadas/carpetas";
 import { recintoDeCarpetaLetreros } from "@/lib/letreros/reglas";
+import { intervencionDeCarpetaPortico } from "@/lib/portico/rutas";
 
 export const UUID_RE =
   "[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
@@ -327,6 +328,36 @@ export async function autorizarCarpeta(
     }
     const bloqueo = respuestaVisibilidad(visto, mensaje);
     if (bloqueo) return bloqueo;
+    return { ok: true };
+  }
+
+  // Pórtico de entrada: portico/<intervencion>. Suben Gerente General, Administrador y Asistente;
+  // borran Gerente General y Administrador (igual que Fachadas).
+  const intervencionPortico = intervencionDeCarpetaPortico(carpeta);
+  if (intervencionPortico) {
+    const rol = await rolUsuario(supabase, userId);
+    const roles = accion === "eliminar" ? ["admin", "pablo"] : ["admin", "pablo", "asistente"];
+    const mensaje =
+      accion === "eliminar"
+        ? "No tienes permiso para eliminar archivos del pórtico"
+        : "No tienes permiso para subir archivos al pórtico";
+    if (!roles.includes(rol ?? "")) {
+      return { ok: false, status: 403, error: mensaje };
+    }
+    // La base solo la muestra si el usuario ve el pórtico (ve_portico).
+    const { data: intervencion, error } = await supabase
+      .from("portico_intervenciones")
+      .select("id")
+      .eq("id", intervencionPortico)
+      .maybeSingle();
+    if (error) {
+      return error.code === "42P01" || error.code === "PGRST205"
+        ? { ok: false, status: 503, error: "Falta aplicar en la base el SQL del Pórtico de entrada" }
+        : { ok: false, status: 500, error: "No se pudo comprobar el trabajo del pórtico" };
+    }
+    if (!intervencion) {
+      return { ok: false, status: 403, error: "Trabajo del pórtico no encontrado o sin acceso" };
+    }
     return { ok: true };
   }
 

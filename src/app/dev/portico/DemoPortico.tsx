@@ -196,12 +196,19 @@ export function DemoPortico() {
         hoy={hoy}
         actual={dialogoDocumento?.actual ?? null}
         onCerrar={() => setDialogoDocumento(null)}
-        onGuardar={(valores) => {
+        onGuardar={(valores, archivo) => {
           const actual = dialogoDocumento?.actual ?? null;
           if (actual) {
             setDatos((d) => ({ ...d, documentos: d.documentos.map((x) => (x.id === actual.id ? { ...actual, ...valores } : x)) }));
           } else if (abierta) {
-            setDatos((d) => ({ ...d, documentos: [...d.documentos, { id: nuevoId("doc"), intervencionId: abierta, ...valores }] }));
+            const nuevo: DocumentoPortico = {
+              id: nuevoId("doc"),
+              intervencionId: abierta,
+              ...valores,
+              archivoNombre: archivo?.name ?? null,
+              archivoUrl: archivo ? URL.createObjectURL(archivo) : null,
+            };
+            setDatos((d) => ({ ...d, documentos: [...d.documentos, nuevo] }));
           }
           setDialogoDocumento(null);
         }}

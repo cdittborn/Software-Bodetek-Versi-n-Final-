@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight, FileText, Pencil, Repeat, Trash2 } from "lucide-react";
 import { ZonaSoltarArchivos } from "@/components/fachadas/ZonaFotos";
 import { BotonesFotos, Confirmar, VisorFotos } from "@/components/letreros/Piezas";
@@ -22,20 +22,22 @@ import {
 } from "@/lib/portico/logica";
 import { PildoraSituacion } from "@/components/portico/Piezas";
 
+type Resultado = void | Promise<void>;
+
 export type AccionesIntervencion = {
   onEditar: () => void;
-  onBorrar: () => void;
-  onMarcarHecha: () => void;
+  onBorrar: () => Resultado;
+  onMarcarHecha: () => Resultado;
   onAgregarDocumento: () => void;
   onEditarDocumento: (d: DocumentoPortico) => void;
-  onBorrarDocumento: (id: string) => void;
+  onBorrarDocumento: (id: string) => Resultado;
   onAgregarFotos: (momento: MomentoFoto, files: File[]) => void;
-  onMoverFoto: (id: string, delta: -1 | 1) => void;
-  onCambiarMomento: (id: string) => void;
-  onBorrarFoto: (id: string) => void;
+  onMoverFoto: (id: string, delta: -1 | 1) => Resultado;
+  onCambiarMomento: (id: string) => Resultado;
+  onBorrarFoto: (id: string) => Resultado;
 };
 
-type Pendiente = { titulo: string; detalle?: string; textoBoton: string; accion: () => void };
+type Pendiente = { titulo: string; detalle?: string; textoBoton: string; accion: () => Resultado };
 
 export function DetalleIntervencion({
   intervencion,
@@ -43,6 +45,8 @@ export function DetalleIntervencion({
   fotos,
   hoy,
   puedeEditar,
+  puedeBorrar = puedeEditar,
+  subida,
   onVolver,
   acciones,
 }: {
@@ -51,6 +55,10 @@ export function DetalleIntervencion({
   fotos: FotoPortico[];
   hoy: string;
   puedeEditar: boolean;
+  /** Borrar: Gerente General y Administrador (como Fachadas). */
+  puedeBorrar?: boolean;
+  /** Avance de las fotos que se están subiendo (versión real). */
+  subida?: ReactNode;
   onVolver: () => void;
   acciones: AccionesIntervencion;
 }) {
@@ -58,6 +66,23 @@ export function DetalleIntervencion({
   const costo = costoIntervencion(intervencion, documentos);
   const [confirmar, setConfirmar] = useState<Pendiente | null>(null);
   const [visor, setVisor] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  /** Corre una acción mostrando el error si falla (la versión real guarda en la base). */
+  async function ejecutar(fn: () => Resultado): Promise<boolean> {
+    setOcupado(true);
+    setError(null);
+    try {
+      await fn();
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo hacer el cambio.");
+      return false;
+    } finally {
+      setOcupado(false);
+    }
+  }
 
   const ordenadas = [...fotos.filter((f) => f.momento === "antes"), ...fotos.filter((f) => f.momento === "despues")];
   const indiceVisor = visor ? ordenadas.findIndex((f) => f.id === visor) : -1;
@@ -70,6 +95,15 @@ export function DetalleIntervencion({
       <button type="button" onClick={onVolver} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-neutral-700">
         <ArrowLeft className="size-4" /> Volver a la ficha del pórtico
       </button>
+
+      {error ? (
+        <p role="alert" className="flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          <span>{error}</span>
+          <button type="button" className="shrink-0 font-semibold" onClick={() => setError(null)}>
+            Cerrar
+          </button>
+        </p>
+      ) : null}
 
       <section className="rounded-xl border border-[#e6e3de] bg-white p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -108,13 +142,19 @@ export function DetalleIntervencion({
         {puedeEditar ? (
           <div className="mt-4 flex flex-wrap gap-2">
             {intervencion.estado !== "terminada" ? (
-              <button type="button" onClick={acciones.onMarcarHecha} className="h-11 rounded-xl bg-[#e30613] px-4 text-sm font-semibold text-white">
+              <button
+                type="button"
+                disabled={ocupado}
+                onClick={() => void ejecutar(acciones.onMarcarHecha)}
+                className="h-11 rounded-xl bg-[#e30613] px-4 text-sm font-semibold text-white disabled:opacity-60"
+              >
                 Marcar como hecho
               </button>
             ) : null}
             <button type="button" onClick={acciones.onEditar} className="inline-flex h-11 items-center gap-1 rounded-xl border px-4 text-sm">
               <Pencil className="size-4" /> Editar
             </button>
+            {puedeBorrar ? (
             <button
               type="button"
               onClick={() =>
@@ -129,6 +169,7 @@ export function DetalleIntervencion({
             >
               <Trash2 className="size-4" /> Borrar
             </button>
+            ) : null}
           </div>
         ) : null}
       </section>
@@ -178,6 +219,7 @@ export function DetalleIntervencion({
                     <button type="button" aria-label="Editar documento" onClick={() => acciones.onEditarDocumento(d)} className="rounded-lg border p-2">
                       <Pencil className="size-4" />
                     </button>
+                    {puedeBorrar ? (
                     <button
                       type="button"
                       aria-label="Borrar documento"
@@ -192,6 +234,7 @@ export function DetalleIntervencion({
                     >
                       <Trash2 className="size-4" />
                     </button>
+                    ) : null}
                   </span>
                 ) : null}
               </li>
@@ -203,7 +246,7 @@ export function DetalleIntervencion({
       {/* Fotos */}
       <section className="rounded-xl border border-[#e6e3de] bg-white p-4">
         <h2 className="mb-1 text-base font-semibold">Fotos</h2>
-        <p className="mb-3 text-xs text-neutral-500">Toca una foto para verla en grande{puedeEditar ? ", moverla o borrarla" : ""}.</p>
+        <p className="mb-3 text-xs text-neutral-500">Toca una foto para verla en grande{puedeEditar ? (puedeBorrar ? ", moverla o borrarla" : " o moverla") : ""}.</p>
         <div className="grid gap-4 md:grid-cols-2">
           {(["antes", "despues"] as const).map((momento) => {
             const grupo = ordenadas.filter((f) => f.momento === momento);
@@ -236,34 +279,36 @@ export function DetalleIntervencion({
             );
           })}
         </div>
+        {subida ? <div className="mt-3">{subida}</div> : null}
       </section>
 
       {fotoVisor ? (
         <VisorFotos
-          fotos={ordenadas.map((f) => ({ id: f.id, src: f.src, titulo: `${MOMENTO_LABEL[f.momento]} · ${f.nombre}` }))}
+          fotos={ordenadas.map((f) => ({ id: f.id, src: f.srcGrande ?? f.src, titulo: `${MOMENTO_LABEL[f.momento]} · ${f.nombre}` }))}
           indice={indiceVisor}
           onCambiar={(i) => setVisor(ordenadas[i]?.id ?? null)}
           onCerrar={() => setVisor(null)}
         >
           {puedeEditar ? (
             <>
-              <BotonVisor disabled={posEnGrupo <= 0} onClick={() => acciones.onMoverFoto(fotoVisor.id, -1)}>
+              <BotonVisor disabled={posEnGrupo <= 0} onClick={() => void ejecutar(() => acciones.onMoverFoto(fotoVisor.id, -1))}>
                 <ChevronLeft className="size-4" /> Mover antes
               </BotonVisor>
-              <BotonVisor disabled={posEnGrupo >= grupoVisor.length - 1} onClick={() => acciones.onMoverFoto(fotoVisor.id, 1)}>
+              <BotonVisor disabled={posEnGrupo >= grupoVisor.length - 1} onClick={() => void ejecutar(() => acciones.onMoverFoto(fotoVisor.id, 1))}>
                 Mover después <ChevronRight className="size-4" />
               </BotonVisor>
-              <BotonVisor onClick={() => acciones.onCambiarMomento(fotoVisor.id)}>
+              <BotonVisor onClick={() => void ejecutar(() => acciones.onCambiarMomento(fotoVisor.id))}>
                 <Repeat className="size-4" /> Pasar a {fotoVisor.momento === "antes" ? "Después" : "Antes"}
               </BotonVisor>
+              {puedeBorrar ? (
               <BotonVisor
                 peligro
                 onClick={() =>
                   setConfirmar({
                     titulo: "¿Borrar esta foto?",
                     textoBoton: "Borrar",
-                    accion: () => {
-                      acciones.onBorrarFoto(fotoVisor.id);
+                    accion: async () => {
+                      await acciones.onBorrarFoto(fotoVisor.id);
                       setVisor(null);
                     },
                   })
@@ -271,6 +316,7 @@ export function DetalleIntervencion({
               >
                 <Trash2 className="size-4" /> Borrar
               </BotonVisor>
+              ) : null}
             </>
           ) : null}
         </VisorFotos>
@@ -281,10 +327,10 @@ export function DetalleIntervencion({
           titulo={confirmar.titulo}
           detalle={confirmar.detalle}
           textoBoton={confirmar.textoBoton}
+          ocupado={ocupado}
           onCancelar={() => setConfirmar(null)}
           onConfirmar={() => {
-            confirmar.accion();
-            setConfirmar(null);
+            void ejecutar(confirmar.accion).then(() => setConfirmar(null));
           }}
         />
       ) : null}
