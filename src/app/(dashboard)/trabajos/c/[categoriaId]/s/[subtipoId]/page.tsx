@@ -7,11 +7,13 @@ import { TechosListado } from "@/components/techos/TechosListado";
 import { TareasPrivadasListado } from "@/components/tareas-privadas/TareasPrivadasListado";
 import { LetrerosListado } from "@/components/letreros/LetrerosListado";
 import { cargarLetreros } from "@/lib/letreros/cargar";
+import { porticoHref } from "@/lib/portico/rutas";
 import {
   isCategoriaOtrosTrabajosCD,
   isSubtipoClientesPatentes,
   isSubtipoLetrerosLocales,
   isSubtipoLluviasYTemporales,
+  isSubtipoPorticoEntrada,
   isSubtipoRecepcionObras,
   isSubtipoRevisionesMantenciones,
   type EventoListado,
@@ -219,6 +221,11 @@ export default async function SubtipoTrabajosPage({ params }: PageProps) {
         />
       </main>
     );
+  }
+
+  // Pórtico de entrada: vive en /trabajos/portico/… (fuera de este segmento compartido, como Fachadas).
+  if (isSubtipoPorticoEntrada(subtipo.clave)) {
+    redirect(porticoHref(categoriaId, subtipoId));
   }
 
   if (isSubtipoLetrerosLocales(subtipo.clave)) {
