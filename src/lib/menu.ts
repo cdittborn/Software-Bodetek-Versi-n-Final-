@@ -65,7 +65,8 @@ function enRuta(pathname: string, base: string): boolean {
 
 /**
  * Fachadas se abre por rewrite desde `/trabajos/c/…/s/…` o directo en `/trabajos/fachadas/…`.
- * El Pórtico de entrada vive en `/trabajos/portico/…` (la página del subtipo redirige ahí).
+ * El Pórtico de entrada vive en `/trabajos/portico/…` y Jardines y Banderas en `/trabajos/imagen/<seccion>/…`
+ * (la página del subtipo redirige ahí).
  */
 export function subtipoActivo(
   pathname: string,
@@ -75,7 +76,9 @@ export function subtipoActivo(
   return (
     enRuta(pathname, subtipoHref(categoriaId, subtipoId)) ||
     enRuta(pathname, `/trabajos/fachadas/${categoriaId}/${subtipoId}`) ||
-    enRuta(pathname, `/trabajos/portico/${categoriaId}/${subtipoId}`)
+    enRuta(pathname, `/trabajos/portico/${categoriaId}/${subtipoId}`) ||
+    enRuta(pathname, `/trabajos/imagen/jardines/${categoriaId}/${subtipoId}`) ||
+    enRuta(pathname, `/trabajos/imagen/banderas/${categoriaId}/${subtipoId}`)
   );
 }
 

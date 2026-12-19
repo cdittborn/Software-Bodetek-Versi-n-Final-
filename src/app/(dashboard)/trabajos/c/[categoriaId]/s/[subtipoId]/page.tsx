@@ -8,6 +8,7 @@ import { TareasPrivadasListado } from "@/components/tareas-privadas/TareasPrivad
 import { LetrerosListado } from "@/components/letreros/LetrerosListado";
 import { cargarLetreros } from "@/lib/letreros/cargar";
 import { porticoHref } from "@/lib/portico/rutas";
+import { seccionHref } from "@/lib/secciones-imagen/rutas";
 import {
   isCategoriaOtrosTrabajosCD,
   isSubtipoClientesPatentes,
@@ -16,6 +17,7 @@ import {
   isSubtipoPorticoEntrada,
   isSubtipoRecepcionObras,
   isSubtipoRevisionesMantenciones,
+  seccionImagenDeSubtipo,
   type EventoListado,
   type ProyectoPatenteListado,
   type RecintoOption,
@@ -226,6 +228,12 @@ export default async function SubtipoTrabajosPage({ params }: PageProps) {
   // Pórtico de entrada: vive en /trabajos/portico/… (fuera de este segmento compartido, como Fachadas).
   if (isSubtipoPorticoEntrada(subtipo.clave)) {
     redirect(porticoHref(categoriaId, subtipoId));
+  }
+
+  // Jardines y Banderas: viven en /trabajos/imagen/<seccion>/… (como el Pórtico).
+  const seccionImagen = seccionImagenDeSubtipo(subtipo.clave);
+  if (seccionImagen) {
+    redirect(seccionHref(seccionImagen, categoriaId, subtipoId));
   }
 
   if (isSubtipoLetrerosLocales(subtipo.clave)) {

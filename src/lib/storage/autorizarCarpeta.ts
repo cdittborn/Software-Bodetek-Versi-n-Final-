@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { parsearCarpetaFachada } from "@/lib/fachadas/carpetas";
 import { recintoDeCarpetaLetreros } from "@/lib/letreros/reglas";
 import { intervencionDeCarpetaPortico } from "@/lib/portico/rutas";
+import { intervencionDeCarpetaSeccion } from "@/lib/secciones-imagen/rutas";
 
 export const UUID_RE =
   "[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
@@ -357,6 +358,37 @@ export async function autorizarCarpeta(
     }
     if (!intervencion) {
       return { ok: false, status: 403, error: "Trabajo del pórtico no encontrado o sin acceso" };
+    }
+    return { ok: true };
+  }
+
+  // Jardines y Banderas: jardines/<intervencion> o banderas/<intervencion>. Igual que el Pórtico:
+  // suben Gerente General, Administrador y Asistente; borran Gerente General y Administrador.
+  const trabajoSeccion = intervencionDeCarpetaSeccion(carpeta);
+  if (trabajoSeccion) {
+    const nombre = trabajoSeccion.seccion === "jardines" ? "Jardines" : "Banderas";
+    const rol = await rolUsuario(supabase, userId);
+    const roles = accion === "eliminar" ? ["admin", "pablo"] : ["admin", "pablo", "asistente"];
+    if (!roles.includes(rol ?? "")) {
+      return {
+        ok: false,
+        status: 403,
+        error: accion === "eliminar" ? `No tienes permiso para eliminar archivos de ${nombre}` : `No tienes permiso para subir archivos a ${nombre}`,
+      };
+    }
+    // La base solo lo muestra si el usuario ve la sección (ve_jardines / ve_banderas).
+    const { data: intervencion, error } = await supabase
+      .from(`${trabajoSeccion.seccion}_intervenciones`)
+      .select("id")
+      .eq("id", trabajoSeccion.intervencionId)
+      .maybeSingle();
+    if (error) {
+      return error.code === "42P01" || error.code === "PGRST205"
+        ? { ok: false, status: 503, error: "Falta aplicar en la base el SQL de Jardines y Banderas" }
+        : { ok: false, status: 500, error: `No se pudo comprobar el trabajo de ${nombre}` };
+    }
+    if (!intervencion) {
+      return { ok: false, status: 403, error: `Trabajo de ${nombre} no encontrado o sin acceso` };
     }
     return { ok: true };
   }
