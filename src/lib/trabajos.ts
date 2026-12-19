@@ -11,6 +11,8 @@ export const CLAVE_SUBTIPO = {
   fachadas: "fachadas",
   letrerosLocales: "letreros_locales",
   porticoEntrada: "portico_entrada",
+  jardines: "jardines",
+  banderas: "banderas",
 } as const;
 
 export const CLAVE_CATEGORIA = {
@@ -61,6 +63,13 @@ export function isSubtipoLetrerosLocales(clave: Clave): boolean {
 
 export function isSubtipoPorticoEntrada(clave: Clave): boolean {
   return clave === CLAVE_SUBTIPO.porticoEntrada;
+}
+
+/** Jardines o Banderas (Imagen): devuelve la sección, o null si es otra subcategoría. */
+export function seccionImagenDeSubtipo(clave: Clave): "jardines" | "banderas" | null {
+  if (clave === CLAVE_SUBTIPO.jardines) return "jardines";
+  if (clave === CLAVE_SUBTIPO.banderas) return "banderas";
+  return null;
 }
 
 export function isCategoriaOtrosTrabajosCD(clave: Clave): boolean {
