@@ -5,6 +5,7 @@ import { etiquetaRol, fechaMenu } from "@/lib/menu";
 import { leerMenu } from "@/lib/categorias/lectura";
 import { puedeEditarMenu } from "@/lib/categorias/permisos";
 import { MenuLateralCliente } from "@/components/shared/menu/MenuLateralCliente";
+import { puedeVerRentas } from "@/lib/rentas/permisos";
 
 export async function MenuLateral() {
   const user = await getAuthUser();
@@ -21,6 +22,9 @@ export async function MenuLateral() {
     .eq("puede_ver", true);
 
   const permitidos = new Set((permisos ?? []).map((p) => p.modulo as string));
+  // Rentas no usa modulo_permisos: la ven solo el Gerente General y las lectoras anotadas (lo decide la base).
+  permitidos.delete("rentas");
+  if (await puedeVerRentas(supabase)) permitidos.add("rentas");
   const modulos = MODULOS_NAVEGABLES.filter((m) => permitidos.has(m.modulo)).filter(
     (m) => m.modulo !== "usuarios" || perfil.rol === "admin",
   );

@@ -15,6 +15,7 @@ export const MODULOS_NAVEGABLES: {
 }[] = [
   { modulo: "trabajos", href: "/trabajos", label: "Trabajos" },
   { modulo: "recintos", href: "/recintos", label: "Recintos" },
+  { modulo: "rentas", href: "/rentas", label: "Rentas" },
   { modulo: "proveedores", href: "/proveedores", label: "Proveedores" },
   { modulo: "usuarios", href: "/usuarios", label: "Usuarios" },
 ];

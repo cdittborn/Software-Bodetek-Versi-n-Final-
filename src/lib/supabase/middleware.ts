@@ -6,6 +6,7 @@ import {
   moduloFromPathname,
 } from "@/lib/modulos";
 import { getPublicSupabaseEnv } from "@/lib/supabase/env";
+import { puedeVerRentas } from "@/lib/rentas/permisos";
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -71,14 +72,22 @@ export async function updateSession(request: NextRequest) {
         return NextResponse.redirect(url);
       }
 
-      const { data: permiso } = await supabase
-        .from("modulo_permisos")
-        .select("puede_ver")
-        .eq("rol", perfil.rol)
-        .eq("modulo", modulo)
-        .maybeSingle();
+      // Rentas: la ven solo el Gerente General y las personas anotadas como lectoras (lo decide la base).
+      const puedeVer =
+        modulo === "rentas"
+          ? await puedeVerRentas(supabase)
+          : Boolean(
+              (
+                await supabase
+                  .from("modulo_permisos")
+                  .select("puede_ver")
+                  .eq("rol", perfil.rol)
+                  .eq("modulo", modulo)
+                  .maybeSingle()
+              ).data?.puede_ver,
+            );
 
-      if (!permiso?.puede_ver) {
+      if (!puedeVer) {
         const url = request.nextUrl.clone();
         // Evitar bucle si tampoco puede ver trabajos
         url.pathname = modulo === "trabajos" ? "/login" : "/trabajos";

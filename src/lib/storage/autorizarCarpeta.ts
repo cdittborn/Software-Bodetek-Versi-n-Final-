@@ -3,6 +3,8 @@ import { parsearCarpetaFachada } from "@/lib/fachadas/carpetas";
 import { recintoDeCarpetaLetreros } from "@/lib/letreros/reglas";
 import { intervencionDeCarpetaPortico } from "@/lib/portico/rutas";
 import { intervencionDeCarpetaSeccion } from "@/lib/secciones-imagen/rutas";
+import { contratoDeCarpetaRentas } from "@/lib/rentas/rutas";
+import { puedeEditarRentas } from "@/lib/rentas/permisos";
 
 export const UUID_RE =
   "[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
@@ -389,6 +391,23 @@ export async function autorizarCarpeta(
     }
     if (!intervencion) {
       return { ok: false, status: 403, error: `Trabajo de ${nombre} no encontrado o sin acceso` };
+    }
+    return { ok: true };
+  }
+
+  // Rentas: rentas/<contrato>. Solo el Gerente General (lo decide la base con rentas_puede_editar).
+  const contratoRentas = contratoDeCarpetaRentas(carpeta);
+  if (contratoRentas) {
+    if (!(await puedeEditarRentas(supabase))) {
+      return {
+        ok: false,
+        status: 403,
+        error: accion === "eliminar" ? "No tienes permiso para eliminar documentos de Rentas" : "No tienes permiso para subir documentos a Rentas",
+      };
+    }
+    const { data: contrato } = await supabase.from("rentas_contratos").select("id").eq("id", contratoRentas).maybeSingle();
+    if (!contrato) {
+      return { ok: false, status: 403, error: "Contrato no encontrado o sin acceso" };
     }
     return { ok: true };
   }
