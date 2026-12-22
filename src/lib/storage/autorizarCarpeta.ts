@@ -5,6 +5,8 @@ import { intervencionDeCarpetaPortico } from "@/lib/portico/rutas";
 import { intervencionDeCarpetaSeccion } from "@/lib/secciones-imagen/rutas";
 import { contratoDeCarpetaRentas } from "@/lib/rentas/rutas";
 import { puedeEditarRentas } from "@/lib/rentas/permisos";
+import { esCarpetaNominas } from "@/lib/nominas/rutas";
+import { papelNominas } from "@/lib/nominas/permisos";
 
 export const UUID_RE =
   "[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
@@ -408,6 +410,20 @@ export async function autorizarCarpeta(
     const { data: contrato } = await supabase.from("rentas_contratos").select("id").eq("id", contratoRentas).maybeSingle();
     if (!contrato) {
       return { ok: false, status: 403, error: "Contrato no encontrado o sin acceso" };
+    }
+    return { ok: true };
+  }
+
+  // Nóminas: nominas/documentos. Suben Pablo y Cristóbal (lo decide la base con nomina_papel); la base
+  // además impide adjuntar a una quincena presentada o aprobada.
+  if (esCarpetaNominas(carpeta)) {
+    const papel = await papelNominas(supabase);
+    if (papel !== "gerente" && papel !== "prepara") {
+      return {
+        ok: false,
+        status: 403,
+        error: accion === "eliminar" ? "No tienes permiso para quitar archivos de Nóminas" : "No tienes permiso para subir archivos a Nóminas",
+      };
     }
     return { ok: true };
   }

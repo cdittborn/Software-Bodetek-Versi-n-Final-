@@ -5,7 +5,8 @@ export type ModuloKey =
   | "legal"
   | "usuarios"
   | "recintos"
-  | "proveedores";
+  | "proveedores"
+  | "nominas";
 
 /** Rutas reales del dashboard → clave en modulo_permisos */
 export const MODULOS_NAVEGABLES: {
@@ -16,6 +17,7 @@ export const MODULOS_NAVEGABLES: {
   { modulo: "trabajos", href: "/trabajos", label: "Trabajos" },
   { modulo: "recintos", href: "/recintos", label: "Recintos" },
   { modulo: "rentas", href: "/rentas", label: "Rentas" },
+  { modulo: "nominas", href: "/nominas", label: "Nóminas" },
   { modulo: "proveedores", href: "/proveedores", label: "Proveedores" },
   { modulo: "usuarios", href: "/usuarios", label: "Usuarios" },
 ];
@@ -51,6 +53,9 @@ export function moduloFromPathname(pathname: string): ModuloKey | null {
   }
   if (pathname === "/rentas" || pathname.startsWith("/rentas/")) {
     return "rentas";
+  }
+  if (pathname === "/nominas" || pathname.startsWith("/nominas/")) {
+    return "nominas";
   }
   if (pathname === "/ggcc" || pathname.startsWith("/ggcc/")) {
     return "ggcc";
