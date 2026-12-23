@@ -93,7 +93,7 @@ function Adjuntos({ id, etiqueta: et, pendientes, setPendientes }: { id: string 
         <Enlaces L={drive} />
         {subidos.map((l) => (
           <span key={l.a} className="rounded bg-neutral-100 px-2 py-1">
-            <a className="text-[#1240e0] hover:underline" href={`/api/nominas/archivo/${l.a}`} target="_blank" rel="noopener noreferrer">
+            <a className="text-[#c8102e] hover:underline" href={`/api/nominas/archivo/${l.a}`} target="_blank" rel="noopener noreferrer">
               {l.t}
             </a>{" "}
             <button type="button" className="text-red-700 hover:underline" onClick={() => void A.correr(() => G.quitarArchivo(l.a!), "Archivo quitado.")}>
@@ -306,7 +306,7 @@ function DDoc({ id, ini }: { id: string | null; ini?: Partial<Doc> }) {
         <Campo etiqueta="Nota de crédito">
           <input inputMode="numeric" className={claseInput} value={v.nc} onChange={(e) => set("nc", e.target.value)} />
         </Campo>
-        <div className="col-span-6 rounded-md bg-[#eef2ff] px-3 py-2">
+        <div className="col-span-6 rounded-md bg-[#f4f2ef] px-3 py-2">
           <b>Total {clp(f.bruto - f.nc)}</b>
           {hay ? (
             <>
@@ -854,7 +854,7 @@ function DPaso({ accion, yo }: { accion: AccionFlujo; yo: string }) {
     okTxt = "Presentar";
   } else if (accion === "aprobar") {
     if (obs) bloqueo = `Observaciones abiertas: ${obs}. Márcalas resueltas o devuelve la nómina a Pablo.`;
-    else cuerpo = <p className="mb-4 mt-3">Esta aprobación corresponde a Cristóbal Ditton y queda registrada con tu cuenta{yoNombre ? `, ${yoNombre}` : ""}. La quincena queda cerrada: ya no se podrá cambiar.</p>;
+    else cuerpo = <p className="mb-4 mt-3">Esta aprobación corresponde a Cristóbal Dittborn y queda registrada con tu cuenta{yoNombre ? `, ${yoNombre}` : ""}. La quincena queda cerrada: ya no se podrá cambiar.</p>;
     okTxt = "Aprobar y cerrar";
   }
   const ok = async () => {

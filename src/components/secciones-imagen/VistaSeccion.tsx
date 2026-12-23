@@ -286,6 +286,7 @@ export function VistaSeccion({
           ) : null}
           <PlanoCentro
             etiqueta="Plano de jardines"
+            franjaVictorJara
             zonas={
               editandoId && !zonas.some((z) => z.id === editandoId) && editado
                 ? [

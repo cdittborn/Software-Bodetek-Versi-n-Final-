@@ -113,14 +113,14 @@ export function PaginaNominas({ datos: inicial, papel, yo }: { datos: DatosNomin
     <NominasCtx.Provider value={{ ...ctx, per: yaPer }}>
       <Toaster position="bottom-center" richColors closeButton />
       <main className="w-full text-[15px] text-neutral-900 [font-variant-numeric:tabular-nums]">
-        <header className="bg-[#1240e0] text-white">
+        <header className="border-b border-[#e6e3de] bg-white">
           <div className="mx-auto flex max-w-[1240px] flex-wrap items-center gap-3 px-4 py-3.5 sm:px-6">
-            <h1 className="flex-[1_1_220px] text-[26px] font-bold">Cierre de nómina</h1>
+            <h1 className="flex-[1_1_220px] text-2xl font-semibold text-neutral-900">Cierre de nómina</h1>
             <select
               aria-label="Quincena"
               value={yaPer}
               onChange={(e) => setPer(e.target.value)}
-              className="min-h-11 min-w-[170px] rounded-md border border-white bg-white px-3 font-semibold text-neutral-900"
+              className="min-h-11 min-w-[170px] rounded-md border border-neutral-300 bg-white px-3 font-semibold text-neutral-900"
             >
               {P.map((p) => (
                 <option key={p} value={p}>
@@ -129,13 +129,13 @@ export function PaginaNominas({ datos: inicial, papel, yo }: { datos: DatosNomin
               ))}
             </select>
             {arma(papel) && (
-              <button type="button" className="min-h-11 rounded-md border border-white/60 px-3.5 font-medium" onClick={() => setDlg({ tipo: "quincena" })}>
+              <button type="button" className="min-h-11 rounded-md border border-[#e30613] bg-[#e30613] px-3.5 font-medium text-white hover:bg-[#c8102e]" onClick={() => setDlg({ tipo: "quincena" })}>
                 Nueva quincena
               </button>
             )}
           </div>
         </header>
-        <nav className="border-b border-neutral-200 bg-[#eef2ff]">
+        <nav className="border-b border-[#e6e3de] bg-white">
           <div className="mx-auto flex max-w-[1240px] overflow-x-auto px-4 sm:px-6">
             {VISTAS.map(([k, t]) => (
               <a
@@ -144,7 +144,7 @@ export function PaginaNominas({ datos: inicial, papel, yo }: { datos: DatosNomin
                 aria-current={k === vista ? "page" : undefined}
                 className={cn(
                   "flex-none border-b-[3px] px-3.5 py-3 font-medium",
-                  k === vista ? "border-[#1240e0] font-semibold text-[#1240e0]" : "border-transparent text-neutral-900",
+                  k === vista ? "border-[#e30613] font-semibold text-neutral-900" : "border-transparent text-neutral-900",
                 )}
               >
                 {t}
@@ -220,7 +220,7 @@ export function Flujo() {
               aria-current={ahora ? "step" : undefined}
               className={cn(
                 "px-3 py-2.5 text-sm leading-snug first:rounded-l-lg last:rounded-r-lg max-sm:rounded-md",
-                hecho ? "bg-[#1240e0] text-white" : ahora ? "bg-amber-100 text-amber-950 ring-2 ring-amber-400 ring-inset" : "bg-[#eef2ff]",
+                hecho ? "bg-[#e30613] text-white" : ahora ? "bg-amber-100 text-amber-950 ring-2 ring-amber-400 ring-inset" : "bg-[#f4f2ef]",
               )}
             >
               <b className="block">{n}</b>

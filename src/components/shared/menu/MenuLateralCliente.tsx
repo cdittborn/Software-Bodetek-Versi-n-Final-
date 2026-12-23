@@ -7,6 +7,7 @@ import {
   ArrowRightLeft,
   Briefcase,
   ChevronRight,
+  HandCoins,
   House,
   ReceiptText,
   Menu,
@@ -37,6 +38,7 @@ type Props = {
 const ICONO_MODULO: Partial<Record<ModuloKey, LucideIcon>> = {
   trabajos: Briefcase,
   recintos: House,
+  rentas: HandCoins,
   proveedores: ArrowRightLeft,
   usuarios: Users,
   nominas: ReceiptText,

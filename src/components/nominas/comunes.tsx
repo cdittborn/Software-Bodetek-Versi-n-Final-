@@ -84,10 +84,10 @@ export function Boton({
       className={cn(
         "rounded-md font-medium transition-colors disabled:cursor-default disabled:opacity-50",
         lnk
-          ? "px-1.5 py-1 text-[#1240e0] hover:underline"
+          ? "px-1.5 py-1 text-[#c8102e] hover:underline"
           : pri
-            ? "border border-[#1240e0] bg-[#1240e0] px-3.5 py-2 text-white hover:bg-[#0e34b8]"
-            : "border border-neutral-300 bg-white px-3.5 py-2 text-neutral-900 hover:border-[#1240e0]",
+            ? "border border-[#e30613] bg-[#e30613] px-3.5 py-2 text-white hover:bg-[#c8102e]"
+            : "border border-neutral-300 bg-white px-3.5 py-2 text-neutral-900 hover:border-[#e30613]",
         chico ? "min-h-8 text-sm" : "min-h-10",
         className,
       )}
@@ -146,7 +146,7 @@ export function Chip({ children, n, className }: { children: ReactNode; n?: "a" 
     <span
       className={cn(
         "mr-1 mt-1 inline-block rounded px-1.5 py-0.5 text-[13px]",
-        n === "a" ? "bg-red-50 text-red-800" : n === "w" ? "bg-amber-50 text-amber-900" : n === "rc" ? "bg-sky-50 text-sky-900" : "bg-neutral-100 text-neutral-700",
+        n === "a" ? "bg-red-50 text-red-800" : n === "w" ? "bg-amber-50 text-amber-900" : n === "rc" ? "bg-[#fdeced] text-[#a4131f]" : "bg-neutral-100 text-neutral-700",
         className,
       )}
     >
@@ -165,7 +165,7 @@ export const Chips = ({ L }: { L?: Alerta[] }) => (
   </>
 );
 
-const COLORES = ["bg-[#1240e0]", "bg-sky-400", "bg-amber-400"];
+const COLORES = ["bg-[#e30613]", "bg-neutral-500", "bg-amber-400"];
 export function Barra({ v, alto = "h-[18px]" }: { v: number[]; alto?: string }) {
   const t = v.reduce((a, b) => a + b, 0) || 1;
   return (
@@ -188,7 +188,7 @@ export function Enlaces({ L }: { L: Enlace[] }) {
       {L.map((l, i) => (
         <span key={i}>
           {i > 0 && " · "}
-          <a className="text-[#1240e0] hover:underline" href={l.a ? `/api/nominas/archivo/${l.a}` : l.u} target="_blank" rel="noopener noreferrer">
+          <a className="text-[#c8102e] hover:underline" href={l.a ? `/api/nominas/archivo/${l.a}` : l.u} target="_blank" rel="noopener noreferrer">
             {l.t || "Respaldo"}
           </a>
         </span>
@@ -203,8 +203,8 @@ export function SubirDoc({ onArchivos, texto = "Subir doc", lnk = true }: { onAr
   return (
     <label
       className={cn(
-        "relative inline-flex cursor-pointer items-center overflow-hidden rounded-md font-medium focus-within:outline focus-within:outline-2 focus-within:outline-sky-400",
-        lnk ? "px-1.5 py-1 text-sm text-[#1240e0] hover:underline" : "min-h-10 border border-neutral-300 bg-white px-3.5 py-2",
+        "relative inline-flex cursor-pointer items-center overflow-hidden rounded-md font-medium focus-within:outline focus-within:outline-2 focus-within:outline-[#e30613]",
+        lnk ? "px-1.5 py-1 text-sm text-[#c8102e] hover:underline" : "min-h-10 border border-neutral-300 bg-white px-3.5 py-2",
       )}
     >
       {texto}

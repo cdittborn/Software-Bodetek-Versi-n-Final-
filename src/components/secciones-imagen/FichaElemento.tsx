@@ -203,6 +203,7 @@ export function FichaElemento({
           {elemento.forma ? (
             <PlanoCentro
               etiqueta={`Plano: ${elemento.codigo}`}
+              franjaVictorJara
               zonas={elementos
                 .filter((e) => e.forma)
                 .map((e) => ({
