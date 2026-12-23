@@ -3,8 +3,10 @@
  * ("Cierre de nomina Bodetek"), para que la lógica se pueda comparar línea a línea.
  */
 
-export type Papel = "gerente" | "prepara" | "paga" | "ve";
+/** Quién hace qué en Nóminas. Los pagos no se hacen en el software: no hay papel de "paga". */
+export type Papel = "gerente" | "prepara" | "ve";
 
+/** Estados de la base. "con_jessica" = aprobada y cerrada (los pagos se hacen fuera del software). */
 export type EstadoQuincena =
   | "historica"
   | "preparacion"
@@ -18,11 +20,7 @@ export type AccionFlujo =
   | "presentar"
   | "retirar"
   | "aprobar"
-  | "devolver_pablo"
-  | "preparar"
-  | "autorizar"
-  | "devolver_jessica"
-  | "pagar";
+  | "devolver_pablo";
 
 export type CentroCosto = "" | "GGCC" | "BODETEK" | "POR DEFINIR";
 export type Pm = "" | "PM-PF" | "PM-INPF" | "PM-OTROS";
@@ -145,12 +143,6 @@ export type Evento = {
 
 export type Archivo = { id: string; objeto: string; nombre: string };
 
-/** Lo que ven todos de una cuenta: banco, tipo y últimos dígitos. */
-export type CuentaResumen = { proveedorId: string; banco: string; tipo: string; ultimos: string; rut: string; nota: string };
-
-/** La cuenta completa (solo Cristóbal y Jessica). */
-export type Cuenta = CuentaResumen & { titular: string; numero: string; mail: string };
-
 export type Persona = { id: string; nombre: string; papel: Papel };
 
 /** Todo lo que carga la página. */
@@ -164,8 +156,5 @@ export type DatosNominas = {
   obs: Observacion[];
   eventos: Evento[];
   archivos: Archivo[];
-  cuentas: CuentaResumen[];
   personas: Persona[];
-  /** Avisos de "cambió después de aprobar/autorizar" por quincena. */
-  rotos: Record<string, string>;
 };

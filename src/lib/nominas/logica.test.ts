@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { construirIndice, pasosHechos, textoAviso } from "@/lib/nominas/logica";
+import { construirIndice, ET, PASOS, pasosHechos, textoAviso } from "@/lib/nominas/logica";
 import type { DatosNominas, Doc, Mov } from "@/lib/nominas/tipos";
 
 const doc = (d: Partial<Doc>): Doc => ({
@@ -15,18 +15,18 @@ const mov = (m: Partial<Mov>): Mov => ({
 const datos = (x: Partial<DatosNominas>): DatosNominas => ({
   quincenas: [{ id: "2026-12-1", estado: "revision" }, { id: "2026-12-2", estado: "preparacion" }, { id: "2026-11-2", estado: "historica" }],
   docs: [], movs: [], cajas: [{ n: 22, fecha: "2026-12-15", asignado: 500000, nombre: "", url: "" }], provs: [], reglas: [], obs: [], eventos: [],
-  archivos: [], cuentas: [], personas: [], rotos: {}, ...x,
+  archivos: [], personas: [], ...x,
 });
 
 describe("nóminas: lógica de pantalla", () => {
   it("bloqueos por etapa según el papel", () => {
     const D = datos({});
-    const pablo = construirIndice(D, "prepara"), cris = construirIndice(D, "gerente"), jes = construirIndice(D, "paga");
+    const pablo = construirIndice(D, "prepara"), cris = construirIndice(D, "gerente"), ve = construirIndice(D, "ve");
     assert.equal(pablo.cerrada("2026-12-2"), false);
     assert.equal(pablo.cerrada("2026-12-1"), true, "presentada: Pablo no edita");
     assert.equal(pablo.cerrada("2026-12-1", true), false, "pero sí comenta");
     assert.equal(cris.cerrada("2026-12-1"), false, "Cristóbal sí corrige en revisión");
-    assert.equal(jes.cerrada("2026-12-2"), true, "Jessica no arma la nómina");
+    assert.equal(ve.cerrada("2026-12-2"), true, "quien solo ve no arma la nómina");
     assert.deepEqual(pablo.pers(), ["2026-12-2", "2026-12-1", "2026-11-2"]);
   });
 
@@ -43,11 +43,19 @@ describe("nóminas: lógica de pantalla", () => {
     assert.equal(I.parte([I.F.c!], "BODETEK"), 200);
   });
 
+  it("aprobada = cerrada (los pagos se hacen fuera del software)", () => {
+    const D = datos({ quincenas: [{ id: "2026-12-1", estado: "con_jessica" }] });
+    for (const papel of ["prepara", "gerente"] as const) assert.equal(construirIndice(D, papel).cerrada("2026-12-1"), true, papel);
+    assert.equal(ET[construirIndice(D, "gerente").etapa("2026-12-1")], "Aprobada");
+    assert.equal(PASOS.length, 2);
+  });
+
   it("pasos del flujo y textos de aviso", () => {
     const ev = (id: number, accion: "presentar" | "devolver_pablo" | "aprobar", nota = "") =>
       ({ id, p: "2026-12-1", accion, estado: "revision" as const, nota, total: null, documentos: null, por: null, en: "2026-12-22T15:00:00Z" });
     const h = pasosHechos([ev(1, "presentar"), ev(2, "devolver_pablo", "falta folio")], "2026-12-1");
     assert.equal(h.devuelta?.nota, "falta folio");
-    assert.match(textoAviso("aprobar", "2026-12-1", "3 documentos").txt, /Jessica.*No pagues todavía/);
+    assert.match(textoAviso("aprobar", "2026-12-1", "3 documentos").txt, /^Pablo, .*aprobó.*Quedó cerrada/);
+    assert.equal(textoAviso("pagar", "2026-12-1", "x").txt, "", "ya no hay pasos de pago");
   });
 });

@@ -80,25 +80,25 @@ export const calzaProv = (n0: string, p: string) => {
 export const PASOS: [string, string][] = [
   ["Pablo Rodríguez", "prepara y presenta"],
   ["Cristóbal Ditton", "aprueba la nómina"],
-  ["Jessica Celedón", "prepara los pagos"],
-  ["Cristóbal Ditton", "autoriza el pago"],
-  ["Jessica Celedón", "paga"],
 ];
+/**
+ * Etapa de cada estado de la base. Los pagos no se hacen en el software (decisión de Cristóbal, 22-12-2026):
+ * al aprobar, la base deja la quincena en "con_jessica", que aquí es "Aprobada" (cerrada: la base no deja
+ * cambiarla). Los estados 4 a 6 ya no se usan; se muestran igual como aprobada.
+ */
 export const ETAPA: Record<EstadoQuincena, number> = {
   historica: 0,
   preparacion: 1,
   revision: 2,
   con_jessica: 3,
-  por_autorizar: 4,
-  autorizada: 5,
-  pagada: 6,
+  por_autorizar: 3,
+  autorizada: 3,
+  pagada: 3,
 };
-export const ET = ["Histórica", "En preparación", "En revisión de Cristóbal", "Con Jessica", "Por autorizar", "Pago autorizado", "Pagada"];
+export const ET = ["Histórica", "En preparación", "En revisión de Cristóbal", "Aprobada"];
 
 /** Pablo y Cristóbal arman la nómina. */
 export const arma = (papel: Papel | null) => papel === "gerente" || papel === "prepara";
-/** Jessica y Cristóbal manejan cuentas y pagos. */
-export const paga = (papel: Papel | null) => papel === "gerente" || papel === "paga";
 
 /** Una gasto = un documento, o cada movimiento si es una caja chica conectada. */
 export type Gasto = {
@@ -311,13 +311,10 @@ export function pasosHechos(eventos: Evento[], p: string) {
   return {
     presentada: ult("presentar"),
     aprobada: ult("aprobar"),
-    preparada: ult("preparar"),
-    autorizada: ult("autorizar"),
-    pagada: ult("pagar"),
     /** Última devolución, si es lo último que pasó. */
     devuelta: (() => {
       const x = E.at(-1);
-      return x && (x.accion === "devolver_pablo" || x.accion === "devolver_jessica") ? x : undefined;
+      return x && x.accion === "devolver_pablo" ? x : undefined;
     })(),
   };
 }
@@ -372,17 +369,9 @@ export function textoAviso(accion: string, p: string, total: string, nota = ""):
     case "presentar":
       return { a: "Cristóbal", txt: `Cristóbal, la nómina ${e} está lista para tu revisión: ${total}.` };
     case "aprobar":
-      return { a: "Jessica", txt: `Jessica, Cristóbal aprobó la nómina ${e}: ${total}. Prepara los pagos y avísale para que los autorice. No pagues todavía.` };
-    case "preparar":
-      return { a: "Cristóbal", txt: `Cristóbal, los pagos de la nómina ${e} están preparados: ${total}. Falta tu autorización para pagar.` };
-    case "autorizar":
-      return { a: "Jessica", txt: `Jessica, Cristóbal autorizó el pago de la nómina ${e}: ${total}. Ya puedes pagar.` };
+      return { a: "Pablo", txt: `Pablo, Cristóbal aprobó la nómina ${e}: ${total}. Quedó cerrada.` };
     case "devolver_pablo":
       return { a: "Pablo", txt: `Pablo, Cristóbal devolvió la nómina ${e}: ${nota}` };
-    case "devolver_jessica":
-      return { a: "Jessica", txt: `Jessica, no pagues la nómina ${e}. Cristóbal la devolvió: ${nota}` };
-    case "pagar":
-      return { a: "Cristóbal", txt: `Cristóbal, la nómina ${e} quedó pagada: ${total}.` };
     default:
       return { a: "", txt: "" };
   }

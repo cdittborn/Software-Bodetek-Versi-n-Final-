@@ -1,14 +1,13 @@
 "use client";
 
 /**
- * Nóminas: ventanas (agregar documento, importar, movimiento de caja, proveedor, cuenta, regla, pasos del flujo…).
+ * Nóminas: ventanas (agregar documento, importar, movimiento de caja, proveedor, regla, pasos del flujo…).
  * Mismo contenido que las del sistema anterior; al guardar, la base revisa permisos y bloqueos.
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { useAcciones } from "@/components/nominas/acciones";
 import { Boton, Campo, Chips, claseInput, Enlaces, Modal, Nota, Pie, SubirDoc, type Dialogo } from "@/components/nominas/comunes";
 import { totTxt } from "@/components/nominas/PaginaNominas";
-import { useCuentasCompletas } from "@/components/nominas/VistaPagos";
 import * as G from "@/lib/nominas/guardar";
 import {
   CAJA_PROV,
@@ -52,8 +51,6 @@ export function Dialogos({ dlg, yo }: { dlg: Dialogo; yo: string }) {
       return <DMov id={dlg.id} />;
     case "prov":
       return <DProv id={dlg.id} />;
-    case "cuenta":
-      return <DCuenta nombre={dlg.nombre} />;
     case "regla":
       return <DRegla id={dlg.id} eje={dlg.eje} />;
     case "nota":
@@ -616,7 +613,7 @@ function DMov({ id }: { id: string | null }) {
   );
 }
 
-// ---- Proveedor, cuenta y regla -------------------------------------------------------------------
+// ---- Proveedor y regla --------------------------------------------------------------------------
 
 function DProv({ id }: { id: string | null }) {
   const A = useAcciones();
@@ -659,57 +656,6 @@ function DProv({ id }: { id: string | null }) {
       </div>
       <Err t={err} />
       <Pie onCancel={cerrar} onOk={() => void ok()} ocupado={A.ocupado} />
-    </Modal>
-  );
-}
-
-function DCuenta({ nombre }: { nombre: string }) {
-  const A = useAcciones();
-  const { I, cerrar } = A;
-  const prov = I.provDe(nombre);
-  const { cuentas, clave, error } = useCuentasCompletas();
-  const c = cuentas?.find((x) => x.proveedorId === prov?.id);
-  const [editado, setV] = useState<Record<string, string> | null>(null);
-  const v =
-    editado ??
-    (cuentas ? { titular: c?.titular ?? "", rut: c?.rut ?? "", banco: c?.banco ?? "", tipo: c?.tipo ?? "", numero: c?.numero ?? "", mail: c?.mail ?? "", nota: c?.nota ?? "" } : null);
-  const [err, setErr] = useState("");
-  const ok = async () => {
-    if (!prov || !v) return;
-    const rut = rutFmt(v.rut ?? "");
-    if (rut && !rutOk(rut)) return setErr("El dígito verificador del RUT no calza.");
-    if (await A.correr(() => G.guardarCuenta({ proveedorId: prov.id, titular: v.titular!, rut, banco: v.banco!, tipo: v.tipo!, numero: v.numero!.trim(), mail: v.mail!.trim(), nota: v.nota! }), "Cuenta guardada."))
-      cerrar();
-  };
-  const campo = (k: string, t: string, ancho = "sm:col-span-2") => (
-    <Campo key={k} etiqueta={t} ancho={ancho}>
-      <input className={claseInput} autoComplete="off" value={v?.[k] ?? ""} onChange={(e) => setV({ ...v!, [k]: e.target.value })} />
-    </Campo>
-  );
-  return (
-    <Modal titulo={`Cuenta de ${nombre}`} onClose={cerrar}>
-      {error ? (
-        <Nota mal>{error}</Nota>
-      ) : !v ? (
-        <p>Cargando…</p>
-      ) : (
-        <>
-          {!clave && <Nota mal>Falta configurar la clave para cifrar las cuentas (NOMINAS_CLAVE_CUENTAS). No se puede guardar el número todavía.</Nota>}
-          {c?.ilegible && <Nota mal>El número guardado no se puede leer. Escríbelo de nuevo.</Nota>}
-          <div className="grid grid-cols-6 gap-3">
-            {campo("titular", "Titular", "sm:col-span-4")}
-            {campo("rut", "RUT del titular")}
-            {campo("banco", "Banco")}
-            {campo("tipo", "Tipo de cuenta")}
-            {campo("numero", "Número")}
-            {campo("mail", "Correo", "sm:col-span-6")}
-            {campo("nota", "Nota", "sm:col-span-6")}
-          </div>
-          <p className="mt-2 text-sm text-neutral-600">El número se guarda cifrado. Pablo y Constanza solo ven el banco y los últimos dígitos.</p>
-        </>
-      )}
-      <Err t={err} />
-      <Pie onCancel={cerrar} onOk={() => void ok()} ocupado={A.ocupado || !v || !clave} />
     </Modal>
   );
 }
@@ -886,10 +832,6 @@ const TITULOS: Record<AccionFlujo, string> = {
   retirar: "Retirar para corregir",
   aprobar: "Aprobar nómina",
   devolver_pablo: "Devolver a Pablo",
-  preparar: "Pagos preparados",
-  autorizar: "Autorizar pago",
-  devolver_jessica: "Devolver a Jessica",
-  pagar: "Marcar como pagada",
 };
 
 function DPaso({ accion, yo }: { accion: AccionFlujo; yo: string }) {
@@ -897,17 +839,12 @@ function DPaso({ accion, yo }: { accion: AccionFlujo; yo: string }) {
   const { I, per, cerrar, nombreDe, abrir } = A;
   const [nota, setNota] = useState("");
   const [err, setErr] = useState("");
-  const conNota = accion === "devolver_pablo" || accion === "devolver_jessica";
+  const conNota = accion === "devolver_pablo";
   const total = totTxt(I, per);
   const yoNombre = nombreDe(yo);
   const obs = I.docsDe(per)
     .flatMap(([id, f]) => [id, ...(f.caja ? I.movs(f.caja).map((x) => x[0]) : [])])
     .filter((id) => I.obsDe[id]).length;
-  const roto = I.D.rotos[per];
-  const sinCuenta = [...new Set(I.docsDe(per).filter(([, f]) => pagar(f)).map((x) => x[1].prov))].filter((n) => {
-    const p = I.provDe(n);
-    return !p || !I.D.cuentas.find((c) => c.proveedorId === p.id && c.ultimos);
-  });
   let cuerpo: ReactNode = null;
   let bloqueo = "";
   let okTxt = TITULOS[accion];
@@ -917,23 +854,8 @@ function DPaso({ accion, yo }: { accion: AccionFlujo; yo: string }) {
     okTxt = "Presentar";
   } else if (accion === "aprobar") {
     if (obs) bloqueo = `Observaciones abiertas: ${obs}. Márcalas resueltas o devuelve la nómina a Pablo.`;
-    else cuerpo = <p className="mb-4 mt-3">Esta aprobación corresponde a Cristóbal Ditton y queda registrada con tu cuenta{yoNombre ? `, ${yoNombre}` : ""}. Después pasa a Jessica.</p>;
-    okTxt = "Aprobar y enviar a Jessica";
-  } else if (accion === "preparar") {
-    cuerpo = (
-      <>
-        {sinCuenta.length > 0 && <Nota>Sin cuenta bancaria registrada: {sinCuenta.join(", ")}.</Nota>}
-        <p className="mb-4 mt-3">Cristóbal recibe la autorización final. No pagues hasta que la dé.</p>
-      </>
-    );
-    okTxt = "Pedir autorización";
-  } else if (accion === "autorizar") {
-    if (roto) bloqueo = roto;
-    else cuerpo = <p className="mb-4 mt-3">Esta autorización corresponde a Cristóbal Ditton y queda registrada con tu cuenta{yoNombre ? `, ${yoNombre}` : ""}. Jessica podrá pagar.</p>;
-  } else if (accion === "pagar") {
-    if (roto) bloqueo = roto;
-    else cuerpo = <p className="mb-4 mt-3">Confirma que hiciste todas las transferencias de esta nómina. Los documentos quedan como pagados.</p>;
-    okTxt = "Ya pagué";
+    else cuerpo = <p className="mb-4 mt-3">Esta aprobación corresponde a Cristóbal Ditton y queda registrada con tu cuenta{yoNombre ? `, ${yoNombre}` : ""}. La quincena queda cerrada: ya no se podrá cambiar.</p>;
+    okTxt = "Aprobar y cerrar";
   }
   const ok = async () => {
     if (conNota && !nota.trim()) return setErr("Escribe el motivo.");
@@ -948,7 +870,7 @@ function DPaso({ accion, yo }: { accion: AccionFlujo; yo: string }) {
       {!conNota && <Resumen />}
       {conNota ? (
         <label className="my-3.5 block text-sm text-neutral-600">
-          {accion === "devolver_pablo" ? "Qué debe corregir" : "Qué debe revisar"}
+          Qué debe corregir
           <textarea className={claseInput} rows={3} value={nota} onChange={(e) => setNota(e.target.value)} />
         </label>
       ) : bloqueo ? (

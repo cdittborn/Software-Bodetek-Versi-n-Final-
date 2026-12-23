@@ -1,7 +1,7 @@
 /**
  * Quién ve Nóminas y qué hace. Lo decide la base (nomina_papel): el Gerente General hace todo; Pablo
- * prepara; Jessica prepara los pagos y paga; Constanza solo ve. Si la función todavía no existe (falta el
- * SQL) o hay un error, nadie la ve.
+ * prepara y presenta; Constanza (y por ahora Jessica) solo ven. Los pagos no se hacen en el software.
+ * Si la función todavía no existe (falta el SQL) o hay un error, nadie la ve.
  */
 import type { Papel } from "@/lib/nominas/tipos";
 
@@ -13,7 +13,9 @@ export async function papelNominas(supabase: ClienteRpc): Promise<Papel | null> 
   try {
     const { data, error } = await supabase.rpc("nomina_papel");
     if (error) return null;
-    return data === "gerente" || data === "prepara" || data === "paga" || data === "ve" ? data : null;
+    // "paga" (quien pagaba) ya no existe en el software: si alguien quedó así en la base, solo ve.
+    if (data === "paga") return "ve";
+    return data === "gerente" || data === "prepara" || data === "ve" ? data : null;
   } catch {
     return null;
   }

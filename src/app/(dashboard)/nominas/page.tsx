@@ -8,8 +8,8 @@ import { getAuthUser } from "@/lib/supabase/sesion";
 export const metadata = { title: "Nóminas" };
 
 /**
- * Nóminas: cierre de nómina por quincena (Pablo prepara → Cristóbal aprueba → Jessica prepara pagos →
- * Cristóbal autoriza → Jessica paga). La ven solo Cristóbal, Pablo, Jessica y Constanza.
+ * Nóminas: cierre de nómina por quincena (Pablo prepara y presenta → Cristóbal aprueba, y queda cerrada,
+ * o devuelve). Los pagos se hacen fuera del software. La ven solo Cristóbal, Pablo, Jessica y Constanza.
  */
 export default async function NominasPage() {
   const user = await getAuthUser();

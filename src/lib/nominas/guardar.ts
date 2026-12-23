@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { esErrorDeConexion, MENSAJE_SIN_CONEXION } from "@/lib/fachadas/errorConexion";
 import { cargarNominas, MENSAJE_FALTA_SQL_NOMINAS } from "@/lib/nominas/cargar";
 import { CARPETA_NOMINAS, MAX_MB, TIPOS_ARCHIVO } from "@/lib/nominas/rutas";
-import type { AccionFlujo, Caja, Cuenta, DatosNominas, Doc, Mov, Proveedor, Regla } from "@/lib/nominas/tipos";
+import type { AccionFlujo, Caja, DatosNominas, Doc, Mov, Proveedor, Regla } from "@/lib/nominas/tipos";
 
 type ErrorBase = { message?: string; code?: string } | null;
 
@@ -308,23 +308,4 @@ export async function quitarArchivo(id: string): Promise<void> {
     if (esErrorDeConexion(err)) throw new Error(MENSAJE_SIN_CONEXION);
     throw err;
   }
-}
-
-// ---- Cuentas bancarias (pasan por el servidor, que cifra el número) ----------------------------
-
-export async function leerCuentas(): Promise<{ cuentas: (Cuenta & { ilegible: boolean })[]; claveConfigurada: boolean }> {
-  const res = await fetch("/api/nominas/cuentas", { cache: "no-store" });
-  const data = (await res.json().catch(() => ({}))) as { cuentas?: (Cuenta & { ilegible: boolean })[]; claveConfigurada?: boolean; error?: string };
-  if (!res.ok) throw new Error(data.error ?? "No se pudieron leer las cuentas");
-  return { cuentas: data.cuentas ?? [], claveConfigurada: !!data.claveConfigurada };
-}
-
-export async function guardarCuenta(c: Omit<Cuenta, "ultimos">): Promise<void> {
-  const res = await fetch("/api/nominas/cuentas", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(c),
-  });
-  const data = (await res.json().catch(() => ({}))) as { error?: string };
-  if (!res.ok) throw new Error(data.error ?? "No se pudo guardar la cuenta");
 }

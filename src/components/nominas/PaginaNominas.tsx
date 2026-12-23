@@ -6,11 +6,10 @@ import { Boton, Nota, NominasCtx, useNominas, type Ctx, type Dialogo } from "@/c
 import { Dialogos } from "@/components/nominas/Dialogos";
 import { VistaCaja } from "@/components/nominas/VistaCaja";
 import { VistaNomina } from "@/components/nominas/VistaNomina";
-import { VistaPagos } from "@/components/nominas/VistaPagos";
 import { VistaProveedores, VistaReglas } from "@/components/nominas/VistaConfig";
 import { VistaRevisar } from "@/components/nominas/VistaRevisar";
 import { recargar } from "@/lib/nominas/guardar";
-import { arma, construirIndice, ETAPA, paga, PASOS, pasosHechos, pagar, sum } from "@/lib/nominas/logica";
+import { arma, construirIndice, ETAPA, PASOS, pasosHechos, pagar, sum } from "@/lib/nominas/logica";
 import { clp, etiqueta } from "@/lib/nominas/motor";
 import type { AccionFlujo, DatosNominas, Evento, Papel } from "@/lib/nominas/tipos";
 import { cn } from "@/lib/utils";
@@ -19,7 +18,6 @@ const VISTAS: [string, string][] = [
   ["nomina", "Nómina"],
   ["caja", "Caja chica"],
   ["revisar", "Revisar"],
-  ["pagos", "Pagos"],
   ["proveedores", "Proveedores"],
   ["reglas", "Reglas"],
 ];
@@ -35,7 +33,7 @@ export function PaginaNominas({ datos: inicial, papel, yo }: { datos: DatosNomin
   const [cajaN, setCajaN] = useState(0);
   const I = useMemo(() => construirIndice(datos, papel), [datos, papel]);
   const P = I.pers();
-  const [per, setPer] = useState(() => P.find((p) => ETAPA[I.est[p]!] >= 1 && ETAPA[I.est[p]!] <= 5 && I.docsDe(p).length) ?? P[0] ?? "");
+  const [per, setPer] = useState(() => P.find((p) => ETAPA[I.est[p]!] >= 1 && ETAPA[I.est[p]!] <= 2 && I.docsDe(p).length) ?? P[0] ?? "");
 
   // Pestaña según el #ancla, como en el sistema anterior.
   useEffect(() => {
@@ -156,7 +154,7 @@ export function PaginaNominas({ datos: inicial, papel, yo }: { datos: DatosNomin
           </div>
         </nav>
         <div className="mx-auto max-w-[1240px] px-4 pb-24 pt-5 sm:px-6">
-          {papel === "ve" && <p className="mb-4 text-sm text-neutral-600">Puedes ver la nómina; los cambios los hacen Pablo, Cristóbal y Jessica.</p>}
+          {papel === "ve" && <p className="mb-4 text-sm text-neutral-600">Puedes ver la nómina; los cambios los hacen Pablo y Cristóbal.</p>}
           {!yaPer ? (
             <div className="rounded-lg border border-neutral-200 p-5">
               <h2 className="text-xl font-semibold">Aún no hay quincenas</h2>
@@ -166,8 +164,6 @@ export function PaginaNominas({ datos: inicial, papel, yo }: { datos: DatosNomin
             <VistaCaja />
           ) : vista === "revisar" ? (
             <VistaRevisar />
-          ) : vista === "pagos" ? (
-            <VistaPagos />
           ) : vista === "proveedores" ? (
             <VistaProveedores />
           ) : vista === "reglas" ? (
@@ -182,14 +178,13 @@ export function PaginaNominas({ datos: inicial, papel, yo }: { datos: DatosNomin
   );
 }
 
-/** Barra del flujo: Pablo → Cristóbal → Jessica → Cristóbal → Jessica, con los botones de cada etapa. */
+/** Barra del flujo: Pablo prepara y presenta → Cristóbal aprueba (y queda cerrada) o devuelve. */
 export function Flujo() {
   const { I, papel, per, abrir, nombreDe, correr } = useNominas();
   const e = I.etapa(per);
   if (!e) return <p className="mb-3.5 text-neutral-600">Quincena histórica, anterior al flujo de aprobación.</p>;
   const h = pasosHechos(I.D.eventos, per);
-  const marcas: (Evento | undefined)[] = [h.presentada, h.aprobada, h.preparada, h.autorizada, h.pagada];
-  const roto = I.D.rotos[per];
+  const marcas: (Evento | undefined)[] = [h.presentada, h.aprobada];
   const obs = I.docsDe(per).flatMap(([id, f]) => [id, ...(f.caja ? I.movs(f.caja).map((x) => x[0]) : [])]).filter((id) => I.obsDe[id]).length;
   const ger = papel === "gerente";
   const B = (accion: AccionFlujo, t: string, pri = false) => (
@@ -198,14 +193,13 @@ export function Flujo() {
     </Boton>
   );
   const esp = (n: string) => <span className="text-neutral-600">Esperando a {n}.</span>;
-  const p = (a: AccionFlujo) => a;
   let botones: React.ReactNode = null;
   if (papel && papel !== "ve") {
-    if (e === 1) botones = arma(papel) ? B(p("presentar"), h.devuelta ? "Volver a presentar a Cristóbal" : "Presentar a Cristóbal", true) : esp("Pablo");
+    if (e === 1) botones = arma(papel) ? B("presentar", h.devuelta ? "Volver a presentar a Cristóbal" : "Presentar a Cristóbal", true) : esp("Pablo");
     else if (e === 2)
       botones = (
         <>
-          {ger ? [B(p("aprobar"), "Aprobar nómina", true), B(p("devolver_pablo"), "Devolver a Pablo")] : esp("Cristóbal")}
+          {ger ? [B("aprobar", "Aprobar nómina", true), B("devolver_pablo", "Devolver a Pablo")] : esp("Cristóbal")}
           {arma(papel) && (
             <Boton onClick={() => void correr(() => import("@/lib/nominas/guardar").then((m) => m.pasoFlujo(per, "retirar")), "Retirada. Ya se puede corregir.")}>
               Retirar para corregir
@@ -213,24 +207,12 @@ export function Flujo() {
           )}
         </>
       );
-    else if (e === 3) botones = <>{paga(papel) ? B(p("preparar"), "Pagos preparados", true) : esp("Jessica")}{ger && B(p("devolver_pablo"), "Devolver a Pablo")}</>;
-    else if (e === 4)
-      botones = ger ? (
-        <>
-          {B(p("autorizar"), "Autorizar pago", true)}
-          {B(p("devolver_jessica"), "Devolver a Jessica")}
-          {B(p("devolver_pablo"), "Devolver a Pablo")}
-        </>
-      ) : (
-        esp("Cristóbal")
-      );
-    else if (e === 5) botones = <>{paga(papel) && B(p("pagar"), "Ya pagué", true)}{ger && B(p("devolver_jessica"), "Revocar autorización")}</>;
   }
   return (
     <section className="mb-7">
-      <ol className="grid grid-cols-1 gap-1 sm:grid-cols-5">
+      <ol className="grid grid-cols-1 gap-1 sm:grid-cols-2">
         {PASOS.map(([n, t], i) => {
-          const hecho = i + 1 < e || (e >= 5 && i === 3) || e === 6;
+          const hecho = i + 1 < e;
           const ahora = i + 1 === e;
           return (
             <li
@@ -244,21 +226,21 @@ export function Flujo() {
               <b className="block">{n}</b>
               <span className="block">{t}</span>
               <small className="block min-h-[1.35em] text-[13px] opacity-90">
-                {hecho && marcas[i] ? `${nombreDe(marcas[i]!.por) || ""}${nombreDe(marcas[i]!.por) ? ", " : ""}${fechaCorta(marcas[i]!.en)}` : ahora ? (e === 5 ? "Puede pagar" : "Le toca ahora") : ""}
+                {hecho && marcas[i] ? `${nombreDe(marcas[i]!.por) || ""}${nombreDe(marcas[i]!.por) ? ", " : ""}${fechaCorta(marcas[i]!.en)}` : ahora ? "Le toca ahora" : ""}
               </small>
             </li>
           );
         })}
       </ol>
-      {e === 6 && <Nota>Pagada{h.pagada ? ` (${nombreDe(h.pagada.por) || "registrado"}, ${fechaCorta(h.pagada.en)})` : ""}.</Nota>}
-      {h.devuelta && (e === 1 || e === 3) && (
+      {e === 3 && (
         <Nota>
-          <b>Devuelta por Cristóbal:</b> {h.devuelta.nota} <span className="text-sm opacity-80">{fechaCorta(h.devuelta.en)}</span>
+          <b>Aprobada y cerrada</b>
+          {h.aprobada ? ` (${nombreDe(h.aprobada.por) || "Cristóbal"}, ${fechaCorta(h.aprobada.en)})` : ""}. Ya no se puede cambiar.
         </Nota>
       )}
-      {roto && (
-        <Nota mal>
-          <b>{roto}</b>
+      {h.devuelta && e === 1 && (
+        <Nota>
+          <b>Devuelta por Cristóbal:</b> {h.devuelta.nota} <span className="text-sm opacity-80">{fechaCorta(h.devuelta.en)}</span>
         </Nota>
       )}
       {obs > 0 && <Nota>{obs === 1 ? "1 documento observado" : `${obs} documentos observados`} por Cristóbal.</Nota>}

@@ -1,6 +1,6 @@
 /**
  * Nóminas: leer todo de la base (sirve en el servidor y en el navegador). La base solo entrega lo que la
- * persona puede ver; las cuentas completas no se leen aquí (solo banco, tipo y últimos dígitos).
+ * persona puede ver. (Las cuentas bancarias no se usan: los pagos se hacen fuera del software.)
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
@@ -8,7 +8,6 @@ import type {
   Archivo,
   Caja,
   CentroCosto,
-  CuentaResumen,
   DatosNominas,
   Doc,
   Enlace,
@@ -147,7 +146,7 @@ async function todas(supabase: SupabaseClient, tabla: string, columnas: string, 
 }
 
 export async function cargarNominas(supabase: SupabaseClient): Promise<DatosNominas> {
-  const [quincenas, docs, movs, cajas, provs, reglas, obs, eventos, archivos, cuentas, personas] = await Promise.all([
+  const [quincenas, docs, movs, cajas, provs, reglas, obs, eventos, archivos, personas] = await Promise.all([
     todas(supabase, "nomina_quincenas", "id, estado", "id"),
     todas(supabase, "nomina_documentos", "*", "orden"),
     todas(supabase, "nomina_caja_movimientos", "*", "n"),
@@ -157,18 +156,9 @@ export async function cargarNominas(supabase: SupabaseClient): Promise<DatosNomi
     supabase.from("nomina_observaciones").select("*").is("resuelta_en", null),
     todas(supabase, "nomina_eventos", "*", "id"),
     todas(supabase, "nomina_archivos", "id, documento_id, movimiento_id, nombre_archivo", "creado_en"),
-    supabase.rpc("nomina_cuentas_resumen"),
     supabase.rpc("nomina_personas"),
   ]);
   const Q: Quincena[] = quincenas.map((r) => ({ id: s(r.id), estado: s(r.estado) as EstadoQuincena }));
-  const activas = Q.filter((q) => ["con_jessica", "por_autorizar", "autorizada"].includes(q.estado));
-  const rotos: Record<string, string> = {};
-  await Promise.all(
-    activas.map(async (q) => {
-      const { data } = await supabase.rpc("nomina_roto", { p_quincena: q.id });
-      if (typeof data === "string" && data) rotos[q.id] = data;
-    }),
-  );
   return {
     quincenas: Q,
     docs: docs.map(mapDoc),
@@ -179,10 +169,6 @@ export async function cargarNominas(supabase: SupabaseClient): Promise<DatosNomi
     obs: ((obs.data ?? []) as Fila[]).map(mapObs),
     eventos: eventos.map(mapEvento),
     archivos: archivos.map(mapArchivo),
-    cuentas: ((cuentas.data ?? []) as Fila[]).map(
-      (r): CuentaResumen => ({ proveedorId: s(r.proveedor_id), banco: s(r.banco), tipo: s(r.tipo), ultimos: s(r.ultimos), rut: s(r.rut), nota: s(r.nota) }),
-    ),
-    personas: ((personas.data ?? []) as Fila[]).map((r): Persona => ({ id: s(r.usuario_id), nombre: s(r.nombre), papel: s(r.papel) as Papel })),
-    rotos,
+    personas: ((personas.data ?? []) as Fila[]).map((r): Persona => ({ id: s(r.usuario_id), nombre: s(r.nombre), papel: (s(r.papel) === "paga" ? "ve" : s(r.papel)) as Papel })),
   };
 }

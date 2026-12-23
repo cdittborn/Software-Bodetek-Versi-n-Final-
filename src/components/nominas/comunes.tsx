@@ -17,7 +17,6 @@ export type Dialogo =
   | { tipo: "importar" }
   | { tipo: "mov"; id: string | null }
   | { tipo: "prov"; id: string | null }
-  | { tipo: "cuenta"; nombre: string }
   | { tipo: "regla"; id: string | null; eje: "cc" | "cat" | "pm" }
   | { tipo: "nota"; titulo: string; etiqueta: string; valor?: string; ok: (t: string) => Promise<void> | void; obligatorio?: boolean }
   | { tipo: "aviso"; a: string; txt: string }

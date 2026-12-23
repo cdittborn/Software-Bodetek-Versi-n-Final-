@@ -3,16 +3,14 @@
 import { useState } from "react";
 import { useAcciones } from "@/components/nominas/acciones";
 import { Boton, Chip } from "@/components/nominas/comunes";
-import { textoCuenta, useCuentasCompletas } from "@/components/nominas/VistaPagos";
 import { ordenarReglas } from "@/lib/nominas/guardar";
-import { arma, calzaProv, catTxt, nuevo, paga, sum } from "@/lib/nominas/logica";
+import { arma, calzaProv, catTxt, nuevo, sum } from "@/lib/nominas/logica";
 import { clp, orden, sugerir } from "@/lib/nominas/motor";
 import type { Eje } from "@/lib/nominas/tipos";
 
 export function VistaProveedores() {
   const A = useAcciones();
   const { I, papel } = A;
-  const completas = useCuentasCompletas();
   const L = [...I.provs].sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
   return (
     <section>
@@ -25,7 +23,7 @@ export function VistaProveedores() {
           </Boton>
         )}
       </div>
-      <p className="text-sm text-neutral-600">Proveedores de la nómina. Los editan Pablo y Cristóbal; las cuentas bancarias, Cristóbal y Jessica.</p>
+      <p className="text-sm text-neutral-600">Proveedores de la nómina. Los editan Pablo y Cristóbal.</p>
       <div className="mt-3 overflow-x-auto">
         <table className="w-full border-collapse">
           <thead>
@@ -34,7 +32,6 @@ export function VistaProveedores() {
               <th className="p-2">RUT</th>
               <th className="p-2 text-right">Documentos</th>
               <th className="p-2 text-right">Neto</th>
-              <th className="p-2">Cuenta</th>
             </tr>
           </thead>
           <tbody>
@@ -45,8 +42,6 @@ export function VistaProveedores() {
                   .filter((m) => p.caja && calzaProv(m.empresa, p.nombre))
                   .map((m) => ({ neto: m.monto })),
               ];
-              const c = completas.cuentas?.find((x) => x.proveedorId === p.id) ?? I.D.cuentas.find((x) => x.proveedorId === p.id);
-              const tiene = c && ("numero" in c ? c.numero : c.ultimos);
               return (
                 <tr key={p.id} className="border-b border-neutral-200 align-top">
                   <td className="p-2">
@@ -64,15 +59,6 @@ export function VistaProveedores() {
                   <td className="whitespace-nowrap p-2">{p.rut}</td>
                   <td className="p-2 text-right">{X.length}</td>
                   <td className="p-2 text-right">{clp(sum(X, "neto"))}</td>
-                  <td className="p-2">
-                    {paga(papel) ? (
-                      <Boton lnk className="!p-0" onClick={() => A.abrir({ tipo: "cuenta", nombre: p.nombre })}>
-                        {tiene ? c!.banco || "Ver" : "Completar"}
-                      </Boton>
-                    ) : (
-                      <span className="text-sm text-neutral-600">{tiene ? textoCuenta(c) : "Sin cuenta"}</span>
-                    )}
-                  </td>
                 </tr>
               );
             })}
