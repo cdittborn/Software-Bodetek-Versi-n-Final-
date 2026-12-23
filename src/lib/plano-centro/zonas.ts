@@ -10,6 +10,18 @@
 export const ANCHO_PLANO = 1594;
 export const ALTO_PLANO = 945;
 
+/**
+ * Franja entre las construcciones y la calle Víctor Jara (vereda y jardines), que el plano simplificado de
+ * Fachadas no tiene. Sale del plano completo (PLANO ACTUALIZADO DE BODETEK, abril 2025). Solo se dibuja en el
+ * plano de Jardines: en ese plano la calle se dibuja más angosta, pegada al borde, para que la franja quepa.
+ */
+export const FRANJA_VICTOR_JARA = {
+  calle: { x: 0, y: 50, ancho: 26, alto: 802 },
+  franja: { x: 26, y: 50, ancho: 60, alto: 802 },
+  /** Entrada N°26 (entre las bodegas 2A/2B y los locales). */
+  entradaN26: { x: 80, y: 500 },
+} as const;
+
 /** Lo más chico que puede quedar una zona (en unidades del plano). */
 export const LADO_MINIMO = 8;
 

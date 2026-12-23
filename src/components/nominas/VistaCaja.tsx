@@ -60,7 +60,7 @@ export function VistaCaja() {
     <>
       {top}
       <section className="mb-7">
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] rounded-lg bg-[#eef2ff]">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] rounded-lg bg-[#f4f2ef]">
           <div className="px-4 py-4">
             Caja chica N°{n}
             <strong className="block text-[27px] font-bold">{clp(t)}</strong>
@@ -109,7 +109,7 @@ export function VistaCaja() {
             {c.url && (
               <>
                 {" "}
-                <a className="text-sm text-[#1240e0] hover:underline" href={c.url} target="_blank" rel="noopener noreferrer">
+                <a className="text-sm text-[#c8102e] hover:underline" href={c.url} target="_blank" rel="noopener noreferrer">
                   Planilla de la caja
                 </a>
               </>
@@ -215,7 +215,7 @@ function SubirMov({ id, p }: { id: string; p?: string }) {
   if (p) return <Subir id={id} p={p} />;
   if (!arma(A.papel)) return null;
   return (
-    <label className="relative inline-flex cursor-pointer items-center overflow-hidden px-1.5 py-1 text-sm font-medium text-[#1240e0] hover:underline">
+    <label className="relative inline-flex cursor-pointer items-center overflow-hidden px-1.5 py-1 text-sm font-medium text-[#c8102e] hover:underline">
       Subir doc
       <input
         type="file"

@@ -19,7 +19,7 @@ export function Comentario({ id, x, p }: { id: string; x: Doc | Mov; p: string }
   return (
     <>
       {x.com && (
-        <div className="mt-1.5 rounded-md bg-[#eef2ff] px-2.5 py-1.5">
+        <div className="mt-1.5 rounded-md bg-[#f4f2ef] px-2.5 py-1.5">
           <b>Pablo:</b> {x.com}
         </div>
       )}
@@ -365,7 +365,7 @@ export function VistaNomina() {
                 const Y = G[n]!;
                 return (
                   <Fragment key={n}>
-                    <tr className="bg-[#eef2ff] font-semibold">
+                    <tr className="bg-[#f4f2ef] font-semibold">
                       <td className="p-2">
                         <input
                           type="checkbox"
@@ -425,7 +425,7 @@ export function VistaNomina() {
   return (
     <>
       <Flujo />
-      <section className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] rounded-lg bg-[#eef2ff]">
+      <section className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] rounded-lg bg-[#f4f2ef]">
         <div className="px-4 py-4">
           Total a pagar, con IVA<strong className="block text-[27px] font-bold">{clp(sum(T, pagar))}</strong>
           <span className="text-neutral-600">

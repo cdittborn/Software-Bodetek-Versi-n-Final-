@@ -13,6 +13,7 @@ import {
   ALTO_PLANO,
   ANCHO_PLANO,
   centroRect,
+  FRANJA_VICTOR_JARA,
   moverRect,
   rectEntre,
   rectValido,
@@ -110,6 +111,27 @@ export function FondoPlanoCentro() {
   );
 }
 
+/** Capa extra (solo Jardines): la franja entre las construcciones y la calle Víctor Jara. */
+function FranjaVictorJara() {
+  const { calle, franja, entradaN26 } = FRANJA_VICTOR_JARA;
+  return (
+    <g pointerEvents="none">
+      <rect x={0} y={franja.y} width={franja.x + franja.ancho} height={franja.alto} fill="#FFFFFF" />
+      <rect x={calle.x} y={calle.y} width={calle.ancho} height={calle.alto} fill="#E4E6EA" />
+      <text x={13} y={450} fill="#8A9099" fontSize={11} textAnchor="middle" transform="rotate(-90 13 450)">
+        CALLE VÍCTOR JARA
+      </text>
+      <rect x={franja.x} y={franja.y} width={franja.ancho} height={franja.alto} fill="#EEF3EA" />
+      <text x={56} y={300} fill="#9AA0A8" fontSize={9} textAnchor="middle" transform="rotate(-90 56 300)">
+        FRANJA VÍCTOR JARA
+      </text>
+      <text x={entradaN26.x} y={entradaN26.y} fill="#9AA0A8" fontSize={8} textAnchor="middle" transform={`rotate(-90 ${entradaN26.x} ${entradaN26.y})`}>
+        N°26
+      </text>
+    </g>
+  );
+}
+
 type Arrastre =
   | { tipo: "dibujar"; inicio: { x: number; y: number }; actual: { x: number; y: number } }
   | { tipo: "mover" | "tamano"; inicio: { x: number; y: number }; original: RectPlano };
@@ -125,6 +147,7 @@ export function PlanoCentro({
   onCambiarEdicion,
   compacto = false,
   zoomInicial = 1,
+  franjaVictorJara = false,
 }: {
   zonas: ZonaPlano[];
   /** Nombre del plano para lectores de pantalla (ej. "Plano de jardines"). */
@@ -139,6 +162,8 @@ export function PlanoCentro({
   /** Sin lupa ni clics: para mostrar dónde está algo. */
   compacto?: boolean;
   zoomInicial?: number;
+  /** Dibuja la franja entre las construcciones y la calle Víctor Jara (solo el plano de Jardines). */
+  franjaVictorJara?: boolean;
 }) {
   const svgRef = useRef<SVGSVGElement>(null);
   const cajaRef = useRef<HTMLDivElement>(null);
@@ -294,6 +319,7 @@ export function PlanoCentro({
           onPointerCancel={() => setArrastre(null)}
         >
           <FondoPlanoCentro />
+          {franjaVictorJara ? <FranjaVictorJara /> : null}
           <rect
             x={0}
             y={0}

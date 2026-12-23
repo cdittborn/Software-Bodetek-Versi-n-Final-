@@ -66,18 +66,41 @@ export function FichaPortico({
   const terminadas = historial(intervenciones).filter((i) => i.estado === "terminada");
   const portada =
     terminadas.map((i) => fotos.filter((f) => f.intervencionId === i.id && f.momento === "despues").at(-1)).find(Boolean) ?? null;
+  // "Subir foto" abre el trabajo donde va la foto: el último terminado (o el último registrado).
+  const trabajoParaFoto = terminadas[0] ?? historial(intervenciones)[0] ?? null;
+  const subirFoto = () => (trabajoParaFoto ? onAbrir(trabajoParaFoto.id) : onNueva());
 
   return (
     <div className="space-y-4">
       {/* Encabezado */}
       <section className="overflow-hidden rounded-xl border border-[#e6e3de] bg-white">
         <div className="grid sm:grid-cols-[220px_minmax(0,1fr)]">
-          <div className="aspect-[4/3] bg-[#eceae7] sm:aspect-auto">
+          <div className="flex flex-col bg-[#eceae7]">
             {portada ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={portada.src} alt="Foto del pórtico" className="h-full w-full object-cover" />
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={portada.src} alt="Foto del pórtico" className="aspect-[4/3] w-full flex-1 object-cover" />
+                {puedeEditar ? (
+                  <button type="button" onClick={subirFoto} className="inline-flex items-center justify-center gap-1 px-3 py-2 text-xs font-medium text-[#a4131f] hover:underline">
+                    <Camera className="size-3.5" /> Cambiar foto de portada
+                  </button>
+                ) : null}
+              </>
             ) : (
-              <div className="flex h-full min-h-32 items-center justify-center text-sm text-neutral-500">Sin foto</div>
+              <div className="flex min-h-40 flex-1 flex-col items-center justify-center gap-2 p-4 text-center">
+                <Camera className="size-6 text-neutral-400" aria-hidden />
+                <p className="text-sm font-medium text-neutral-700">Sin foto de portada</p>
+                <p className="text-xs text-neutral-600">La portada es la última foto «Después» de un trabajo terminado.</p>
+                {puedeEditar ? (
+                  <button
+                    type="button"
+                    onClick={subirFoto}
+                    className="inline-flex h-10 items-center gap-1 rounded-xl bg-[#e30613] px-3 text-sm font-semibold text-white"
+                  >
+                    <Camera className="size-4" /> Subir foto
+                  </button>
+                ) : null}
+              </div>
             )}
           </div>
           <div className="space-y-3 p-4">
@@ -213,6 +236,13 @@ export function FichaPortico({
       {/* Historial */}
       <section className="rounded-xl border border-[#e6e3de] bg-white p-4">
         <h2 className="mb-3 text-base font-semibold">Historial de intervenciones</h2>
+        <p className="mb-3 flex items-start gap-2 rounded-lg border border-[#e6e3de] bg-[#faf9f7] px-3 py-2 text-sm text-neutral-700">
+          <Camera className="mt-0.5 size-4 shrink-0 text-[#e30613]" aria-hidden />
+          <span>
+            <b>¿Dónde se suben las fotos?</b> Las fotos de <b>Antes</b> y <b>Después</b> van dentro de cada trabajo: tócalo en esta lista y, en
+            «Fotos», usa «Tomar foto» o «Elegir varias fotos». La última foto «Después» de un trabajo terminado queda como portada.
+          </span>
+        </p>
         <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Filtrar por parte">
           <Filtro activo={parte === null} onClick={() => setParte(null)}>
             Todas las partes

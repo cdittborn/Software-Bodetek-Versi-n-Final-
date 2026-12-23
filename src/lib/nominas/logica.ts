@@ -79,7 +79,7 @@ export const calzaProv = (n0: string, p: string) => {
 
 export const PASOS: [string, string][] = [
   ["Pablo Rodríguez", "prepara y presenta"],
-  ["Cristóbal Ditton", "aprueba la nómina"],
+  ["Cristóbal Dittborn", "aprueba la nómina"],
 ];
 /**
  * Etapa de cada estado de la base. Los pagos no se hacen en el software (decisión de Cristóbal, 22-12-2026):
