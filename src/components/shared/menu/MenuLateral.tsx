@@ -6,6 +6,7 @@ import { leerMenu } from "@/lib/categorias/lectura";
 import { puedeEditarMenu } from "@/lib/categorias/permisos";
 import { MenuLateralCliente } from "@/components/shared/menu/MenuLateralCliente";
 import { puedeVerRentas } from "@/lib/rentas/permisos";
+import { puedeVerNominas, soloNominas } from "@/lib/nominas/permisos";
 
 export async function MenuLateral() {
   const user = await getAuthUser();
@@ -25,6 +26,14 @@ export async function MenuLateral() {
   // Rentas no usa modulo_permisos: la ven solo el Gerente General y las lectoras anotadas (lo decide la base).
   permitidos.delete("rentas");
   if (await puedeVerRentas(supabase)) permitidos.add("rentas");
+  // Nóminas tampoco: la ven el Gerente General y el equipo de Nóminas. Quien solo ve Nóminas no ve lo demás.
+  permitidos.delete("nominas");
+  const [veNominas, solo] = await Promise.all([
+    puedeVerNominas(supabase),
+    perfil.rol === "admin" ? Promise.resolve(false) : soloNominas(supabase),
+  ]);
+  if (veNominas) permitidos.add("nominas");
+  if (solo) for (const m of [...permitidos]) if (m !== "nominas") permitidos.delete(m);
   const modulos = MODULOS_NAVEGABLES.filter((m) => permitidos.has(m.modulo)).filter(
     (m) => m.modulo !== "usuarios" || perfil.rol === "admin",
   );

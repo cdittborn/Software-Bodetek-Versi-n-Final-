@@ -7,6 +7,7 @@ import {
 } from "@/lib/modulos";
 import { getPublicSupabaseEnv } from "@/lib/supabase/env";
 import { puedeVerRentas } from "@/lib/rentas/permisos";
+import { puedeVerNominas, soloNominas } from "@/lib/nominas/permisos";
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -72,11 +73,23 @@ export async function updateSession(request: NextRequest) {
         return NextResponse.redirect(url);
       }
 
+      // Quien solo ve Nóminas (Jessica) no entra a otros módulos. (El Gerente General y el Administrador nunca
+      // son "solo Nóminas": a ellos no se les pregunta, para no sumar una consulta en cada página.)
+      if (modulo !== "nominas" && perfil.rol !== "admin" && perfil.rol !== "pablo" && (await soloNominas(supabase))) {
+        const url = request.nextUrl.clone();
+        url.pathname = "/nominas";
+        url.search = "";
+        return NextResponse.redirect(url);
+      }
+
       // Rentas: la ven solo el Gerente General y las personas anotadas como lectoras (lo decide la base).
+      // Nóminas: el Gerente General y el equipo de Nóminas (lo decide la base).
       const puedeVer =
         modulo === "rentas"
           ? await puedeVerRentas(supabase)
-          : Boolean(
+          : modulo === "nominas"
+            ? await puedeVerNominas(supabase)
+            : Boolean(
               (
                 await supabase
                   .from("modulo_permisos")

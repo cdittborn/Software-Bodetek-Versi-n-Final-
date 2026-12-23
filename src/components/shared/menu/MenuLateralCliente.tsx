@@ -8,6 +8,7 @@ import {
   Briefcase,
   ChevronRight,
   House,
+  ReceiptText,
   Menu,
   Pencil,
   Users,
@@ -38,6 +39,7 @@ const ICONO_MODULO: Partial<Record<ModuloKey, LucideIcon>> = {
   recintos: House,
   proveedores: ArrowRightLeft,
   usuarios: Users,
+  nominas: ReceiptText,
 };
 
 function LogoB({ size }: { size: "sm" | "md" }) {
